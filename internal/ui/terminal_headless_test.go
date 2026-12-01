@@ -304,7 +304,7 @@ func TestTerminalAddsASecondShell(t *testing.T) {
 	// The tab strip appears once a second shell exists.
 	if err := f.s.WaitFor(func(snapshot app.Snapshot) bool {
 		for _, hit := range snapshot.Hits {
-			if hit.ID == scTermTabs.At(1) {
+			if hit.ID == scTermTabs.At(second.number) {
 				return true
 			}
 		}
@@ -316,6 +316,7 @@ func TestTerminalAddsASecondShell(t *testing.T) {
 
 func TestTerminalTabsKeepSeparateScreens(t *testing.T) {
 	f := terminalFixture(t)
+	firstNum := f.win.curTerm().number
 	if err := f.s.Type("echo first-tab"); err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +340,7 @@ func TestTerminalTabsKeepSeparateScreens(t *testing.T) {
 	}, 10*time.Second); err != nil {
 		t.Fatalf("the second tab did not run its command: %v", err)
 	}
-	clickHit(t, f, scTermTabs.At(0))
+	clickHit(t, f, scTermTabs.At(firstNum))
 	if f.win.termIdx != 0 {
 		t.Fatalf("active tab = %d, want 0", f.win.termIdx)
 	}
@@ -357,7 +358,7 @@ func TestTerminalTabCloseEndsItsShell(t *testing.T) {
 	clickHit(t, f, idTerminalNew)
 	second := f.win.curTerm()
 	shell := second.shell
-	clickHit(t, f, scTermClose.At(1))
+	clickHit(t, f, scTermClose.At(second.number))
 	if len(f.win.terms) != 1 || f.win.termIdx != 0 {
 		t.Fatalf("terms = %d, active = %d, want the first tab left alone", len(f.win.terms), f.win.termIdx)
 	}
@@ -371,4 +372,147 @@ func TestTerminalTabCloseEndsItsShell(t *testing.T) {
 	if len(f.win.terms) != 1 {
 		t.Fatal("the last tab was closed")
 	}
+}
+
+func TestTerminalClosingActiveFirstTabMovesFocusID(t *testing.T) {
+	f := terminalFixture(t)
+	first := f.win.curTerm()
+	firstID := f.win.termScreenID()
+	clickHit(t, f, idTerminalNew)
+	second := f.win.curTerm()
+	clickHit(t, f, scTermTabs.At(first.number))
+	if f.win.termIdx != 0 {
+		t.Fatalf("active tab = %d, want 0", f.win.termIdx)
+	}
+	clickHit(t, f, scTermClose.At(first.number))
+	if len(f.win.terms) != 1 || f.win.curTerm() != second {
+		t.Fatalf("terms = %d, active = %v, want second tab surviving", len(f.win.terms), f.win.curTerm())
+	}
+	// The surviving tab keeps its own stable screen ID (different from the
+	// closed first tab's ID) so Viva rebinds native text input.
+	if got := f.win.termScreenID(); got == firstID {
+		t.Fatalf("surviving tab reused closed tab's screen ID %v", got)
+	}
+	if err := f.s.WaitFor(func(snapshot app.Snapshot) bool {
+		return snapshot.Focused == f.win.termScreenID()
+	}, 5*time.Second); err != nil {
+		t.Fatalf("surviving tab did not take keyboard focus: %v", err)
+	}
+}
+
+func TestTerminalCloseProjectResetsTabNumbering(t *testing.T) {
+	f := terminalFixture(t)
+	clickHit(t, f, idTerminalNew)
+	if f.win.curTerm().number != 2 {
+		t.Fatalf("second tab number = %d, want 2", f.win.curTerm().number)
+	}
+	f.win.closeProject()
+	f.win.Invalidate()
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return snapshotHasText(f.s.Snapshot(), "Close Project")
+	}, 5*time.Second); err != nil {
+		t.Fatalf("close project confirmation missing: %v", err)
+	}
+	if err := f.s.ClickLabel("Close Project"); err != nil {
+		t.Fatalf("confirm close: %v", err)
+	}
+	if err := f.s.Settle(40*time.Millisecond, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	f.win.openRepo(f.dir)
+	f.settle()
+	if err := f.s.Keys("alt+f12"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return f.win.termOpen && f.win.curTerm() != nil && f.win.curTerm().shell != nil
+	}, 10*time.Second); err != nil {
+		t.Fatalf("terminal did not reopen: %v", err)
+	}
+	if got := f.win.curTerm().number; got != 1 {
+		t.Fatalf("reopened first tab number = %d, want 1", got)
+	}
+}
+
+func TestTerminalTabCapAndDisabledButton(t *testing.T) {
+	f := terminalFixture(t)
+	for len(f.win.terms) < maxTerminalTabs {
+		clickHit(t, f, idTerminalNew)
+	}
+	if len(f.win.terms) != maxTerminalTabs {
+		t.Fatalf("terms = %d, want %d", len(f.win.terms), maxTerminalTabs)
+	}
+	var newHit *ui.Hit
+	for _, h := range f.s.Snapshot().Hits {
+		if h.ID == idTerminalNew {
+			h := h
+			newHit = &h
+			break
+		}
+	}
+	if newHit == nil || !newHit.Disabled {
+		t.Fatalf("new terminal button at cap: hit = %+v, want Disabled=true", newHit)
+	}
+	f.win.newTerminal()
+	if len(f.win.terms) != maxTerminalTabs {
+		t.Fatalf("terms = %d after cap, want %d", len(f.win.terms), maxTerminalTabs)
+	}
+}
+
+func TestTerminalKeyboardShortcutsAndNarrowOverflow(t *testing.T) {
+	f := terminalFixture(t)
+	mod := "ctrl+shift+"
+	if runtime.GOOS == "darwin" {
+		mod = "cmd+shift+"
+	}
+	if err := f.s.Keys(mod + "t"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return len(f.win.terms) == 2 && f.win.termIdx == 1 && f.win.curTerm().shell != nil
+	}, 5*time.Second); err != nil {
+		t.Fatalf("shortcut did not create second tab: %v", err)
+	}
+	if err := f.s.Keys(mod + "["); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return f.win.termIdx == 0
+	}, 5*time.Second); err != nil {
+		t.Fatalf("previous-tab shortcut failed: %v", err)
+	}
+	if err := f.s.Keys(mod + "]"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return f.win.termIdx == 1
+	}, 5*time.Second); err != nil {
+		t.Fatalf("next-tab shortcut failed: %v", err)
+	}
+
+	// Open enough tabs to overflow a narrow window, and verify the active tab
+	// stays visible in both light and dark themes.
+	for len(f.win.terms) < 6 {
+		clickHit(t, f, idTerminalNew)
+	}
+	if err := f.s.Resize(680, 700); err != nil {
+		t.Fatal(err)
+	}
+	for _, theme := range []string{"light", "dark"} {
+		f.ws.Settings.Theme = theme
+		f.win.applyTheme()
+		f.win.Invalidate()
+		if err := f.s.WaitFor(func(snapshot app.Snapshot) bool {
+			activeID := scTermTabs.At(f.win.curTerm().number)
+			for _, h := range snapshot.Hits {
+				if h.ID == activeID {
+					return true
+				}
+			}
+			return false
+		}, 5*time.Second); err != nil {
+			t.Fatalf("%s theme: active overflowing tab not visible: %v", theme, err)
+		}
+	}
+	f.assertIdle()
 }

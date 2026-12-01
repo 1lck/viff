@@ -88,15 +88,15 @@ type Window struct {
 	commitTab   int // 0 = Commit, 1 = Stash
 	gitTab      int // 0 = Log, 1 = Console, 2 = Reflog
 
-	cm   commitView
-	fm   filesView
-	ed   editorView
-	lg   logView
-	st   stashView
-	rf   reflogView
-	con  consoleView
-	wel  welcomeView
-	nt   noticeView
+	cm  commitView
+	fm  filesView
+	ed  editorView
+	lg  logView
+	st  stashView
+	rf  reflogView
+	con consoleView
+	wel welcomeView
+	nt  noticeView
 	// terms holds one shell per terminal tab, in tab order; termIdx is the
 	// visible one, and termSeq is the last tab number handed out. Numbers are
 	// not reused after a tab closes, so a tab keeps its name while it lives.

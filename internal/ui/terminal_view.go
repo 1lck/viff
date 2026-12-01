@@ -332,7 +332,7 @@ func (w *Window) paintTerminal(r ui.Rect) {
 	pad := float32(10)
 	w.p.icon(icons.Shell, header.X+8, header.Y+(header.Height-16)/2, 16)
 	textX := header.X + 30
-	textW := max(right(header)-8-actionSize*4-6-textX, 60)
+	textW := max(right(header)-8-actionSize*4-12-textX, 60)
 	w.p.text(w.terminalTitle(), rect(textX, header.Y+3, textW, 15), 12, semibold, w.pal.Text)
 	w.p.text(w.terminalStatus(), rect(textX, header.Y+17, textW, 12), 10, regular, w.pal.TextSecond)
 
@@ -354,7 +354,7 @@ func (w *Window) paintTerminal(r ui.Rect) {
 		w.after(func() { w.restartTerminal(v) })
 	}
 	ax -= actionSize + 2
-	if w.action(idTerminalNew, ax, header.Y+(header.Height-actionSize)/2, icons.Add, w.t(i18n.TermNew), actOpts{}) {
+	if w.action(idTerminalNew, ax, header.Y+(header.Height-actionSize)/2, icons.Add, w.t(i18n.TermNew), actOpts{disabled: len(w.terms) >= maxTerminalTabs}) {
 		w.after(w.newTerminal)
 	}
 	if len(w.terms) > 1 {
@@ -519,18 +519,31 @@ func (w *Window) paintTerminal(r ui.Rect) {
 const terminalTabH = 30
 
 // paintTerminalTabs draws one tab per terminal, the way the editor's tab bar
-// does. A tab shows its close button while it or its button is hovered.
+// does. A tab shows its close button while it or its button is hovered. When
+// tabs overflow the bar width, a contiguous window containing the active tab
+// is shown so the active tab stays visible.
 func (w *Window) paintTerminalTabs(r ui.Rect) {
-	x := r.X + 8
+	if len(w.terms) == 0 {
+		return
+	}
+	names := make([]string, len(w.terms))
+	textWidths := make([]float32, len(w.terms))
+	widths := make([]float32, len(w.terms))
 	for i, v := range w.terms {
-		id, cid := scTermTabs.At(i), scTermClose.At(i)
 		name := w.terminalTabName(v)
 		tw := w.p.width(name, fontUI, regular)
-		width := 8 + 16 + 6 + tw + 6 + 18 + 6
+		names[i] = name
+		textWidths[i] = tw
+		widths[i] = 8 + 16 + 6 + tw + 6 + 18 + 6
+	}
+	start, end := terminalTabWindow(widths, w.termIdx, r.Width-16)
+	x := r.X + 8
+	for i := start; i < end; i++ {
+		v := w.terms[i]
+		id, cid := scTermTabs.At(v.number), scTermClose.At(v.number)
+		name, tw := names[i], textWidths[i]
+		width := min(widths[i], max(r.Width-16, 40))
 		tr := rect(x, r.Y+(r.Height-26)/2, width, 26)
-		if right(tr) > right(r)-8 {
-			break
-		}
 		active := i == w.termIdx
 		switch {
 		case active:
@@ -543,7 +556,7 @@ func (w *Window) paintTerminalTabs(r ui.Rect) {
 		if !active {
 			fg = w.pal.TextMuted
 		}
-		w.p.text(name, rect(tr.X+30, tr.Y, tw+2, tr.Height), fontUI, regular, fg)
+		w.p.text(name, rect(tr.X+30, tr.Y, min(tw+2, max(width-54, 0)), tr.Height), fontUI, regular, fg)
 		w.c.HitWithOptions(id, tr, name, ui.HitOptions{Role: ui.RoleTab, Selected: active, SkipFocus: true})
 		w.tip(id, v.dir)
 		cr := rect(right(tr)-24, tr.Y+(tr.Height-18)/2, 18, 18)
@@ -563,6 +576,46 @@ func (w *Window) paintTerminalTabs(r ui.Rect) {
 		}
 		x = right(tr) + 4
 	}
+}
+
+// terminalTabWindow returns a contiguous slice [start, end) of tabs that fits
+// within avail while guaranteeing active stays visible.
+func terminalTabWindow(widths []float32, active int, avail float32) (int, int) {
+	n := len(widths)
+	if n == 0 {
+		return 0, 0
+	}
+	if active < 0 || active >= n {
+		active = 0
+	}
+	var toActive float32
+	for i := 0; i <= active; i++ {
+		if i > 0 {
+			toActive += 4
+		}
+		toActive += widths[i]
+	}
+	start, end := 0, n
+	if toActive <= avail {
+		used := toActive
+		end = active + 1
+		for end < n && used+4+widths[end] <= avail {
+			used += 4 + widths[end]
+			end++
+		}
+		return start, end
+	}
+	start, end = active, active+1
+	used := widths[active]
+	for start > 0 && used+4+widths[start-1] <= avail {
+		start--
+		used += 4 + widths[start]
+	}
+	for end < n && used+4+widths[end] <= avail {
+		used += 4 + widths[end]
+		end++
+	}
+	return start, end
 }
 
 // coveredOnRow is covered when it is on the row being prepared, else nothing.

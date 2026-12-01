@@ -3,6 +3,7 @@ package viffui
 import (
 	"os"
 	"runtime"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -30,6 +31,9 @@ const (
 	// no frames.
 	terminalBlinkHalf = 530 * time.Millisecond
 	terminalBlinkSpan = 20 * time.Second
+	// maxTerminalTabs caps concurrent PTY shells per window so runaway tab
+	// creation cannot exhaust OS PTY limits.
+	maxTerminalTabs = 12
 )
 
 // terminalView is one terminal tab: a local shell, its emulator, and
@@ -100,11 +104,14 @@ func (w *Window) curTerm() *terminalView {
 	return w.terms[w.termIdx]
 }
 
-// termScreenID is the grid's hit ID for the visible tab. Each tab has its own,
-// so switching tabs is a focus change rather than the same widget showing other
-// text: the native text input then follows the new shell.
+// termScreenID is the grid's hit ID for the visible tab. Each tab has its own
+// stable number-based ID, so switching or closing tabs changes the focused ID
+// and moves the native text input to the active shell.
 func (w *Window) termScreenID() ui.ID {
-	return scTermScreen.At(max(w.termIdx, 0))
+	if v := w.curTerm(); v != nil {
+		return scTermScreen.At(v.number)
+	}
+	return scTermScreen.At(0)
 }
 
 // openTerminal shows the tool window and gives the grid the keyboard. It needs
@@ -129,14 +136,17 @@ func (w *Window) openTerminal() {
 	w.Invalidate()
 }
 
-// newTerminal adds a tab after the visible one, starts its shell and gives it
-// the keyboard.
+// newTerminal appends a tab at the end, starts its shell and gives it the
+// keyboard.
 func (w *Window) newTerminal() {
 	if w.repo() == nil {
 		return
 	}
 	if w.readOnly() {
 		w.ws.Notify(vapp.NoticeInfo, w.t(i18n.ChromeStatusReadOnly), w.t(i18n.WorkspaceTipReadOnly))
+		return
+	}
+	if len(w.terms) >= maxTerminalTabs {
 		return
 	}
 	w.termSeq++
@@ -184,6 +194,7 @@ func (w *Window) stopTerminals() {
 	}
 	w.terms = nil
 	w.termIdx = 0
+	w.termSeq = 0
 }
 
 // startTerminal starts a local shell in the current repository, or the home
@@ -202,7 +213,7 @@ func (w *Window) startTerminal(v *terminalView) {
 		}
 	})
 	v.emu.SetClipboardWrite(func(write term.ClipboardWrite) {
-		if write.Text != "" {
+		if write.Text != "" && w.curTerm() == v {
 			_ = app.SetClipboardText(write.Text)
 		}
 	})
@@ -239,6 +250,9 @@ func (v *terminalView) stop() {
 
 // restartTerminal ends the tab's running shell and starts a new one.
 func (w *Window) restartTerminal(v *terminalView) {
+	if !slices.Contains(w.terms, v) {
+		return
+	}
 	v.stop()
 	w.startTerminal(v)
 	v.focusPending = true
@@ -333,7 +347,7 @@ func (w *Window) fitTerminal(v *terminalView, cols, rows int) {
 
 // applyTerminalSize tells the emulator and the pty the new cell grid.
 func (w *Window) applyTerminalSize(v *terminalView) {
-	if v.emu == nil {
+	if !slices.Contains(w.terms, v) || v.emu == nil {
 		return
 	}
 	cols, rows := v.wantCols, v.wantRows
@@ -393,6 +407,19 @@ func (w *Window) terminalShortcut(e ui.KeyEvent) (ui.EventResult, bool) {
 		if v := w.curTerm(); v != nil && v.emu != nil {
 			v.emu.ClearScrollback()
 			v.emu.ClearScreen()
+		}
+		return handled, true
+	case ch == "t" && shift:
+		w.newTerminal()
+		return handled, true
+	case (ch == "[" || ch == "{") && shift:
+		if n := len(w.terms); n > 1 {
+			w.selectTerminal((w.termIdx + n - 1) % n)
+		}
+		return handled, true
+	case (ch == "]" || ch == "}") && shift:
+		if n := len(w.terms); n > 1 {
+			w.selectTerminal((w.termIdx + 1) % n)
 		}
 		return handled, true
 	case ch == "w" && !shift && mod&ui.ModifierMeta != 0:
