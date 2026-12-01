@@ -60,7 +60,7 @@
 - **更新未检出的分支**：分支弹窗里非当前分支的本地分支有“Update from Remote”，快进到远端同名分支并说明前进了几个提交；分叉时拒绝且分支不变。浅克隆时 Git 工具窗口的 ⋯ 菜单会多出“Fetch Full History (Unshallow)”。
 - **设置对话框**：分组标题（外观、行为、Git 可执行文件、Subversion 可执行文件、工具、诊断、更新、字体、搜索）可点击折叠；内容比窗口高时正文自动改为可滚动的区域并显示滚动条，OK / Cancel 固定在窗口内始终可点，滚轮与 PageUp / PageDown 都能滚动，Tab 到视野外的字段时正文会跟随滚动。分组标题前的展开/收起指示使用与项目树一致的矢量箭头。行为分组的「时间格式」在 24 小时制（默认）与 12 小时制（带 AM/PM）之间切换，作用于提交列表、提交详情、blame 提示、通知与命令控制台；时间一律按本机时区显示，见 [0041](decisions/0041-commit-time-and-clock-format.md)。
 - **Git 设置**：设置对话框的 Git 页可以指定 SSH 命令、GPG 程序、签名格式（Git 默认 / OpenPGP / SSH）、签名密钥、默认签名提交与 credential helper，也可以关掉“询问更新方式”让更新不再逐次询问；保存后对下一次 Git 调用立即生效，不改写仓库或全局 Git 配置。
-- **终端工具窗**：左侧 stripe 的终端图标或 ⌥F12 在底部打开，当前目录是打开的仓库。支持 5000 行回看、滚轮与滚动条、拖选复制、粘贴（含 bracketed paste）、清屏、重启与拖动高度；隐藏工具窗或切换仓库不结束 shell；重启、关闭项目（有运行中的 shell 时先确认）或关闭窗口才结束进程。实现与边界见 [0028](decisions/0028-integrated-terminal.md)。
+- **终端工具窗**：左侧 stripe 的终端图标或 ⌥F12 在底部打开，当前目录是打开的仓库。支持多标签页（标题栏 `+` 或 ⇧⌘T / Ctrl+Shift+T 新建，最多 12 个标签；点击标签或 ⇧⌘[ / ⇧⌘]、Ctrl+Shift+[ / Ctrl+Shift+] 切换；标签上的 `×` 或 macOS `⌘W` 关闭当前标签，只剩一个标签时 `⌘W` 改为隐藏面板；标签栏溢出时始终保持当前标签可见）、5000 行回看、滚轮与滚动条、拖选复制、粘贴（含 bracketed paste）、清屏、重启与拖动高度；隐藏工具窗或切换仓库不结束 shell；重启、关闭项目（有运行中的 shell 时先确认）或关闭窗口才结束进程。实现与边界见 [0028](decisions/0028-integrated-terminal.md) 与 [0053](decisions/0053-terminal-tabs.md)。
 - **通知**：右下角气泡（成功消息 10 秒后自动隐藏），以及通知工具窗口。对话框打开期间不画气泡：气泡绘制在窗口内容之上，会盖住并吞掉对话框按钮的点击；通知不会丢，关掉对话框后按完整时长重新显示。
 - **应用内更新**：`Help → Check for Updates…` 或启动时自动检查；发现新版本后应用内下载、用 `SHA256SUMS` 校验，点“Restart to Update”自动替换并重启，不需要打开浏览器。Windows 使用便携 ZIP，Linux 便携包使用 tar.gz；DEB 安装需要 `sudo apt install` 完成。
 - **界面语言**：默认英文，设置 → General → Language 可切到简体中文；菜单、对话框、工具窗口与通知随语言切换，Git 命令与输出、路径与哈希、快捷键与日志字段保持英文。
@@ -133,5 +133,5 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
   - 分支是目录约定加 `switch` 语义，不是轻量引用，所以「分支」操作的效果与 Git 不同。
   - 冲突解决后会在工作副本留下 `.mine` / `.r2` / `.r3` 辅助文件；Viff 已把它们从状态列表中过滤，但用户仍可能在文件系统里看到。
 - 远程仓库是只读观察模式：只能使用 key/agent 认证，不弹密码/口令；服务器需为 Linux/macOS 并安装 Git，不支持 Windows 的 OpenSSH 服务器；本机设置里的 Git 路径、签名、凭据助手与 SSH 命令对远程仓库不生效。fetch/pull/push、应用内编辑、冲突结果编辑、终端、外部打开、ripgrep、交互式 rebase 与 worktree/submodule 增删均不可用（worktree/submodule 面板可只读查看）；刷新依赖 5 秒轮询并每 30 秒补一次元数据刷新，未做连接复用。见 [0043](decisions/0043-remote-ssh-readonly.md)。
-- 终端目前只有一个本地会话：不连 SSH、不支持多标签/分屏、搜索、链接、内联图片与鼠标上报；隐藏工具窗时 shell 继续运行，会话不跨重启恢复。切换仓库不会改写已在运行的 shell 的当前目录，新会话才从新仓库根目录开始。Windows 使用 ConPTY（需要 Windows 10 1809+），本机未做 Windows 实机验收。见 [0028](decisions/0028-integrated-terminal.md)。
+- 终端目前支持同窗口多标签本地会话（上限 12 个；最后一个标签不关闭，由隐藏工具窗收起），但不连 SSH、不支持分屏、搜索、链接、内联图片与鼠标上报；隐藏工具窗时 shell 继续运行，会话不跨重启恢复。切换仓库不会改写已在运行的 shell 的当前目录，新标签或新会话才从新仓库根目录开始。Windows 使用 ConPTY（需要 Windows 10 1809+），本机未做 Windows 实机验收。见 [0028](decisions/0028-integrated-terminal.md) 与 [0053](decisions/0053-terminal-tabs.md)。
 - Windows 版可直接打开 WSL 发行版内的仓库（`\\wsl.localhost\...` 或旧的 `\\wsl$`，两种写法视为同一仓库）：Git 由发行版执行，文件经 9P 读取，因此 diff 与刷新比本地磁盘慢；设置里针对 Windows git 的取值（Git 路径、GPG 程序、签名密钥、凭据助手、SSH 命令）对 WSL 仓库不生效，认证、签名与 hooks 全部取自 Linux 侧。文件监听在 WSL 仓库上放宽到 5 秒。内置终端与 `rg` 内容搜索仍走 Windows 侧，未针对 WSL 适配。见 [0038](decisions/0038-wsl-repositories.md)。

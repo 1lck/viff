@@ -56,3 +56,4 @@
 | [0050](0050-checked-files-commit-scope.md) | 勾选文件直接提交（工作树范围） |
 | [0051](0051-editable-conflict-result.md) | 可编辑的冲突结果栏 |
 | [0052](0052-repository-windows.md) | 仓库独立窗口 |
+| [0053](0053-terminal-tabs.md) | 集成终端多标签页 |
