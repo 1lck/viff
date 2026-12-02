@@ -3,6 +3,7 @@
 package viffui
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,6 +96,15 @@ func newUIFixture(t *testing.T) *uiFixture {
 	})
 	win = New(f.ws)
 	f.win = win
+	// Release background tasks, timers, terminals, and file watchers, then
+	// drop the temporary trees with Windows retries before t.TempDir's own
+	// cleanup runs.
+	t.Cleanup(func() {
+		f.dispose()
+		for _, sub := range []string{dir, remote, home} {
+			removeUITree(t, sub)
+		}
+	})
 	return f
 }
 
@@ -107,11 +117,56 @@ func (f *uiFixture) start(width, height int) {
 	}
 	f.s = s
 	f.t.Cleanup(func() {
-		defer f.ws.Close()
+		defer f.dispose()
 		defer s.Close()
 		if os.Getenv("VIFF_SHOTS_BY_TEST") == "1" {
 			f.snap("99-final-state")
 		}
+	})
+}
+
+func (f *uiFixture) dispose() {
+	if f.win != nil {
+		f.win.lg.multi.stop()
+		f.win.stopTerminals()
+		if f.win.saveTimer != nil {
+			f.win.saveTimer.Stop()
+			f.win.saveTimer = nil
+		}
+		f.win.stopAutoFetch()
+	}
+	if f.ws != nil {
+		f.ws.Dispose()
+	}
+}
+
+// removeUITree deletes dir, clearing read-only attributes and retrying briefly
+// so Windows background processes and Git pack files (0444) do not fail
+// t.TempDir's cleanup.
+func removeUITree(t testing.TB, dir string) {
+	t.Helper()
+	var err error
+	for attempt := 1; attempt <= 20; attempt++ {
+		if err = os.RemoveAll(dir); err == nil {
+			return
+		}
+		clearUIReadOnly(dir)
+		time.Sleep(time.Duration(25*attempt) * time.Millisecond)
+	}
+	t.Logf("could not remove %s: %v", dir, err)
+}
+
+func clearUIReadOnly(dir string) {
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		mode := os.FileMode(0o644)
+		if d.IsDir() {
+			mode = 0o755
+		}
+		_ = os.Chmod(path, mode)
+		return nil
 	})
 }
 
