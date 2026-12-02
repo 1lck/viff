@@ -25,7 +25,10 @@ func TestMain(m *testing.M) {
 }
 
 func currentOSThreadID() uintptr {
-	tid, _, _ := syscall.Syscall(unix.SYS_THREAD_SELFID, 0, 0, 0)
+	tid, _, errno := syscall.Syscall(unix.SYS_THREAD_SELFID, 0, 0, 0)
+	if errno != 0 {
+		return 0
+	}
 	return tid
 }
 
