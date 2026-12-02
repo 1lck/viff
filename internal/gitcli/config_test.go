@@ -142,6 +142,12 @@ func TestSetPathTakesEffect(t *testing.T) {
 // starts. VIFF_GIT_STUB is set by the tests above and inherited by the child;
 // it is unset in a normal `go test` run, where the tests run as usual.
 func TestMain(m *testing.M) {
+	if exe, err := os.Executable(); err == nil && strings.Contains(filepath.Base(exe), "fake-ssh") {
+		os.Exit(runFakeSSH(os.Args[1:]))
+	}
+	if IsAskpassHelper() {
+		os.Exit(RunAskpassHelper(os.Args[1:]))
+	}
 	if mode := os.Getenv("VIFF_GIT_STUB"); mode != "" {
 		writeStubOutput(mode)
 		os.Exit(0)

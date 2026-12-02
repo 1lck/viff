@@ -140,10 +140,12 @@ func (r *Runner) searchGit(ctx context.Context, root, query string, opts SearchO
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd, err := r.command(ctx, root, args)
+	cmd, cleanup, err := r.command(ctx, root, args)
 	if err != nil {
+		cleanup()
 		return SearchResult{}, err
 	}
+	defer cleanup()
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return SearchResult{}, fmt.Errorf("git grep: %w", err)

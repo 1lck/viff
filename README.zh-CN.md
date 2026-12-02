@@ -63,7 +63,7 @@ Git 仍是核心。围绕它，Viff 提供项目浏览与 Quick Open、工作树
 | 解决冲突   | Ours / Result / Theirs 三栏，中间 Result 栏可直接编辑，逐块接受 Ours / Theirs / Both 应用到结果缓冲区，带陈旧检测的保存，显式标记解决，可复制冲突上下文给外部 AI |
 | 多工作目录 | 从新分支或已有分支创建 Worktree，管理子模块，保护未提交改动                                                                       |
 | 大文件     | 检测 Git LFS 规则与缺失依赖；可从 LFS 标记或 Git 工具窗口菜单按需统计受管文件并复制清单                                            |
-| 同步协作   | Fetch、Pull、Push、force-with-lease、远端、补丁、签名与凭据设置                                                                   |
+| 同步协作   | Fetch、Pull、Push、force-with-lease、远端、补丁、应用内 SSH 口令/主机确认弹窗、签名与凭据设置                                   |
 | 网页协作   | 在 GitHub、GitLab、Bitbucket 或 Gitea 打开提交、分支、比较与创建 PR 的页面                                                        |
 | 执行命令   | 内置终端，在当前仓库打开；支持多个标签页、滚动回看、选择复制、粘贴、清屏、重启与缩放                                                |
 | 打开 WSL 仓库 | Windows 版可直接打开发行版内的仓库：Git 由发行版执行，文件经 `\\wsl.localhost` 读取                                          |

@@ -448,20 +448,29 @@ func (f *form) field(label string, ed *text.Editor, placeholder string, invalid 
 
 // secretField is a masked input with an eye button that reveals the text.
 func (f *form) secretField(label string, ed *text.Editor, shown *bool, placeholder string) ui.ID {
+	return f.secretFieldWithID(idAIEye, label, ed, shown, placeholder, f.w.t(i18n.GitAIShowKey), false)
+}
+
+func (f *form) secretFieldWithID(idEye ui.ID, label string, ed *text.Editor, shown *bool, placeholder, eyeTip string, secure bool) ui.ID {
 	id := scDialogFields.At(f.fields)
 	f.fields++
 	x, width := f.rowX(), f.rowW()
-	if label != "" && f.labelW > 0 {
-		f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), fontUI, regular, f.w.pal.Text)
-		x += f.labelW
-		width -= f.labelW
+	if label != "" {
+		if f.labelW > 0 {
+			f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), fontUI, regular, f.w.pal.Text)
+			x += f.labelW
+			width -= f.labelW
+		} else {
+			f.w.p.text(label, rect(f.rowX(), f.y, f.rowW(), 20), fontUI, regular, f.w.pal.Text)
+			f.y += 24
+		}
 	}
 	const eyeW = float32(28)
 	display := ""
 	if !*shown {
 		display = strings.Repeat("•", utf8.RuneCountInString(ed.String()))
 	}
-	if f.w.field(id, ed, rect(x, f.y, width-eyeW-4, fieldH), fieldOpts{placeholder: placeholder, label: label, display: display}) {
+	if f.w.field(id, ed, rect(x, f.y, width-eyeW-4, fieldH), fieldOpts{placeholder: placeholder, label: label, display: display, secure: secure}) {
 		f.w.after(f.w.submitDialog)
 	}
 	eye := icons.EyeClosed
@@ -469,7 +478,7 @@ func (f *form) secretField(label string, ed *text.Editor, shown *bool, placehold
 		eye = icons.Eye
 	}
 	eyeX := right(rect(x, f.y, width, fieldH)) - eyeW + (eyeW-actionSize)/2
-	if f.w.action(idAIEye, eyeX, f.y+(fieldH-actionSize)/2, eye, f.w.t(i18n.GitAIShowKey), actOpts{}) {
+	if f.w.action(idEye, eyeX, f.y+(fieldH-actionSize)/2, eye, eyeTip, actOpts{}) {
 		f.w.after(func() { *shown = !*shown })
 	}
 	f.y += fieldH + 12

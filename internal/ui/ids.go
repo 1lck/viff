@@ -230,6 +230,7 @@ var (
 	scDialogBranchRows = tree.Sub(fDialog, tree.Name("branch-rows"))
 	scDialogBranchBar  = tree.Sub(fDialog, tree.Name("branch-scroll"))
 	idDialogList       = tree.ID(fDialog, "list")
+	idAskpassEye       = tree.ID(fDialog, "askpass-eye")
 
 	// Worktrees dialog.
 	idWorktreeNew    = tree.ID(fDialog, "worktree-new")

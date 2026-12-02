@@ -42,6 +42,9 @@ func main() {
 // flush diagnostics and show a system dialog when the window cannot start:
 // a GUI process started from Finder or Explorer has no visible stderr.
 func run() (code int) {
+	if gitcli.IsAskpassHelper() {
+		return gitcli.RunAskpassHelper(os.Args[1:])
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-version") {
 		fmt.Println(version.String())
 		return 0
