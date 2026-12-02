@@ -5,6 +5,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/components"
@@ -1469,6 +1470,40 @@ func (w *Window) paintCommitMessage(r ui.Rect, msgH float32, scope commitScope, 
 		})
 		w.editors[idCmMessage] = v.msg
 		w.onScrollIn(mr, func(dx, dy float32) { v.layout.ScrollBy(dy) })
+		w.onContext(idCmMessage, func(x, y float32) {
+			cur := v.msg.String()
+			sel := v.msg.Selection()
+			lo, hi := min(sel.Start, sel.End), max(sel.Start, sel.End)
+			var items []item
+			if hi > lo {
+				selected := cur[runeToByte(cur, lo):runeToByte(cur, hi)]
+				items = append(items, item{
+					title:    w.t(i18n.ChromeMenuCopy),
+					icon:     icons.Copy,
+					shortcut: "⌘C",
+					run:      func() { w.copyText(selected) },
+				})
+			}
+			items = append(items,
+				item{
+					title:    w.t(i18n.ChromeMenuCopyCommitMessage),
+					icon:     icons.Copy,
+					disabled: strings.TrimSpace(cur) == "",
+					run:      func() { w.copyText(cur) },
+				},
+				sep(),
+				item{
+					title:    w.t(i18n.ChromeMenuSelectAll),
+					shortcut: "⌘A",
+					disabled: cur == "",
+					run: func() {
+						v.msg.SetSelection(text.Range{Start: 0, End: utf8.RuneCountInString(cur)})
+						w.focusNext = idCmMessage
+					},
+				},
+			)
+			w.openMenu(x, y, items)
+		})
 		w.onKeys(idCmMessage, func(e ui.KeyEvent) bool {
 			if e.Key == ui.KeyEnter && e.Modifiers&ui.ModifierMeta != 0 {
 				w.doCommit(false)
