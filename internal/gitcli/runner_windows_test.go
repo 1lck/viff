@@ -12,7 +12,8 @@ import (
 // what made the application flash black boxes on every refresh.
 func TestCommandHidesConsoleWindow(t *testing.T) {
 	r := &Runner{}
-	cmd, err := r.command(context.Background(), "", []string{"status"})
+	cmd, cleanup, err := r.command(context.Background(), "", []string{"status"})
+	defer cleanup()
 	if err != nil {
 		if KindOf(err) == ErrNoGit {
 			t.Skip("git is not installed")

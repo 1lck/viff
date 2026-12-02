@@ -41,6 +41,7 @@ func (w *Workspace) SetBackends(list ...Git) {
 			continue
 		}
 		w.backends = append(w.backends, probeTarget{kind: kindOfProber(prober), prober: prober, backend: b})
+		w.bindAskpass(b)
 	}
 }
 

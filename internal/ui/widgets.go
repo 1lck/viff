@@ -200,6 +200,9 @@ type fieldOpts struct {
 	// display replaces what the field shows without changing the editor, which
 	// is how a masked secret stays editable. An empty display shows the text.
 	display string
+	// secure marks a password field in Viva's hit tree so accessibility,
+	// mirroring, and reload paths drop its Value.
+	secure bool
 }
 
 // field paints an IntelliJ text field bound to an editor. It returns true
@@ -258,7 +261,7 @@ func (w *Window) field(id ui.ID, ed *text.Editor, r ui.Rect, o fieldOpts) bool {
 	}
 	w.c.HitWithOptions(id, r, label, ui.HitOptions{
 		Role: ui.RoleTextField, Cursor: ui.PointerCursorText, Value: value, Disabled: o.disabled,
-		NavigationKeys: o.nav, TextBounds: content, TextSize: fontUI, TextColor: fg,
+		NavigationKeys: o.nav, Secure: o.secure, TextBounds: content, TextSize: fontUI, TextColor: fg,
 	})
 	return w.c.ClickedByKey(id)
 }

@@ -40,6 +40,7 @@ func (w *Workspace) AddSubmodule(url, path string, done func(error)) {
 		}
 		return sm.AddSubmodule(ctx, repo, url, path, progress)
 	}, RunOptions{
+		Askpass:     true,
 		Success:     w.tr(i18n.AppNoticeSubmoduleAdded),
 		SuccessBody: path,
 		// The dialog shows Git's message itself, next to the fields the user

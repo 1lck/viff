@@ -57,3 +57,4 @@
 | [0051](0051-editable-conflict-result.md) | 可编辑的冲突结果栏 |
 | [0052](0052-repository-windows.md) | 仓库独立窗口 |
 | [0053](0053-terminal-tabs.md) | 集成终端多标签页 |
+| [0054](0054-ssh-askpass.md) | 应用内 SSH 口令与确认弹窗（SSH_ASKPASS） |

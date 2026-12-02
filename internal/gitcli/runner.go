@@ -155,6 +155,11 @@ type Runner struct {
 	// is nil in production, where the real executable runs through Path, and
 	// tests set it to simulate a missing or installed git-lfs.
 	LFSCommand func(ctx context.Context, dir string, args ...string) ([]byte, error)
+	// Askpass handles interactive SSH_ASKPASS prompts for commands whose
+	// context opted in via WithAskpass. Nil leaves SSH non-interactive.
+	Askpass AskpassHandler
+	// AskpassProgram overrides os.Executable() as the SSH_ASKPASS binary in tests.
+	AskpassProgram string
 
 	lfsMu        sync.Mutex
 	lfsProbeKey  string
@@ -170,6 +175,8 @@ type Runner struct {
 	cfgMu sync.Mutex
 	cfg   Config
 
+	askpassMu sync.RWMutex
+
 	// WSL state: which distros were probed to have a working git, and the
 	// resolved wsl.exe. Guarded by wslMu; wslProbe and wslExeOverride are the
 	// test seams (like LFSCommand).
@@ -181,6 +188,21 @@ type Runner struct {
 	wslExeErr      error
 	wslProbe       func(ctx context.Context, distro string) error
 	wslExeOverride string
+}
+
+// SetAskpass installs the handler used for interactive SSH_ASKPASS prompts on
+// commands started with WithAskpass.
+func (r *Runner) SetAskpass(fn AskpassHandler) {
+	r.askpassMu.Lock()
+	r.Askpass = fn
+	r.askpassMu.Unlock()
+}
+
+func (r *Runner) askpass() AskpassHandler {
+	r.askpassMu.RLock()
+	fn := r.Askpass
+	r.askpassMu.RUnlock()
+	return fn
 }
 
 // SetConfig replaces the configuration used by commands started afterwards.
@@ -322,17 +344,18 @@ func (r *Runner) git() (string, error) {
 // output regardless of the user's configuration.
 var baseArgs = []string{"-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "log.showSignature=false"}
 
-func (r *Runner) command(ctx context.Context, dir string, args []string) (*exec.Cmd, error) {
+func (r *Runner) command(ctx context.Context, dir string, args []string) (*exec.Cmd, func(), error) {
+	nop := func() {}
 	if sshpath.Is(dir) {
 		// A remote repository is read-only in this version. The allowlist is
 		// the last line of defence: the application also hides write actions,
 		// but a command that slips through must never reach the server.
 		if !remoteReadCommand(args) {
-			return nil, &Error{Kind: ErrReadOnlyRemote, Args: args, Stderr: "remote repositories are read-only in Viff"}
+			return nil, nop, &Error{Kind: ErrReadOnlyRemote, Args: args, Stderr: "remote repositories are read-only in Viff"}
 		}
 		target, err := sshpath.Parse(dir)
 		if err != nil {
-			return nil, &Error{Kind: ErrOther, Args: args, Err: err}
+			return nil, nop, &Error{Kind: ErrOther, Args: args, Err: err}
 		}
 		// Local Git settings (signing, credential helper, SSH command) point at
 		// programs and paths on this machine; the server's own configuration
@@ -340,16 +363,18 @@ func (r *Runner) command(ctx context.Context, dir string, args []string) (*exec.
 		full := make([]string, 0, len(baseArgs)+len(args))
 		full = append(full, baseArgs...)
 		full = append(full, args...)
-		return r.ssh().Command(ctx, target, target.Path, full)
+		cmd, err := r.ssh().Command(ctx, target, target.Path, full)
+		return cmd, nop, err
 	}
 	if wslpath.Is(dir) {
 		// A WSL repository runs the distro's own git through wsl.exe; see
 		// wsl_windows.go and docs/decisions/0038-wsl-repositories.md.
-		return r.wslCommand(ctx, dir, args)
+		cmd, err := r.wslCommand(ctx, dir, args)
+		return cmd, nop, err
 	}
 	git, err := r.git()
 	if err != nil {
-		return nil, err
+		return nil, nop, err
 	}
 	cfg := r.config()
 	full := make([]string, 0, len(baseArgs)+len(args)+8)
@@ -372,8 +397,14 @@ func (r *Runner) command(ctx context.Context, dir string, args []string) (*exec.
 		// After Env so the setting wins; Git hands this to its ssh invocation.
 		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND="+cfg.SSHCommand)
 	}
+	cleanup := nop
+	if askpassAllowed(ctx) {
+		if handler := r.askpass(); handler != nil {
+			cleanup = r.attachAskpass(ctx, cmd, handler)
+		}
+	}
 	cmd.WaitDelay = 2 * time.Second
-	return cmd, nil
+	return cmd, cleanup, nil
 }
 
 // limitedBuffer keeps at most limit bytes.
@@ -405,10 +436,12 @@ func (r *Runner) RunInput(ctx context.Context, dir string, stdin []byte, args ..
 
 func (r *Runner) runInput(ctx context.Context, dir string, stdin []byte, processTree bool, args ...string) ([]byte, error) {
 	start := time.Now()
-	cmd, err := r.command(ctx, dir, args)
+	cmd, cleanup, err := r.command(ctx, dir, args)
 	if err != nil {
+		cleanup()
 		return nil, err
 	}
+	defer cleanup()
 	var stdout bytes.Buffer
 	stderr := &limitedBuffer{limit: stderrLimit}
 	cmd.Stdout = &stdout
@@ -434,10 +467,12 @@ func (r *Runner) runInput(ctx context.Context, dir string, stdin []byte, process
 // writes to stderr (progress output uses carriage returns; both count).
 func (r *Runner) RunProgress(ctx context.Context, dir string, progress func(line string), args ...string) ([]byte, error) {
 	start := time.Now()
-	cmd, err := r.command(ctx, dir, args)
+	cmd, cleanup, err := r.command(ctx, dir, args)
 	if err != nil {
+		cleanup()
 		return nil, err
 	}
+	defer cleanup()
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	pipe, err := cmd.StderrPipe()
@@ -547,36 +582,40 @@ func classifySSH(stderr, stdout string, exit int) (ErrorKind, bool) {
 // the stream stops the process.
 func (r *Runner) Stream(ctx context.Context, dir string, args ...string) (*Stream, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	cmd, err := r.command(ctx, dir, args)
+	cmd, cleanup, err := r.command(ctx, dir, args)
 	if err != nil {
+		cleanup()
 		cancel()
 		return nil, err
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
+		cleanup()
 		cancel()
 		return nil, err
 	}
 	stderr := &limitedBuffer{limit: stderrLimit}
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
+		cleanup()
 		cancel()
 		return nil, r.wrap(ctx, dir, args, err, "", "")
 	}
-	return &Stream{cmd: cmd, out: out, cancel: cancel, stderr: stderr, args: args, dir: dir, runner: r, ctx: ctx}, nil
+	return &Stream{cmd: cmd, out: out, cancel: cancel, cleanup: cleanup, stderr: stderr, args: args, dir: dir, runner: r, ctx: ctx}, nil
 }
 
 // Stream is a running git process whose stdout is read incrementally.
 type Stream struct {
-	cmd    *exec.Cmd
-	out    io.ReadCloser
-	cancel context.CancelFunc
-	stderr *limitedBuffer
-	args   []string
-	dir    string
-	runner *Runner
-	ctx    context.Context
-	closed bool
+	cmd     *exec.Cmd
+	out     io.ReadCloser
+	cancel  context.CancelFunc
+	cleanup func()
+	stderr  *limitedBuffer
+	args    []string
+	dir     string
+	runner  *Runner
+	ctx     context.Context
+	closed  bool
 }
 
 func (s *Stream) Read(p []byte) (int, error) { return s.out.Read(p) }
@@ -589,6 +628,9 @@ func (s *Stream) Close() error {
 	s.closed = true
 	s.cancel()
 	err := s.cmd.Wait()
+	if s.cleanup != nil {
+		s.cleanup()
+	}
 	if err != nil && s.ctx.Err() == nil {
 		return s.runner.wrap(s.ctx, s.dir, s.args, err, s.stderr.buf.String(), "")
 	}
@@ -602,6 +644,9 @@ func (s *Stream) Wait() error {
 	}
 	s.closed = true
 	err := s.cmd.Wait()
+	if s.cleanup != nil {
+		s.cleanup()
+	}
 	if err != nil {
 		err = s.runner.wrap(s.ctx, s.dir, s.args, err, s.stderr.buf.String(), "")
 	}

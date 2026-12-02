@@ -33,6 +33,9 @@ type RunOptions struct {
 	Always func()
 	// Read marks a command that does not need the write lock.
 	Read bool
+	// Askpass enables interactive SSH_ASKPASS prompts for this task. Background
+	// fetches and refreshes leave it false so they never pop up a dialog.
+	Askpass bool
 }
 
 // Run executes a write command as a task. Writes to one repository run one at
@@ -93,6 +96,9 @@ func (w *Workspace) run(title string, undo *undoSpec, op Op, o RunOptions) {
 			if hs, err := w.HEAD(ctx, repo); err == nil && hs.Head != "" {
 				before, capture = hs, true
 			}
+		}
+		if o.Askpass {
+			ctx = gitcli.WithAskpass(ctx)
 		}
 		err := op(ctx, repo, func(line string) { w.setProgress(task, line) })
 		var entry *undoEntry
@@ -340,17 +346,22 @@ func (w *Workspace) Commit(req CommitRequest, after func()) {
 		}
 		_, err := w.Git.Commit(ctx, repo, gitcli.CommitOptions{Message: req.Message, Amend: req.Amend, SignOff: req.SignOff, NoVerify: req.NoVerify, Paths: req.Paths})
 		return err
-	}, RunOptions{Success: w.tr(i18n.AppNoticeCommitted), SuccessBody: body, After: after, OnError: func(err error) bool {
-		switch {
-		case errors.Is(err, errCommitScopeBlocked):
-			w.Notify(NoticeWarning, w.tr(i18n.AppNoticeCommitScopeBlocked), w.tr(i18n.AppNoticeCommitScopeBlockedBody))
-			return true
-		case errors.Is(err, ErrStale):
-			w.Notify(NoticeWarning, w.tr(i18n.AppNoticeCommitScopeChanged), w.tr(i18n.AppNoticeCommitScopeChangedBody))
-			return true
-		}
-		return false
-	}})
+	}, RunOptions{
+		Success:     w.tr(i18n.AppNoticeCommitted),
+		SuccessBody: body,
+		After:       after,
+		Askpass:     w.Settings != nil && w.Settings.CommitSigning,
+		OnError: func(err error) bool {
+			switch {
+			case errors.Is(err, errCommitScopeBlocked):
+				w.Notify(NoticeWarning, w.tr(i18n.AppNoticeCommitScopeBlocked), w.tr(i18n.AppNoticeCommitScopeBlockedBody))
+				return true
+			case errors.Is(err, ErrStale):
+				w.Notify(NoticeWarning, w.tr(i18n.AppNoticeCommitScopeChanged), w.tr(i18n.AppNoticeCommitScopeChangedBody))
+				return true
+			}
+			return false
+		}})
 }
 
 // checkCommitScope requeries the paths a scoped commit is about to record. A
@@ -508,7 +519,7 @@ func (w *Workspace) DeleteBranch(ref domain.Ref, force bool) {
 				return err
 			}
 			return refs.DeleteRemoteBranch(ctx, repo, ref.Remote(), ref.BranchName(), progress)
-		}, RunOptions{Success: w.tr(i18n.AppNoticeDeletedRemoteBranch, ref.Short)})
+		}, RunOptions{Success: w.tr(i18n.AppNoticeDeletedRemoteBranch, ref.Short), Askpass: true})
 		return
 	}
 	target := ref.Target
@@ -573,7 +584,7 @@ func (w *Workspace) PushTag(remote, name string) {
 			return err
 		}
 		return refs.PushTag(ctx, repo, remote, name, p)
-	}, RunOptions{Success: w.tr(i18n.AppNoticePushedTag, name, remote)})
+	}, RunOptions{Success: w.tr(i18n.AppNoticePushedTag, name, remote), Askpass: true})
 }
 
 // DeleteRemoteTag deletes a tag on the remote. The local tag stays.
@@ -584,7 +595,7 @@ func (w *Workspace) DeleteRemoteTag(remote, name string) {
 			return err
 		}
 		return refs.DeleteRemoteTag(ctx, repo, remote, name, p)
-	}, RunOptions{Success: w.tr(i18n.AppNoticeDeletedRemoteTag, name, remote)})
+	}, RunOptions{Success: w.tr(i18n.AppNoticeDeletedRemoteTag, name, remote), Askpass: true})
 }
 
 // SetUpstream sets a branch's upstream.
@@ -606,7 +617,7 @@ func (w *Workspace) Fetch(quiet bool) {
 		}
 		return
 	}
-	o := RunOptions{}
+	o := RunOptions{Askpass: !quiet}
 	if !quiet {
 		o.Success = w.tr(i18n.AppNoticeFetchSuccessful)
 	} else {
@@ -632,6 +643,7 @@ func (w *Workspace) Pull(mode gitcli.PullMode) {
 		_, err := w.Git.Pull(ctx, repo, mode, p)
 		return err
 	}, RunOptions{
+		Askpass: true,
 		OnError: func(err error) bool {
 			if gitcli.KindOf(err) == gitcli.ErrConflict {
 				w.Notify(NoticeWarning, w.tr(i18n.AppNoticeUpdateConflicts), w.tr(i18n.AppNoticeUpdateConflictsBody))
@@ -662,6 +674,7 @@ func (w *Workspace) UpdateBranch(remote, branch string) {
 		res, err = w.Git.UpdateBranch(ctx, repo, remote, branch, p)
 		return err
 	}, RunOptions{
+		Askpass: true,
 		OnError: func(err error) bool {
 			if errors.Is(err, gitcli.ErrBranchCheckedOut) {
 				w.Notify(NoticeWarning, w.tr(i18n.AppNoticeCannotUpdateBranch, branch), w.tr(i18n.AppNoticeBranchCheckedOutBody))
@@ -697,6 +710,7 @@ func (w *Workspace) UnshallowRepository() {
 	w.Run("Fetching full history", func(ctx context.Context, repo domain.Repo, p func(string)) error {
 		return w.Git.Unshallow(ctx, repo, p)
 	}, RunOptions{
+		Askpass:     true,
 		Success:     w.tr(i18n.AppNoticeFullHistoryFetched),
 		SuccessBody: w.tr(i18n.AppNoticeFullHistoryFetchedBody),
 	})
@@ -709,6 +723,7 @@ func (w *Workspace) Push(o gitcli.PushOptions, after func()) {
 		_, err := w.Git.Push(ctx, repo, o, p)
 		return err
 	}, RunOptions{
+		Askpass: true,
 		OnError: w.pushError(o.ForceWithLease),
 		After: func() {
 			dst := o.RemoteName
@@ -760,6 +775,7 @@ func (w *Workspace) pushRef(title, remote, branch, src string, forceWithLease bo
 		}
 		return refs.PushRef(ctx, repo, remote, src, branch, forceWithLease, p)
 	}, RunOptions{
+		Askpass: true,
 		Success: w.tr(i18n.AppNoticePushedTo, pushSource(src), remote, branch),
 		OnError: w.pushError(forceWithLease),
 	})
@@ -1250,6 +1266,7 @@ func (w *Workspace) UpdateSubmodule(path string, init bool, done func(error)) {
 		}
 		return sm.UpdateSubmodule(ctx, repo, path, init, progress)
 	}, RunOptions{
+		Askpass: true,
 		Success: w.tr(i18n.AppNoticeUpdatedSubmodule, name),
 		OnError: func(err error) bool { runErr = err; return false },
 		Always: func() {
@@ -1290,7 +1307,7 @@ func (w *Workspace) Clone(url, parent, dir string, done func(error)) {
 	go func() {
 		err := os.MkdirAll(parent, 0o755)
 		if err == nil {
-			err = w.Git.Clone(ctx, parent, url, dir, func(l string) { w.setProgress(task, l) })
+			err = w.Git.Clone(gitcli.WithAskpass(ctx), parent, url, dir, func(l string) { w.setProgress(task, l) })
 		}
 		w.post(func() {
 			finish()

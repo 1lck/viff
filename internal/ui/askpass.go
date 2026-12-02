@@ -1,0 +1,165 @@
+package viffui
+
+import (
+	"strings"
+
+	"github.com/vivaui/viva/text"
+
+	vapp "viff/internal/app"
+	"viff/internal/gitcli"
+	"viff/internal/i18n"
+)
+
+// syncAskpassDialog opens or dismisses the modal SSH_ASKPASS dialog on the UI
+// thread to match the workspace's active prompt.
+func (w *Window) syncAskpassDialog() {
+	p := w.ws.PendingAskpass()
+	if p == nil {
+		if w.askpassID != 0 {
+			w.askpassID = 0
+			w.dialog = w.suspendedDialog
+			w.suspendedDialog = nil
+		}
+		return
+	}
+	if w.askpassID == p.ID {
+		return
+	}
+	if w.dialog != nil && w.askpassID == 0 {
+		w.suspendedDialog = w.dialog
+	}
+	w.askpassID = p.ID
+
+	switch p.Mode {
+	case gitcli.AskpassConfirm:
+		w.openAskpassConfirm(p)
+	case gitcli.AskpassInfo:
+		w.openAskpassInfo(p)
+	default:
+		w.openAskpassSecret(p)
+	}
+}
+
+func (w *Window) restoreAfterAskpass() {
+	w.askpassID = 0
+	if w.suspendedDialog == nil {
+		return
+	}
+	prev := w.suspendedDialog
+	w.suspendedDialog = nil
+	// submitDialog and closeDialog clear w.dialog right after onOK/onCancel
+	// return, so restore the suspended dialog in the deferred pass.
+	w.after(func() {
+		if w.dialog == nil {
+			w.dialog = prev
+		}
+	})
+}
+
+func (w *Window) openAskpassSecret(p *vapp.AskpassPrompt) {
+	ed := text.NewEditor("")
+	shown := false
+	resolved := false
+	prompt := strings.TrimSpace(p.Prompt)
+	label := w.t(i18n.AskpassLabelPassword)
+	if strings.Contains(strings.ToLower(prompt), "passphrase") {
+		label = w.t(i18n.AskpassLabelPassphrase)
+	}
+	w.openDialog(&dialog{
+		title: w.t(i18n.AskpassTitleAuth),
+		width: 480,
+		body: func(f *form) {
+			f.labelW = 96
+			if prompt != "" {
+				f.text(prompt)
+				f.gap(4)
+			}
+			id := f.secretFieldWithID(
+				idAskpassEye,
+				label,
+				ed,
+				&shown,
+				w.t(i18n.AskpassPlaceholder),
+				w.t(i18n.AskpassShowSecret),
+				!shown,
+			)
+			if !w.dialog.focused {
+				w.dialog.focus = id
+			}
+			f.muted(w.t(i18n.AskpassHintNoSave))
+		},
+		okDisabled: func() bool { return ed.String() == "" },
+		onOK: func() bool {
+			val := ed.String()
+			setText(ed, "")
+			resolved = true
+			w.restoreAfterAskpass()
+			w.ws.ResolveAskpass(p.ID, val, true)
+			return true
+		},
+		onCancel: func() {
+			setText(ed, "")
+			if !resolved {
+				resolved = true
+				w.restoreAfterAskpass()
+				w.ws.ResolveAskpass(p.ID, "", false)
+			}
+		},
+	})
+}
+
+func (w *Window) openAskpassConfirm(p *vapp.AskpassPrompt) {
+	resolved := false
+	prompt := strings.TrimSpace(p.Prompt)
+	w.openDialog(&dialog{
+		title: w.t(i18n.AskpassTitleConfirm),
+		ok:    w.t(i18n.AskpassContinue),
+		width: 500,
+		body: func(f *form) {
+			if prompt != "" {
+				f.text(prompt)
+			}
+		},
+		onOK: func() bool {
+			resolved = true
+			w.restoreAfterAskpass()
+			w.ws.ResolveAskpass(p.ID, "", true)
+			return true
+		},
+		onCancel: func() {
+			if !resolved {
+				resolved = true
+				w.restoreAfterAskpass()
+				w.ws.ResolveAskpass(p.ID, "", false)
+			}
+		},
+	})
+}
+
+func (w *Window) openAskpassInfo(p *vapp.AskpassPrompt) {
+	resolved := false
+	prompt := strings.TrimSpace(p.Prompt)
+	w.openDialog(&dialog{
+		title:    w.t(i18n.AskpassTitleNotice),
+		noCancel: true,
+		width:    460,
+		body: func(f *form) {
+			if prompt != "" {
+				f.text(prompt)
+			}
+		},
+		onOK: func() bool {
+			resolved = true
+			w.restoreAfterAskpass()
+			w.ws.ResolveAskpass(p.ID, "", true)
+			return true
+		},
+		onCancel: func() {
+			if !resolved {
+				resolved = true
+				w.restoreAfterAskpass()
+				w.ws.ResolveAskpass(p.ID, "", false)
+			}
+		},
+	})
+}

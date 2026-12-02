@@ -76,8 +76,10 @@ type Window struct {
 	tipAt     ui.Point
 	tipArea   ui.Rect // optional bounds within the hovered hit; rebuilt each paint
 
-	popups []*popup // menu stack: popups[0] is the root, later ones are submenus
-	dialog *dialog
+	popups          []*popup // menu stack: popups[0] is the root, later ones are submenus
+	dialog          *dialog
+	askpassID       uint64
+	suspendedDialog *dialog
 
 	// Panels.
 	commitOpen  bool
@@ -325,6 +327,7 @@ func (w *Window) Config() app.Config {
 func (w *Window) onWake() {
 	wasInstalling := w.ws.Update.Phase == vapp.UpdateInstalling
 	w.ws.Drain()
+	w.syncAskpassDialog()
 	w.warnLFSSetup()
 	w.pumpTerminal()
 	if w.ws.ConsumeUpdatePrompt() {
@@ -580,7 +583,13 @@ func (w *Window) syncRepo() {
 	w.st.sel = -1
 	w.rf = reflogView{}
 	w.popups = nil
-	w.dialog = nil
+	w.suspendedDialog = nil
+	if w.askpassID != 0 {
+		w.closeDialog()
+		w.askpassID = 0
+	} else {
+		w.dialog = nil
+	}
 }
 
 // ---- registries ----------------------------------------------------------

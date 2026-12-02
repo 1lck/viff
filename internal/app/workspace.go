@@ -132,6 +132,7 @@ type Workspace struct {
 	Notifications []Notification
 	Console       []ConsoleEntry
 	Tasks         []*Task
+	askpassQueue  []*AskpassPrompt
 
 	// Update is the in-app update flow rendered by the update dialog. The UI
 	// only reads it; CheckForUpdates, DownloadUpdate, and InstallUpdate move
@@ -236,6 +237,7 @@ func newWorkspace(git Git, settings *Settings, invalidate func()) *Workspace {
 		w.SetLogLevel(settings.LogLevel)
 	}
 	git.SetCommandLog(w.logCommand)
+	w.bindAskpass(git)
 	w.ApplyGitSettings()
 	return w
 }
@@ -309,6 +311,7 @@ func (w *Workspace) Dispose() {
 		w.CancelTask(task.ID)
 	}
 	w.cancel()
+	w.cancelAllAskpass()
 	w.DismissUpdate()
 	w.Close()
 	w.Tasks = nil

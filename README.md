@@ -68,7 +68,7 @@ periodically; if it no longer works, open an issue and we will refresh it.</sub>
 | Resolve conflicts     | Ours / Result / Theirs views with an editable Result pane, per-block Ours/Theirs/Both applied to that buffer, stale-checked Save, explicit mark-as-resolved, and a copyable context for an external AI tool |
 | Work across checkouts | Create worktrees from new or existing branches; manage submodules with dirty-work protection                                                                  |
 | Track large files     | Detect Git LFS rules and missing git-lfs; count and list managed files on demand from the LFS marker or Git tool window menu                               |
-| Exchange changes      | Fetch, pull, push, force-with-lease, remotes, patches, and signing/credential settings                                                                        |
+| Exchange changes      | Fetch, pull, push, force-with-lease, remotes, patches, in-app SSH passphrase/host prompts, and signing/credential settings                                   |
 | Work on the web       | Open commits, branches, comparisons, and the pull request form on GitHub, GitLab, Bitbucket, or Gitea                                                        |
 | Run commands          | Integrated terminal in the current repository: multiple tabs with one shell each, scrollback, selection copy, paste, clear, restart, and resize                |
 | Open WSL repositories | On Windows, open a repository inside a WSL distribution: Git runs in the distribution, files are read through `\\wsl.localhost`                                |
