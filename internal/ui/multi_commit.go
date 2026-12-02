@@ -28,13 +28,15 @@ var (
 // stops the per-commit Git processes of the request in flight when the
 // selection moves on.
 type multiCommitView struct {
-	key     string
-	seq     uint64
-	loading bool
-	cancel  context.CancelFunc
-	summary *vapp.MultiCommitSummary
-	sel     int
-	scroll  scroller
+	key       string
+	seq       uint64
+	loading   bool
+	cancel    context.CancelFunc
+	summary   *vapp.MultiCommitSummary
+	sel       int
+	scroll    scroller
+	collapsed map[string]bool
+	rows      []fileTreeRow[vapp.MultiCommitFile]
 }
 
 // begin stops the previous request and marks a new one, returning its sequence
@@ -47,6 +49,8 @@ func (v *multiCommitView) begin(key string) uint64 {
 	v.summary = nil
 	v.sel = -1
 	v.scroll = scroller{}
+	clear(v.collapsed)
+	v.rows = nil
 	return v.seq
 }
 
@@ -125,26 +129,88 @@ func (w *Window) paintMultiCommitDetails(r ui.Rect, commits []domain.Commit) {
 
 // paintMultiCommitFiles draws the deduplicated file rows.
 func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
-	w.list(idMultiCommitFiles, scMultiCommitRows, r, "Changed files")
 	if v.summary == nil {
+		w.list(idMultiCommitFiles, scMultiCommitRows, r, "Changed files")
 		w.p.textCenter(w.t(i18n.CompareLoading), rect(r.X, r.Y+r.Height*0.28, r.Width, 22), fontUI, regular, w.pal.TextSecond)
 		return
 	}
+	if v.collapsed == nil {
+		v.collapsed = map[string]bool{}
+	}
 	files := v.summary.Files
+	tree := w.ws.Settings.DetailsTree
+	header := plural(len(files), "file", "files") + " changed by " + plural(len(v.summary.Commits), "commit", "commits")
+	hdr := splitTop(&r, 28)
+	w.paintDetailsFilesHeader(hdr, header, func() {
+		collapseAllTreeDirs(files, func(f vapp.MultiCommitFile) string { return f.Path }, "", v.collapsed)
+	}, func() {
+		clear(v.collapsed)
+	})
+	if tree {
+		v.rows = buildCompactFileTree(files, func(f vapp.MultiCommitFile) string { return f.Path }, 0, "", v.collapsed)
+	} else {
+		v.rows = buildFlatFileRows(files, func(f vapp.MultiCommitFile) string { return f.Path }, 0, "")
+	}
+	if v.sel >= len(v.rows) {
+		v.sel = len(v.rows) - 1
+	}
+
+	w.list(idMultiCommitFiles, scMultiCommitRows, r, "Changed files")
 	headerH := multiCommitListHeaderH(v)
-	content := float32(len(files))*rowH + headerH + 8
+	content := float32(len(v.rows))*rowH + headerH + 8
 	v.scroll.clamp(content, r.Height)
 	w.onScrollIn(r, func(dx, dy float32) { v.scroll.Y += dy; v.scroll.clamp(content, r.Height) })
+	moveRow := func(to int) {
+		if len(v.rows) == 0 {
+			return
+		}
+		v.sel = max(0, min(len(v.rows)-1, to))
+		w.revealMultiCommitRow(v, len(v.rows))
+	}
 	w.onKeys(idMultiCommitFiles, func(e ui.KeyEvent) bool {
+		if len(v.rows) == 0 {
+			return false
+		}
 		switch e.Key {
 		case ui.KeyDown:
-			v.sel = min(len(files)-1, v.sel+1)
-			w.revealMultiCommitRow(v, len(files))
+			moveRow(v.sel + 1)
 		case ui.KeyUp:
-			v.sel = max(0, v.sel-1)
-			w.revealMultiCommitRow(v, len(files))
-		case ui.KeyEnter:
-			if v.sel >= 0 && v.sel < len(files) {
+			if v.sel < 0 {
+				moveRow(len(v.rows) - 1)
+			} else {
+				moveRow(v.sel - 1)
+			}
+		case ui.KeyHome:
+			moveRow(0)
+		case ui.KeyEnd:
+			moveRow(len(v.rows) - 1)
+		case ui.KeyRight:
+			if v.sel >= 0 && v.sel < len(v.rows) {
+				row := v.rows[v.sel]
+				if row.dir {
+					if v.collapsed[row.key] {
+						v.collapsed[row.key] = false
+					} else if v.sel+1 < len(v.rows) && v.rows[v.sel+1].depth > row.depth {
+						moveRow(v.sel + 1)
+					}
+				}
+			}
+		case ui.KeyLeft:
+			if v.sel >= 0 && v.sel < len(v.rows) {
+				row := v.rows[v.sel]
+				if row.dir && !v.collapsed[row.key] {
+					v.collapsed[row.key] = true
+				} else {
+					for k := v.sel - 1; k >= 0; k-- {
+						if v.rows[k].dir && v.rows[k].depth < row.depth {
+							moveRow(k)
+							break
+						}
+					}
+				}
+			}
+		case ui.KeyEnter, ui.KeySpace:
+			if v.sel >= 0 && v.sel < len(v.rows) {
 				w.openMultiCommitFile(v.sel)
 			}
 		default:
@@ -154,9 +220,6 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 	})
 	w.c.Clip(r)
 	y := r.Y + 4 - v.scroll.Y
-	header := plural(len(files), "file", "files") + " changed by " + plural(len(v.summary.Commits), "commit", "commits")
-	w.p.text(header, rect(r.X+12, y, r.Width-24, 24), fontSmall, regular, w.pal.TextSecond)
-	y += 24
 	// Show the failure reason above the rows. The selection panel also keeps
 	// a fixed partial-results label visible while this list scrolls.
 	if err := v.summary.Err; err != nil {
@@ -165,7 +228,7 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 		y += 20
 	}
 	focused := w.focused(idMultiCommitFiles)
-	for i, f := range files {
+	for i, row := range v.rows {
 		rr := rect(r.X, y, r.Width, rowH)
 		y += rowH
 		if bottom(rr) < r.Y || rr.Y > bottom(r) {
@@ -182,7 +245,51 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 		} else if w.hovered(id) {
 			w.p.round(hl, 4, w.pal.Hover)
 		}
-		x := rr.X + 14
+		if row.dir {
+			x := rr.X + 10 + float32(row.depth)*fileIndent
+			chev := icons.ChevronDown
+			if v.collapsed[row.key] {
+				chev = icons.ChevronRight
+			}
+			w.p.iconIn(chev, rect(x, rr.Y, 16, rowH))
+			x += 18
+			w.p.iconIn(icons.Folder, rect(x, rr.Y, 16, rowH))
+			x += 22
+			tw := w.p.text(row.label, rect(x, rr.Y, right(rr)-x-36, rowH), fontUI, regular, w.pal.Text)
+			w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 40, rowH), fontSmall, regular, w.pal.TextSecond)
+			w.c.HitWithOptions(id, hl, row.label, ui.HitOptions{
+				Role: ui.RoleOption, SkipFocus: true, Selected: v.sel == i,
+				Expandable: true, Expanded: !v.collapsed[row.key],
+			})
+			ii := i
+			rowKey := row.key
+			dirPath := row.dirPath
+			if w.c.Clicked(id) {
+				w.after(func() {
+					if v.sel == ii {
+						v.collapsed[rowKey] = !v.collapsed[rowKey]
+						return
+					}
+					v.sel = ii
+				})
+			}
+			w.onDouble(id, func() {
+				v.sel = ii
+				v.collapsed[rowKey] = !v.collapsed[rowKey]
+			})
+			w.onContext(id, func(x, y float32) {
+				v.sel = ii
+				w.openMenu(x, y, []item{
+					{title: w.t(i18n.MultiCopyPath), icon: icons.Copy, run: func() { w.copyText(dirPath) }},
+				})
+			})
+			continue
+		}
+		f := row.item
+		x := rr.X + 14 + float32(row.depth)*fileIndent
+		if tree {
+			x += 14
+		}
 		lw := w.p.text(f.Kind.Letter(), rect(x, rr.Y, 16, rowH), fontUI, semibold, w.statusColor(f.Kind))
 		x += max(lw, 14) + 6
 		w.p.iconIn(fileIcon(f.Path), rect(x, rr.Y, 16, rowH))
@@ -197,7 +304,7 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 			rightLimit -= bw
 		}
 		tw := w.p.text(domain.FileName(f.Path), rect(x, rr.Y, rightLimit-x-10, rowH), fontUI, regular, w.pal.Text)
-		if hint := multiCommitFileHint(f); hint != "" {
+		if hint := multiCommitFileHint(f, tree); hint != "" {
 			hx := x + tw + 8
 			if hx < rightLimit-16 {
 				w.p.text(w.p.truncateMiddle(hint, fontUI, regular, max(0, rightLimit-hx-12)), rect(hx, rr.Y, rightLimit-hx-10, rowH), fontUI, regular, w.pal.TextSecond)
@@ -223,9 +330,13 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 }
 
 // multiCommitFileHint explains a deleted or renamed aggregated file next to its
-// path. A plain modification shows only its directory.
-func multiCommitFileHint(f vapp.MultiCommitFile) string {
+// path. In flat mode a plain modification shows its directory; in tree mode
+// the directory is already shown by the tree hierarchy.
+func multiCommitFileHint(f vapp.MultiCommitFile, tree bool) string {
 	hint := domain.DirName(f.Path)
+	if tree {
+		hint = ""
+	}
 	if f.RenamedFrom != "" {
 		hint = "← " + f.RenamedFrom
 	}
@@ -270,11 +381,16 @@ func (w *Window) paintMultiCommitSelection(r ui.Rect, commits []domain.Commit) {
 // net difference is never invented.
 func (w *Window) clickMultiCommitFile(i int) {
 	v := &w.lg.multi
-	if v.summary == nil || i < 0 || i >= len(v.summary.Files) {
+	if v.summary == nil || i < 0 || i >= len(v.rows) {
 		return
 	}
 	v.sel = i
-	f := v.summary.Files[i]
+	row := v.rows[i]
+	if row.dir {
+		v.collapsed[row.key] = !v.collapsed[row.key]
+		return
+	}
+	f := row.item
 	if len(f.Sources) == 1 {
 		w.showMultiCommitSource(f.Sources[0], false)
 		return
@@ -285,14 +401,13 @@ func (w *Window) clickMultiCommitFile(i int) {
 // openMultiCommitFile handles the keyboard's Enter on a row.
 func (w *Window) openMultiCommitFile(i int) { w.clickMultiCommitFile(i) }
 
-// multiCommitListHeaderH is the room above the first file row: the count line
-// and, when a commit could not be read, the partial-results line that must stay
-// visible.
+// multiCommitListHeaderH is the room above the first file row inside the
+// scrollable list: when a commit could not be read, the partial-results line.
 func multiCommitListHeaderH(v *multiCommitView) float32 {
 	if v.summary != nil && v.summary.Err != nil {
-		return 44
+		return 20
 	}
-	return 24
+	return 0
 }
 
 func (w *Window) revealMultiCommitRow(v *multiCommitView, n int) {
@@ -353,10 +468,16 @@ func (w *Window) showMultiCommitSource(src vapp.MultiCommitSource, pin bool) {
 // multiCommitFileMenu is the context menu of an aggregated file row.
 func (w *Window) multiCommitFileMenu(i int) []item {
 	v := &w.lg.multi
-	if v.summary == nil || i < 0 || i >= len(v.summary.Files) {
+	if v.summary == nil || i < 0 || i >= len(v.rows) {
 		return nil
 	}
-	f := v.summary.Files[i]
+	row := v.rows[i]
+	if row.dir {
+		return []item{
+			{title: w.t(i18n.MultiCopyPath), icon: icons.Copy, run: func() { w.copyText(row.dirPath) }},
+		}
+	}
+	f := row.item
 	items := make([]item, 0, len(f.Sources)+3)
 	for _, src := range f.Sources {
 		src := src

@@ -215,8 +215,8 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 func (w *Window) showDiffForFocus() {
 	switch {
 	case w.focused(idDetailsFiles):
-		if d := w.repo().Detail; d != nil && w.lg.dtSel >= 0 {
-			w.showCommitFile(d, w.lg.dtSel, true)
+		if d := w.repo().Detail; d != nil {
+			w.openSelectedDetailFile(d)
 		}
 	default:
 		w.openSelectedDiff(true)

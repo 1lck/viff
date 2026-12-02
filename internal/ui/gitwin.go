@@ -17,19 +17,22 @@ import (
 
 // logView is the Log tab's view state.
 type logView struct {
-	search    *text.Editor
-	queryAt   time.Duration
-	sel       map[string]bool
-	cursor    string
-	anchor    string
-	scroll    scroller
-	gen       uint64
-	brScroll  scroller
-	brSel     string
-	brClosed  map[string]bool
-	dtScroll  scroller
-	dtSel     int
-	msgScroll scroller
+	search      *text.Editor
+	queryAt     time.Duration
+	sel         map[string]bool
+	cursor      string
+	anchor      string
+	scroll      scroller
+	gen         uint64
+	brScroll    scroller
+	brSel       string
+	brClosed    map[string]bool
+	dtScroll    scroller
+	dtSel       int
+	dtHash      string
+	dtCollapsed map[string]bool
+	dtRows      []fileTreeRow[domain.Change]
+	msgScroll   scroller
 	// msgLayout caches the commit message wrapped for the current panel width,
 	// so a repaint does not rewrap it.
 	msgLayout *commitMessageLayout
@@ -69,6 +72,7 @@ func (v *logView) init() {
 	v.search = text.NewEditor("")
 	v.sel = map[string]bool{}
 	v.brClosed = map[string]bool{}
+	v.dtCollapsed = map[string]bool{}
 	v.favorites = map[string]bool{}
 	v.dtSel = -1
 }
@@ -79,6 +83,9 @@ func (v *logView) reset() {
 	v.cursor, v.anchor, v.brSel = "", "", ""
 	v.scroll, v.brScroll, v.dtScroll = scroller{}, scroller{}, scroller{}
 	v.dtSel = -1
+	v.dtHash = ""
+	clear(v.dtCollapsed)
+	v.dtRows = nil
 	v.gen = 0
 	v.multi.stop()
 }
@@ -1066,37 +1073,110 @@ func (w *Window) paintDetails(r ui.Rect) {
 		w.p.textCenter(w.t(i18n.ChromeCommonLoading), rect(r.X, r.Y+r.Height*0.4, r.Width, 22), fontUI, regular, w.pal.TextSecond)
 		return
 	}
+	if v.dtHash != d.Hash {
+		v.dtHash = d.Hash
+		clear(v.dtCollapsed)
+		v.dtSel = -1
+		v.dtScroll = scroller{}
+	}
 	// Files on top, message below.
 	msgH := clampF(r.Height*0.42, 110, 260)
 	files := rect(r.X, r.Y, r.Width, r.Height-msgH)
 	msg := rect(r.X, bottom(files), r.Width, msgH)
 	w.p.hline(msg.X, msg.Y, msg.Width, w.pal.Border)
 
+	tree := w.ws.Settings.DetailsTree
+	hdr := splitTop(&files, 28)
+	w.paintDetailsFilesHeader(hdr, w.t(i18n.ChromeDetailsFilesChanged, len(d.Changes)), func() {
+		collapseAllTreeDirs(d.Changes, func(c domain.Change) string { return c.Path }, "", v.dtCollapsed)
+	}, func() {
+		clear(v.dtCollapsed)
+	})
+	if tree {
+		v.dtRows = buildCompactFileTree(d.Changes, func(c domain.Change) string { return c.Path }, 0, "", v.dtCollapsed)
+	} else {
+		v.dtRows = buildFlatFileRows(d.Changes, func(c domain.Change) string { return c.Path }, 0, "")
+	}
+	if v.dtSel >= len(v.dtRows) {
+		v.dtSel = len(v.dtRows) - 1
+	}
+
 	w.list(idDetailsFiles, scDetailRows, files, w.t(i18n.ChromeListChangedFiles))
-	content := float32(len(d.Changes))*rowH + 30
+	content := float32(len(v.dtRows))*rowH + 8
 	v.dtScroll.clamp(content, files.Height)
 	w.onScrollIn(files, func(dx, dy float32) { v.dtScroll.Y += dy; v.dtScroll.clamp(content, files.Height) })
 	focused := w.focused(idDetailsFiles)
+	moveDetail := func(to int) {
+		if len(v.dtRows) == 0 {
+			return
+		}
+		to = max(0, min(len(v.dtRows)-1, to))
+		v.dtSel = to
+		v.dtScroll.reveal(float32(to)*rowH, rowH+4, files.Height)
+		row := v.dtRows[to]
+		if !row.dir {
+			w.showCommitFile(d, row.index, false)
+		}
+	}
 	w.onKeys(idDetailsFiles, func(e ui.KeyEvent) bool {
-		switch e.Key {
-		case ui.KeyDown:
-			v.dtSel = min(len(d.Changes)-1, v.dtSel+1)
-		case ui.KeyUp:
-			v.dtSel = max(0, v.dtSel-1)
-		case ui.KeyEnter:
-		default:
+		if len(v.dtRows) == 0 {
 			return false
 		}
-		if v.dtSel >= 0 && v.dtSel < len(d.Changes) {
-			w.showCommitFile(d, v.dtSel, e.Key == ui.KeyEnter)
+		switch e.Key {
+		case ui.KeyDown:
+			moveDetail(v.dtSel + 1)
+		case ui.KeyUp:
+			if v.dtSel < 0 {
+				moveDetail(len(v.dtRows) - 1)
+			} else {
+				moveDetail(v.dtSel - 1)
+			}
+		case ui.KeyHome:
+			moveDetail(0)
+		case ui.KeyEnd:
+			moveDetail(len(v.dtRows) - 1)
+		case ui.KeyRight:
+			if v.dtSel >= 0 && v.dtSel < len(v.dtRows) {
+				row := v.dtRows[v.dtSel]
+				if row.dir {
+					if v.dtCollapsed[row.key] {
+						v.dtCollapsed[row.key] = false
+					} else if v.dtSel+1 < len(v.dtRows) && v.dtRows[v.dtSel+1].depth > row.depth {
+						moveDetail(v.dtSel + 1)
+					}
+				}
+			}
+		case ui.KeyLeft:
+			if v.dtSel >= 0 && v.dtSel < len(v.dtRows) {
+				row := v.dtRows[v.dtSel]
+				if row.dir && !v.dtCollapsed[row.key] {
+					v.dtCollapsed[row.key] = true
+				} else {
+					for k := v.dtSel - 1; k >= 0; k-- {
+						if v.dtRows[k].dir && v.dtRows[k].depth < row.depth {
+							moveDetail(k)
+							break
+						}
+					}
+				}
+			}
+		case ui.KeyEnter, ui.KeySpace:
+			if v.dtSel >= 0 && v.dtSel < len(v.dtRows) {
+				row := v.dtRows[v.dtSel]
+				if row.dir {
+					v.dtCollapsed[row.key] = !v.dtCollapsed[row.key]
+				} else {
+					w.showCommitFile(d, row.index, e.Key == ui.KeyEnter)
+				}
+			}
+		default:
+			return false
 		}
 		return true
 	})
 	w.c.Clip(files)
 	y := files.Y + 4 - v.dtScroll.Y
-	w.p.text(w.t(i18n.ChromeDetailsFilesChanged, len(d.Changes)), rect(files.X+12, y, files.Width-24, 24), fontSmall, regular, w.pal.TextSecond)
-	y += 24
-	for i, ch := range d.Changes {
+	for i, row := range v.dtRows {
 		rr := rect(files.X, y, files.Width, rowH)
 		y += rowH
 		if bottom(rr) < files.Y || rr.Y > bottom(files) {
@@ -1113,12 +1193,51 @@ func (w *Window) paintDetails(r ui.Rect) {
 		} else if w.hovered(id) {
 			w.p.round(hl, 4, w.pal.Hover)
 		}
-		x := rr.X + 14
+		if row.dir {
+			x := rr.X + 10 + float32(row.depth)*fileIndent
+			chev := icons.ChevronDown
+			if v.dtCollapsed[row.key] {
+				chev = icons.ChevronRight
+			}
+			w.p.iconIn(chev, rect(x, rr.Y, 16, rowH))
+			x += 18
+			w.p.iconIn(icons.Folder, rect(x, rr.Y, 16, rowH))
+			x += 22
+			tw := w.p.text(row.label, rect(x, rr.Y, right(rr)-x-36, rowH), fontUI, regular, w.pal.Text)
+			w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 40, rowH), fontSmall, regular, w.pal.TextSecond)
+			w.c.HitWithOptions(id, hl, row.label, ui.HitOptions{
+				Role: ui.RoleOption, SkipFocus: true, Selected: v.dtSel == i,
+				Expandable: true, Expanded: !v.dtCollapsed[row.key],
+			})
+			rowKey := row.key
+			dirPath := row.dirPath
+			ii := i
+			w.afterClickDetailDir(id, ii, rowKey)
+			w.onDouble(id, func() {
+				v.dtSel = ii
+				v.dtCollapsed[rowKey] = !v.dtCollapsed[rowKey]
+			})
+			w.onContext(id, func(x, y float32) {
+				v.dtSel = ii
+				w.openMenu(x, y, []item{
+					{title: w.t(i18n.ChromeMenuCopyRelativePath), icon: icons.Copy, run: func() { w.copyText(dirPath) }},
+				})
+			})
+			continue
+		}
+		ch := row.item
+		x := rr.X + 14 + float32(row.depth)*fileIndent
+		if tree {
+			x += 14
+		}
 		w.p.iconIn(fileIcon(ch.Path), rect(x, rr.Y, 16, rowH))
 		x += 22
 		fg := w.statusColor(ch.Kind)
 		tw := w.p.text(domain.FileName(ch.Path), rect(x, rr.Y, right(rr)-x-10, rowH), fontUI, regular, fg)
 		hint := domain.DirName(ch.Path)
+		if tree {
+			hint = ""
+		}
 		if ch.OldPath != "" {
 			hint = "← " + ch.OldPath
 		}
@@ -1127,19 +1246,19 @@ func (w *Window) paintDetails(r ui.Rect) {
 			w.p.text(w.p.truncateMiddle(hint, fontUI, regular, max(0, right(rr)-hx-12)), rect(hx, rr.Y, right(rr)-hx-10, rowH), fontUI, regular, w.pal.TextSecond)
 		}
 		w.c.HitWithOptions(id, hl, ch.Path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: v.dtSel == i})
-		if w.c.Clicked(id) {
-			i := i
-			w.after(func() { v.dtSel = i; w.showCommitFile(d, i, false) })
-		}
 		ii := i
-		w.onDouble(id, func() { v.dtSel = ii; w.showCommitFile(d, ii, true) })
+		idx := row.index
+		if w.c.Clicked(id) {
+			w.after(func() { v.dtSel = ii; w.showCommitFile(d, idx, false) })
+		}
+		w.onDouble(id, func() { v.dtSel = ii; w.showCommitFile(d, idx, true) })
 		chPath := ch.Path
 		deleted := ch.Kind == domain.ChangeDeleted
 		hash := d.Hash
 		w.onContext(id, func(x, y float32) {
 			v.dtSel = ii
 			w.openMenu(x, y, []item{
-				{title: w.t(i18n.ChromeMenuShowDiff), icon: icons.Diff, shortcut: "⌘D", run: func() { w.showCommitFile(d, ii, true) }},
+				{title: w.t(i18n.ChromeMenuShowDiff), icon: icons.Diff, shortcut: "⌘D", run: func() { w.showCommitFile(d, idx, true) }},
 				{title: w.t(i18n.ChromeMenuOpenRepoVersion), disabled: deleted, run: func() { w.openFileView(chPath, hash, false) }},
 				{title: w.t(i18n.ChromeMenuAnnotateRevision), disabled: deleted, run: func() { w.openFileView(chPath, hash, true) }},
 				{title: w.t(i18n.ChromeMenuShowHistory), icon: icons.History, run: func() { w.showPathHistory(chPath) }},
@@ -1152,6 +1271,56 @@ func (w *Window) paintDetails(r ui.Rect) {
 	w.vbar(scLogScrollbars.At(4), files, &v.dtScroll, content)
 
 	w.paintLogCommitMessage(msg, d)
+}
+
+func (w *Window) paintDetailsFilesHeader(hdr ui.Rect, title string, onCollapseAll, onExpandAll func()) {
+	const btn = float32(22)
+	tree := w.ws.Settings.DetailsTree
+	bx := right(hdr) - 8 - btn
+	if tree {
+		if w.action(idDetailsCollapse, bx, hdr.Y+3, icons.CollapseAll, w.t(i18n.WorkspaceActionCollapseAll), actOpts{size: btn}) {
+			w.after(onCollapseAll)
+		}
+		bx -= btn + 2
+		if w.action(idDetailsExpand, bx, hdr.Y+3, icons.ExpandAll, w.t(i18n.WorkspaceActionExpandAll), actOpts{size: btn}) {
+			w.after(onExpandAll)
+		}
+		bx -= btn + 2
+	}
+	if w.action(idDetailsGroup, bx, hdr.Y+3, icons.ShowAsTree, w.t(i18n.WorkspaceActionGroupByDirectory), actOpts{size: btn, toggled: tree}) {
+		w.after(func() {
+			w.ws.Settings.DetailsTree = !w.ws.Settings.DetailsTree
+			w.saveSettings()
+		})
+	}
+	maxTextW := max(0, bx-hdr.X-16)
+	w.p.text(w.p.truncateMiddle(title, fontSmall, regular, maxTextW), rect(hdr.X+12, hdr.Y+2, maxTextW, 24), fontSmall, regular, w.pal.TextSecond)
+}
+
+func (w *Window) afterClickDetailDir(id ui.ID, rowIndex int, rowKey string) {
+	if !w.c.Clicked(id) {
+		return
+	}
+	v := &w.lg
+	w.after(func() {
+		if v.dtSel == rowIndex {
+			v.dtCollapsed[rowKey] = !v.dtCollapsed[rowKey]
+			return
+		}
+		v.dtSel = rowIndex
+	})
+}
+
+func (w *Window) openSelectedDetailFile(d *domain.CommitDetail) {
+	v := &w.lg
+	if v.dtSel < 0 || v.dtSel >= len(v.dtRows) {
+		return
+	}
+	row := v.dtRows[v.dtSel]
+	if row.dir {
+		return
+	}
+	w.showCommitFile(d, row.index, true)
 }
 
 func (w *Window) showCommitFile(d *domain.CommitDetail, i int, pin bool) {

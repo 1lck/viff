@@ -307,6 +307,7 @@ func (w *Workspace) SettingsSummary() diagnostics.SettingsSummary {
 	summary["diff_sync_scroll"] = s.DiffSyncScroll
 	summary["diff_highlight_words"] = s.DiffHighlightWords
 	summary["commit_tree"] = s.CommitTree
+	summary["details_tree"] = s.DetailsTree
 	return summary
 }
 
