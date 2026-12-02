@@ -128,6 +128,7 @@ func TestSettingsSummaryExcludesSecrets(t *testing.T) {
 	s.DiffSyncScroll = false
 	s.DiffHighlightWords = false
 	s.CommitTree = true
+	s.DetailsTree = true
 	s.SSHCommand = "ssh -i /secret/id_rsa"
 	s.GPGProgram = "/secret/gpg"
 	s.SigningKey = "SIGNING-KEY-SECRET"

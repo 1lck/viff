@@ -176,6 +176,7 @@ type Settings struct {
 	DiffCodemap  bool `json:"diffCodemap"`
 	DiffCollapse bool `json:"diffCollapse"`
 	CommitTree   bool `json:"commitTree"`
+	DetailsTree  bool `json:"detailsTree"`
 
 	path     string
 	readOnly bool
@@ -215,7 +216,7 @@ func Defaults() *Settings {
 		SearchTool:        "auto",
 		Window:            Window{Width: 1440, Height: 900},
 		LeftPanelWidth:    DefaultLeftPanelWidth, GitPanelHeight: 330, TerminalHeight: 300, BranchesWidth: 220, DetailsWidth: 360,
-		DiffSyncScroll: true, DiffHighlightWords: true, DiffMarks: true, DiffCollapse: true, CommitTree: false,
+		DiffSyncScroll: true, DiffHighlightWords: true, DiffMarks: true, DiffCollapse: true, CommitTree: false, DetailsTree: false,
 	}
 }
 

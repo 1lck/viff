@@ -54,6 +54,7 @@ type changeRow struct {
 	area  domain.Area
 	kind  int // rowGroup, rowDir, rowFile
 	dir   string
+	label string
 	entry domain.StatusEntry
 	count int
 	depth int
@@ -238,26 +239,32 @@ func (w *Window) buildRows() {
 			}
 			continue
 		}
-		byDir := map[string][]domain.StatusEntry{}
-		for _, e := range entries {
-			d := domain.DirName(e.Path)
-			byDir[d] = append(byDir[d], e)
-		}
-		dirs := sortedKeys(byDir)
-		for _, d := range dirs {
-			files := byDir[d]
-			depth := 1
-			if d != "" {
-				dk := rowKey(a, d+"/")
-				v.rows = append(v.rows, changeRow{key: dk, area: a, kind: rowDir, dir: d, count: len(files), depth: 1, files: entryKeys(a, files)})
-				if v.collapsed[dk] {
-					continue
+		treeRows := buildCompactFileTree(entries, func(e domain.StatusEntry) string { return e.Path }, 1, rowKey(a, ""), v.collapsed)
+		for _, r := range treeRows {
+			if r.dir {
+				covered := make([]string, 0, len(r.indices))
+				for _, idx := range r.indices {
+					covered = append(covered, rowKey(a, entries[idx].Path))
 				}
-				depth = 2
+				v.rows = append(v.rows, changeRow{
+					key:   r.key,
+					area:  a,
+					kind:  rowDir,
+					dir:   r.dirPath,
+					label: r.label,
+					count: r.count,
+					depth: r.depth,
+					files: covered,
+				})
+				continue
 			}
-			for _, e := range files {
-				v.rows = append(v.rows, changeRow{key: rowKey(a, e.Path), area: a, kind: rowFile, entry: e, depth: depth})
-			}
+			v.rows = append(v.rows, changeRow{
+				key:   r.key,
+				area:  a,
+				kind:  rowFile,
+				entry: r.item,
+				depth: r.depth,
+			})
 		}
 	}
 }
@@ -518,7 +525,7 @@ func (w *Window) paintChanges(r ui.Rect) {
 		} else if w.hovered(id) || w.hovered(scChangeAction.At(i)) {
 			w.p.round(hl, 4, w.pal.Hover)
 		}
-		x := rr.X + 10 + float32(row.depth)*18
+		x := rr.X + 10 + float32(row.depth)*fileIndent
 		cbX := x
 		x += 22
 		switch row.kind {
@@ -533,7 +540,10 @@ func (w *Window) paintChanges(r ui.Rect) {
 			if row.kind == rowDir {
 				w.p.iconIn(icons.Folder, rect(x, rr.Y, 16, rowH))
 				x += 22
-				title = row.dir
+				title = row.label
+				if title == "" {
+					title = row.dir
+				}
 			}
 			tw := w.p.text(title, rect(x, rr.Y, r.Width-x-40, rowH), fontUI, regular, w.pal.Text)
 			if row.kind == rowGroup {
@@ -604,6 +614,9 @@ func (w *Window) rowLabel(row changeRow) string {
 	case rowGroup:
 		return w.areaTitle(row.area)
 	case rowDir:
+		if row.label != "" {
+			return row.label
+		}
 		return row.dir
 	}
 	return row.entry.Path
@@ -737,8 +750,11 @@ func (w *Window) rowPaths(row changeRow) []string {
 	case rowDir:
 		var out []string
 		for _, e := range w.changeListEntries(row.area) {
-			if domain.DirName(e.Path) == row.dir {
+			if dirContainsPath(row.dir, e.Path) {
 				out = append(out, e.Path)
+				if row.area == domain.AreaStaged && e.OrigPath != "" {
+					out = append(out, e.OrigPath)
+				}
 			}
 		}
 		return out
@@ -892,7 +908,12 @@ func (w *Window) changesKey(e ui.KeyEvent) bool {
 		}
 	case ui.KeyRight:
 		if cur >= 0 && v.rows[cur].kind != rowFile {
-			v.collapsed[v.rows[cur].key] = false
+			row := v.rows[cur]
+			if v.collapsed[row.key] {
+				v.collapsed[row.key] = false
+			} else if cur+1 < len(v.rows) && v.rows[cur+1].depth > row.depth {
+				move(cur + 1)
+			}
 		}
 	case ui.KeyEnter:
 		if cur >= 0 {
@@ -950,8 +971,7 @@ func (w *Window) selectedEntries() []changeRow {
 				if !ok {
 					continue
 				}
-				dk := rowKey(row.area, domain.DirName(e.Path)+"/")
-				if !v.sel[row.key] && !v.sel[k] && !v.sel[dk] {
+				if !v.sel[row.key] && !v.sel[k] && !hasSelectedDirAncestor(v.sel, rowKey(row.area, ""), e.Path) {
 					continue
 				}
 				if !seen[k] {
