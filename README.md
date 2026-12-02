@@ -82,6 +82,12 @@ Choose **Copy Branch Name** from a branch's context menu in the log tree or its
 submenu in the branch popup. The copied name includes the remote prefix for
 branches such as `origin/feature/search`.
 
+In commit details, drag or double-click text in the commit message pane (`⌘A`
+selects all, `⌘C` copies the selection), click the copy button in the top-right
+corner, or right-click and choose **Copy** / **Copy Commit Message**. **Copy
+Commit Message** is also available from the log commit context menu, blame
+annotations, and the commit message editor's context menu.
+
 **The interface is English by default; switch it to Simplified Chinese in
 Settings → General → Language.**
 

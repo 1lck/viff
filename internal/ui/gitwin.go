@@ -36,6 +36,7 @@ type logView struct {
 	// msgLayout caches the commit message wrapped for the current panel width,
 	// so a repaint does not rewrap it.
 	msgLayout *commitMessageLayout
+	msgSel    msgSel
 	favorites map[string]bool
 	brRows    []brRow
 	// reveal is a commit to select once the log shows it; viewH is the
@@ -86,6 +87,8 @@ func (v *logView) reset() {
 	v.dtHash = ""
 	clear(v.dtCollapsed)
 	v.dtRows = nil
+	v.msgLayout = nil
+	v.msgSel = msgSel{}
 	v.gen = 0
 	v.multi.stop()
 }
@@ -748,6 +751,17 @@ func (w *Window) commitMenu() []item {
 				s = append(s, x.Hash)
 			}
 			w.copyText(strings.Join(s, " "))
+		}},
+		{title: w.t(i18n.ChromeMenuCopyCommitMessage), icon: icons.Copy, run: func() {
+			if single {
+				w.copyCommitMessage(c.Hash, c.Subject)
+				return
+			}
+			s := make([]string, 0, len(sel))
+			for _, x := range sel {
+				s = append(s, x.Subject)
+			}
+			w.copyText(strings.Join(s, "\n"))
 		}},
 		sep(),
 		{title: w.t(i18n.ChromeMenuCherryPick), icon: icons.CherryPick, disabled: readOnly || rs.Operation.Active(), run: func() { w.ws.CherryPick(hashes) }},

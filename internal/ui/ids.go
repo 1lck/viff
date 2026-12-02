@@ -175,6 +175,7 @@ var (
 	idDetailsCollapse = tree.ID(fLog, "details-collapse")
 	scDetailRows      = tree.Sub(fLog, tree.Name("detail-rows"))
 	idDetailsMsg      = tree.ID(fLog, "details-message")
+	idDetailsCopyMsg  = tree.ID(fLog, "details-copy-message")
 	scDetailLinks     = tree.Sub(fLog, tree.Name("detail-links"))
 	idConsole         = tree.ID(fLog, "console")
 	idConsoleClear    = tree.ID(fLog, "console-clear")

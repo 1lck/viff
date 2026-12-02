@@ -336,6 +336,7 @@ func (w *Window) paintAnnotations(t *diffTab, r ui.Rect, top, lineH float32) {
 			{title: w.t(i18n.FileviewAnnotateRev, short), disabled: c.Previous == "", run: func() { w.openFileView(c.PreviousPath, c.Previous, true) }},
 			sep(),
 			{title: w.t(i18n.FileviewCopyRev), icon: icons.Copy, run: func() { w.copyText(c.Hash) }},
+			{title: w.t(i18n.ChromeMenuCopyCommitMessage), icon: icons.Copy, run: func() { w.copyCommitMessage(c.Hash, c.Summary) }},
 			sep(),
 			{title: w.t(i18n.FileviewCloseAnnotations), run: func() { t.annotate = false }},
 		})

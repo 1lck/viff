@@ -45,6 +45,10 @@ func (w *Window) globalKey(e ui.KeyEvent) bool {
 			t.clearTextSel()
 			return true
 		}
+		if w.lg.msgSel.set {
+			w.lg.msgSel = msgSel{}
+			return true
+		}
 		if w.notifyOpen {
 			w.notifyOpen = false
 			return true
@@ -166,6 +170,10 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 		for _, r := range w.cm.rows {
 			w.cm.sel[r.key] = true
 		}
+	case ch == "a" && !shift && w.focused(idDetailsMsg):
+		if !w.selectAllCommitMessage() {
+			return false
+		}
 	case ch == "a" && !shift && (w.focused(idDiffText) || w.focused(idDiffTextOld) || w.focused(idDiffRight)):
 		// Select All in the read-only file view; a focused text field keeps
 		// Command+A for its own text (Viva consumes the chord before this).
@@ -174,9 +182,15 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 			return false
 		}
 	case ch == "c" && !shift && !alt:
-		// Copy the file view's selection; Shift+Command+C keeps copying paths
-		// in the lists below.
-		if !w.copyViewSelection() {
+		// Copy the focused message pane or file view's selection; Shift+Command+C
+		// keeps copying paths in the lists below.
+		if w.focused(idDetailsMsg) {
+			return w.copyCommitMessageSelection()
+		}
+		if w.copyViewSelection() {
+			return true
+		}
+		if !w.copyCommitMessageSelection() {
 			return false
 		}
 	case ch == "c" && shift && w.focused(idChangesList):

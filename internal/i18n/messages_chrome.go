@@ -139,7 +139,10 @@ const (
 	ChromeDialogDeleteRemoteBranchMsg   = Key("chrome.dialog.deleteRemoteBranchMessage")
 
 	// Commit context menu and file rows.
+	ChromeMenuCopy              = Key("chrome.menu.copy")
+	ChromeMenuCopyCommitMessage = Key("chrome.menu.copyCommitMessage")
 	ChromeMenuCopyRevision      = Key("chrome.menu.copyRevision")
+	ChromeMenuSelectAll         = Key("chrome.menu.selectAll")
 	ChromeMenuCherryPick        = Key("chrome.menu.cherryPick")
 	ChromeMenuCheckoutRevision  = Key("chrome.menu.checkoutRevision")
 	ChromeMenuShowDiffWorking   = Key("chrome.menu.showDiffWorkingTree")
@@ -193,6 +196,7 @@ const (
 	ChromeNotifyCannotReadReflog         = Key("chrome.notify.cannotReadReflog")
 	ChromeNotifyComparingBranches        = Key("chrome.notify.comparingBranches")
 	ChromeNotifyComparingBranchesMessage = Key("chrome.notify.comparingBranchesMessage")
+	ChromeNotifyCannotLoadCommitMessage  = Key("chrome.notify.cannotLoadCommitMessage")
 )
 
 func init() {
@@ -313,7 +317,10 @@ func init() {
 		ChromeDialogDeleteRemoteBranch:      "Delete Remote Branch",
 		ChromeDialogDeleteRemoteBranchMsg:   "Delete %s on %s? Everyone who fetches will lose this branch.",
 
+		ChromeMenuCopy:              "Copy",
+		ChromeMenuCopyCommitMessage: "Copy Commit Message",
 		ChromeMenuCopyRevision:      "Copy Revision Number",
+		ChromeMenuSelectAll:         "Select All",
 		ChromeMenuCherryPick:        "Cherry-Pick",
 		ChromeMenuCheckoutRevision:  "Checkout Revision '%s'",
 		ChromeMenuShowDiffWorking:   "Show Diff with Working Tree",
@@ -365,6 +372,7 @@ func init() {
 		ChromeNotifyCannotReadReflog:         "Cannot read the reflog",
 		ChromeNotifyComparingBranches:        "Comparing branches",
 		ChromeNotifyComparingBranchesMessage: "The log shows commits in '%s' that are not in '%s'. Clear the Branch filter to return.",
+		ChromeNotifyCannotLoadCommitMessage:  "Cannot load the commit message",
 	})
 
 	register(ZHCN, map[Key]string{
@@ -484,7 +492,10 @@ func init() {
 		ChromeDialogDeleteRemoteBranch:      "删除远端分支",
 		ChromeDialogDeleteRemoteBranchMsg:   "删除 %s（位于 %s）？所有抓取的人都会失去这个分支。",
 
+		ChromeMenuCopy:              "复制",
+		ChromeMenuCopyCommitMessage: "复制提交信息",
 		ChromeMenuCopyRevision:      "复制修订号",
+		ChromeMenuSelectAll:         "全选",
 		ChromeMenuCherryPick:        "Cherry-Pick",
 		ChromeMenuCheckoutRevision:  "检出修订 '%s'",
 		ChromeMenuShowDiffWorking:   "与工作树比较 diff",
@@ -536,5 +547,6 @@ func init() {
 		ChromeNotifyCannotReadReflog:         "无法读取 reflog",
 		ChromeNotifyComparingBranches:        "正在比较分支",
 		ChromeNotifyComparingBranchesMessage: "Log 只显示在 '%s' 中而不在 '%s' 中的提交。清除分支筛选即可返回。",
+		ChromeNotifyCannotLoadCommitMessage:  "无法加载提交信息",
 	})
 }
