@@ -26,6 +26,14 @@ import (
 	"viff/internal/version"
 )
 
+func init() {
+	// Pin the main goroutine to the process's initial OS thread (M0) before
+	// startup I/O or goroutine scheduling can migrate it. On macOS, Cocoa/AppKit
+	// must run on com.apple.main-thread; if main migrates before app.RunApplication
+	// calls runtime.LockOSThread, Viva's synchronous main-queue calls deadlock.
+	runtime.LockOSThread()
+}
+
 func main() {
 	os.Exit(run())
 }
