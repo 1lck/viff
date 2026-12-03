@@ -2,6 +2,7 @@ package viffui
 
 import (
 	"path"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -347,11 +348,53 @@ func (w *Window) tokColor(k tokKind) ui.Color {
 	return p.EditorText
 }
 
-// runsFor converts spans of an expanded line into grid runs covering it.
-func (w *Window) runsFor(s string, spans []span, dst []ui.TextRun, base ui.Color) []ui.TextRun {
+const (
+	// codeLinePadX is the left inset between a code pane's text rect and column 0.
+	codeLinePadX float32 = 6
+	// maxCodeLabelW bounds each Viva text label's logical width so that even at
+	// 3x HiDPI scaling (4096 * 3 = 12,288 px) a rasterized texture stays well
+	// below Metal's 16,384 px 2D texture limit.
+	maxCodeLabelW float32 = 4096
+)
+
+// sliceCells returns the byte range [byteStart, byteEnd) and display-cell range
+// [startCell, endCell) of the expanded line s covering [fromCell, toCell). Any
+// wide character straddling fromCell or toCell is kept whole so glyphs are not
+// split before clipping.
+func sliceCells(s string, fromCell, toCell int) (byteStart, byteEnd, startCell, endCell int, ok bool) {
+	if s == "" || fromCell >= toCell {
+		return 0, 0, 0, 0, false
+	}
+	if fromCell < 0 {
+		fromCell = 0
+	}
+	col := 0
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		cw := cellWidthOf(r)
+		if col+cw > fromCell && col < toCell {
+			if !ok {
+				byteStart = i
+				startCell = col
+				ok = true
+			}
+			byteEnd = i + size
+			endCell = col + cw
+		} else if col >= toCell {
+			break
+		}
+		col += cw
+		i += size
+	}
+	return byteStart, byteEnd, startCell, endCell, ok
+}
+
+// runsForSlice converts s[byteStart:byteEnd] and any syntax spans overlapping
+// it into fixed-pitch grid runs whose Column offsets start at 0.
+func (w *Window) runsForSlice(s string, spans []span, byteStart, byteEnd int, dst []ui.TextRun, base ui.Color) []ui.TextRun {
 	dst = dst[:0]
 	col := int32(0)
-	emit := func(a, b int, c ui.Color) {
+	emit := func(a, b int, c ui.Color, italic bool) {
 		if b <= a {
 			return
 		}
@@ -359,24 +402,77 @@ func (w *Window) runsFor(s string, spans []span, dst []ui.TextRun, base ui.Color
 		for _, r := range s[a:b] {
 			cells += int32(cellWidthOf(r))
 		}
-		dst = append(dst, ui.TextRun{Column: col, Bytes: int32(b - a), Cells: cells, Color: c})
+		dst = append(dst, ui.TextRun{Column: col, Bytes: int32(b - a), Cells: cells, Color: c, Italic: italic})
 		col += cells
 	}
-	pos := 0
-	for _, sp := range spans {
-		if sp.start < pos || sp.end > len(s) {
+	pos := byteStart
+	idx := sort.Search(len(spans), func(i int) bool {
+		return spans[i].end > byteStart
+	})
+	for _, sp := range spans[idx:] {
+		if sp.start >= byteEnd {
+			break
+		}
+		if sp.end <= pos || sp.start < 0 || sp.end > len(s) || sp.start >= sp.end {
 			continue
 		}
-		emit(pos, sp.start, base)
-		c := w.tokColor(sp.kind)
-		emit(sp.start, sp.end, c)
-		if sp.kind == tkComment {
-			dst[len(dst)-1].Italic = true
+		a := max(sp.start, pos)
+		b := min(sp.end, byteEnd)
+		if a > pos {
+			emit(pos, a, base, false)
 		}
-		pos = sp.end
+		emit(a, b, w.tokColor(sp.kind), sp.kind == tkComment)
+		pos = b
+		if pos >= byteEnd {
+			break
+		}
 	}
-	emit(pos, len(s), base)
+	emit(pos, byteEnd, base, false)
 	return dst
+}
+
+// paintCodeLine draws only the cells of s that fall inside tr at horizontal
+// scroll offset scrollX, preserving syntax spans across the clipped window.
+// Slicing to the viewport (and chunking at maxCodeLabelW on very wide panes)
+// keeps Viva's label textures bounded even for multi-thousand-character lines
+// such as minified SVGs or JS bundles.
+func (w *Window) paintCodeLine(s string, spans []span, tr ui.Rect, y, scrollX, cellW, lineH float32, style ui.TextStyle, base ui.Color, runs []ui.TextRun) []ui.TextRun {
+	if s == "" || tr.Width <= 0 || cellW <= 0 {
+		return runs
+	}
+	fromCell := max(0, int((scrollX-codeLinePadX)/cellW))
+	toCell := int((scrollX+tr.Width-codeLinePadX)/cellW) + 2
+	if fromCell >= toCell {
+		return runs
+	}
+	maxChunkCells := max(1, int(maxCodeLabelW/cellW)-1)
+	clipped := false
+	for chunkFrom := fromCell; chunkFrom < toCell; {
+		chunkTo := min(toCell, chunkFrom+maxChunkCells)
+		byteStart, byteEnd, startCell, endCell, ok := sliceCells(s, chunkFrom, chunkTo)
+		if !ok {
+			break
+		}
+		if !clipped {
+			w.c.Clip(tr)
+			clipped = true
+		}
+		part := s[byteStart:byteEnd]
+		runs = w.runsForSlice(s, spans, byteStart, byteEnd, runs, base)
+		x := tr.X + codeLinePadX + float32(startCell)*cellW - scrollX
+		// One spare cell of width so the last glyph's ink is not clipped by the
+		// label texture edge.
+		width := float32(endCell-startCell+1) * cellW
+		w.c.LabelRuns(part, rect(x, y, width, lineH), style, cellW, runs)
+		if byteEnd >= len(s) || endCell <= chunkFrom {
+			break
+		}
+		chunkFrom = endCell
+	}
+	if clipped {
+		w.c.Unclip()
+	}
+	return runs
 }
 
 // cellWidthOf is how many grid cells a rune takes (East Asian wide = 2).
