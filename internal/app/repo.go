@@ -445,7 +445,7 @@ func (w *Workspace) Refresh(meta bool) {
 				w.warnChangeListSync(w.SyncChangeListRenames())
 			}
 			if refsErr == nil {
-				key := refsFingerprint(refs, st.Branch)
+				key := refsFingerprint(refs, st.Branch, stashes)
 				changed := key != rs.refsKey
 				rs.Refs, rs.Remotes, rs.Stashes, rs.RefsLoaded = refs, remotes, stashes, true
 				rs.RefsByHash = indexRefs(refs, st.Branch)
@@ -524,7 +524,10 @@ func lfsEventFields(st gitcli.LFSStatus, stats LFSStats) map[string]any {
 	return fields
 }
 
-func refsFingerprint(refs []domain.Ref, branch domain.BranchStatus) string {
+// refsFingerprint changes whenever the log's rows would. The stash entries
+// count because the log draws them, and dropping one below the top changes
+// the stash list without moving refs/stash.
+func refsFingerprint(refs []domain.Ref, branch domain.BranchStatus, stashes []domain.Stash) string {
 	var b strings.Builder
 	b.WriteString(branch.Head)
 	b.WriteByte(0)
@@ -534,6 +537,10 @@ func refsFingerprint(refs []domain.Ref, branch domain.BranchStatus) string {
 		b.WriteString(r.Name)
 		b.WriteByte(0)
 		b.WriteString(r.Target)
+		b.WriteByte(0)
+	}
+	for _, s := range stashes {
+		b.WriteString(s.Hash)
 		b.WriteByte(0)
 	}
 	return b.String()

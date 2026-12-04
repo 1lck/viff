@@ -120,15 +120,7 @@ func (w *Window) paintStash(r ui.Rect) {
 		ii := i
 		w.onContext(id, func(x, y float32) {
 			v.sel = ii
-			w.openMenu(x, y, []item{
-				{title: w.t(i18n.WorkspaceStashApply), icon: icons.Unshelve, run: func() { w.ws.StashApply(st, false, false) }},
-				{title: w.t(i18n.WorkspaceStashApplyIndex), run: func() { w.ws.StashApply(st, false, true) }},
-				{title: w.t(i18n.WorkspaceStashPopMenu), icon: icons.Download, run: func() { w.ws.StashApply(st, true, false) }},
-				{title: w.t(i18n.WorkspaceStashAsBranch), icon: icons.Vcs, run: func() { w.openStashBranch(st) }},
-				sep(),
-				{title: w.t(i18n.WorkspaceStashCopyRev), icon: icons.Copy, run: func() { w.copyText(st.Hash) }},
-				{title: w.t(i18n.WorkspaceStashDropMenu), icon: icons.Delete, run: func() { w.confirmDropStash(st) }},
-			})
+			w.openMenu(x, y, w.stashMenu(st))
 		})
 	}
 	w.c.Unclip()
@@ -190,6 +182,22 @@ func (w *Window) paintStash(r ui.Rect) {
 		}
 	}
 	w.c.Unclip()
+}
+
+// stashMenu is the context menu of a stash entry, in the Stash tab and on the
+// stash's row in the log.
+func (w *Window) stashMenu(s domain.Stash) []item {
+	ro := w.readOnly()
+	return []item{
+		{title: w.t(i18n.WorkspaceStashApply), icon: icons.Unshelve, disabled: ro, run: func() { w.ws.StashApply(s, false, false) }},
+		{title: w.t(i18n.WorkspaceStashApplyIndex), disabled: ro, run: func() { w.ws.StashApply(s, false, true) }},
+		{title: w.t(i18n.WorkspaceStashPopMenu), icon: icons.Download, disabled: ro, run: func() { w.ws.StashApply(s, true, false) }},
+		{title: w.t(i18n.WorkspaceStashAsBranch), icon: icons.Vcs, disabled: ro, run: func() { w.openStashBranch(s) }},
+		sep(),
+		{title: w.t(i18n.ChromeMenuCopyStashName), icon: icons.Copy, run: func() { w.copyText(s.Ref) }},
+		{title: w.t(i18n.WorkspaceStashCopyRev), icon: icons.Copy, run: func() { w.copyText(s.Hash) }},
+		{title: w.t(i18n.WorkspaceStashDropMenu), icon: icons.Delete, disabled: ro, run: func() { w.confirmDropStash(s) }},
+	}
 }
 
 func (w *Window) confirmDropStash(s domain.Stash) {

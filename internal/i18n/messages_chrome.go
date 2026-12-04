@@ -141,6 +141,7 @@ const (
 	// Commit context menu and file rows.
 	ChromeMenuCopy              = Key("chrome.menu.copy")
 	ChromeMenuCopyCommitMessage = Key("chrome.menu.copyCommitMessage")
+	ChromeMenuCopyStashName     = Key("chrome.menu.copyStashName")
 	ChromeMenuCopyRevision      = Key("chrome.menu.copyRevision")
 	ChromeMenuSelectAll         = Key("chrome.menu.selectAll")
 	ChromeMenuCherryPick        = Key("chrome.menu.cherryPick")
@@ -319,6 +320,7 @@ func init() {
 
 		ChromeMenuCopy:              "Copy",
 		ChromeMenuCopyCommitMessage: "Copy Commit Message",
+		ChromeMenuCopyStashName:     "Copy Stash Name",
 		ChromeMenuCopyRevision:      "Copy Revision Number",
 		ChromeMenuSelectAll:         "Select All",
 		ChromeMenuCherryPick:        "Cherry-Pick",
@@ -494,6 +496,7 @@ func init() {
 
 		ChromeMenuCopy:              "复制",
 		ChromeMenuCopyCommitMessage: "复制提交信息",
+		ChromeMenuCopyStashName:     "复制储藏名称",
 		ChromeMenuCopyRevision:      "复制修订号",
 		ChromeMenuSelectAll:         "全选",
 		ChromeMenuCherryPick:        "Cherry-Pick",

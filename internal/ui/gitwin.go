@@ -475,8 +475,9 @@ func (w *Window) paintLogTable(r ui.Rect) {
 		} else if w.hovered(id) {
 			w.p.fill(rr, w.pal.Hover)
 		}
+		st, isStash := l.Stash(c.Hash)
 		if i < len(l.Rows) {
-			w.paintGraphRow(l.Rows[i], rect(r.X+6, y, graphW, logRowH), c.Hash == head)
+			w.paintGraphRow(l.Rows[i], rect(r.X+6, y, graphW, logRowH), c.Hash == head, isStash)
 		}
 		sx := r.X + 6 + graphW
 		fg := w.pal.Text
@@ -485,6 +486,9 @@ func (w *Window) paintLogTable(r ui.Rect) {
 			weight = semibold
 		}
 		refs := rs.RefsByHash[c.Hash]
+		if isStash {
+			refs = []domain.Ref{{Kind: domain.RefStash, Name: st.Ref, Short: st.Ref, Target: st.Hash}}
+		}
 		refsW := float32(0)
 		if len(refs) > 0 {
 			refsW = w.paintRefLabels(id, refs, rect(sx, y, subjectW-graphW-12, logRowH), true)
@@ -499,11 +503,17 @@ func (w *Window) paintLogTable(r ui.Rect) {
 		}
 		hash := c.Hash
 		w.onContext(id, func(x, y float32) {
-			if !v.sel[hash] {
+			// A stash has its own actions, and none of the commit actions applies
+			// to it, so a selection mixing the two collapses to the clicked row.
+			if !v.sel[hash] || isStash || w.selectionHasStash() {
 				clear(v.sel)
 				v.sel[hash] = true
 				v.cursor, v.anchor = hash, hash
 				w.ws.SelectCommit(hash)
+			}
+			if isStash {
+				w.openMenu(x, y, w.stashMenu(st))
+				return
 			}
 			w.openMenu(x, y, w.commitMenu())
 		})
@@ -515,8 +525,9 @@ func (w *Window) paintLogTable(r ui.Rect) {
 	w.vbar(scLogScrollbars.At(2), r, &v.scroll, content)
 }
 
-// paintGraphRow draws a commit graph row: lane edges and the node.
-func (w *Window) paintGraphRow(row domain.GraphRow, r ui.Rect, head bool) {
+// paintGraphRow draws a commit graph row: lane edges and the node. HEAD's node
+// is a ring and a stash's a hollow square, so neither reads as a commit.
+func (w *Window) paintGraphRow(row domain.GraphRow, r ui.Rect, head, stash bool) {
 	lx := func(lane int) float32 { return r.X + float32(lane)*laneW + laneW/2 }
 	top, mid, bot := r.Y, r.Y+r.Height/2, r.Y+r.Height
 	for _, e := range row.Edges {
@@ -549,6 +560,11 @@ func (w *Window) paintGraphRow(row domain.GraphRow, r ui.Rect, head bool) {
 		if row.IsMerge {
 			rad = 3
 		}
+		if stash {
+			w.p.round(rect(cx-4.5, mid-4.5, 9, 9), 2, c)
+			w.p.round(rect(cx-3, mid-3, 6, 6), 1, w.pal.Island)
+			return
+		}
 		if head {
 			w.p.round(rect(cx-rad-1.5, mid-rad-1.5, 2*rad+3, 2*rad+3), rad+1.5, c)
 			w.p.round(rect(cx-rad+0.5, mid-rad+0.5, 2*rad-1, 2*rad-1), rad, w.pal.Island)
@@ -565,8 +581,8 @@ func abs32(f float32) float32 {
 	return f
 }
 
-// paintRefLabels draws branch and tag labels right-aligned in r and returns
-// the width used.
+// paintRefLabels draws branch, tag and stash labels right-aligned in r and
+// returns the width used.
 func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAlign bool) float32 {
 	type lab struct {
 		text string
@@ -575,7 +591,7 @@ func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAli
 	}
 	var labs []lab
 	for _, ref := range refs {
-		if ref.Kind == domain.RefHead || ref.Kind == domain.RefStash {
+		if ref.Kind == domain.RefHead {
 			continue
 		}
 		l := lab{text: ref.Short, icon: icons.BranchLabel, c: w.pal.RefLocal}
@@ -584,6 +600,8 @@ func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAli
 			l.c = w.pal.RefRemote
 		case domain.RefTag:
 			l.icon, l.c = icons.BranchLabel, w.pal.RefTag
+		case domain.RefStash:
+			l.icon, l.c = icons.Shelve, w.pal.RefStash
 		}
 		if ref.Current {
 			l.icon, l.c = icons.CurrentBranchLabel, w.pal.RefHead
@@ -714,6 +732,17 @@ func (w *Window) logKey(e ui.KeyEvent) bool {
 		return false
 	}
 	return true
+}
+
+// selectionHasStash reports a log selection that includes a stash row.
+func (w *Window) selectionHasStash() bool {
+	l := &w.repo().Log
+	for h := range w.lg.sel {
+		if _, ok := l.Stash(h); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // selectedCommits returns the selected commits in log order.
