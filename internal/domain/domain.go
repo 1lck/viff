@@ -367,8 +367,21 @@ type Stash struct {
 	Index   int
 	Ref     string // stash@{0}
 	Hash    string
+	Base    string // the commit the stash was made on, its first parent
+	Author  string
 	Message string
 	Time    time.Time
+}
+
+// LogCommit is the stash as a row of the commit log. Git records the index
+// and the untracked files as further parents of the stash commit; the row
+// keeps only the base so the graph shows one short branch, not three.
+func (s Stash) LogCommit() Commit {
+	c := Commit{Hash: s.Hash, Author: s.Author, AuthorTime: s.Time, CommitTime: s.Time, Subject: s.Message}
+	if s.Base != "" {
+		c.Parents = []string{s.Base}
+	}
+	return c
 }
 
 // ReflogEntry is one entry of HEAD's reflog.

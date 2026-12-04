@@ -13,6 +13,7 @@ import (
 	"viff/internal/domain"
 	"viff/internal/gitcli"
 	"viff/internal/i18n"
+	"viff/internal/vcs"
 )
 
 // Op is a write command's body. progress reports Git's progress lines.
@@ -939,7 +940,11 @@ func (w *Workspace) StashApply(s domain.Stash, pop, index bool) {
 		if serr != nil {
 			return serr
 		}
-		_, err := st.StashApply(ctx, repo, s.Ref, pop, index)
+		ref, err := currentStashRef(ctx, repo, st, s)
+		if err != nil {
+			return err
+		}
+		_, err = st.StashApply(ctx, repo, ref, pop, index)
 		return err
 	}, RunOptions{OnError: w.operationError("Unstash"), Success: w.tr(i18n.AppNoticeStashSucceeded, verb+" "+s.Ref)})
 }
@@ -952,7 +957,11 @@ func (w *Workspace) StashDrop(s domain.Stash) {
 		if err != nil {
 			return err
 		}
-		return st.StashDrop(ctx, repo, s.Ref)
+		ref, err := currentStashRef(ctx, repo, st, s)
+		if err != nil {
+			return err
+		}
+		return st.StashDrop(ctx, repo, ref)
 	}, RunOptions{Success: w.tr(i18n.AppNoticeStashDropped, s.Ref), SuccessBody: w.tr(i18n.AppNoticeStashDroppedBody, hash)})
 }
 
@@ -963,8 +972,30 @@ func (w *Workspace) StashBranch(s domain.Stash, branch string) {
 		if err != nil {
 			return err
 		}
-		return st.StashBranch(ctx, repo, branch, s.Ref)
+		ref, err := currentStashRef(ctx, repo, st, s)
+		if err != nil {
+			return err
+		}
+		return st.StashBranch(ctx, repo, branch, ref)
 	}, RunOptions{Success: w.tr(i18n.AppNoticeCreatedBranchFromStash, branch, s.Ref)})
+}
+
+// currentStashRef finds s in the stash as it is now, under the write lock.
+// Git addresses entries by position, so after a stash was pushed or dropped
+// elsewhere the stash@{n} the view shows names another entry; the hash keeps
+// the command on the one the user picked, and a missing hash stops it.
+func currentStashRef(ctx context.Context, repo domain.Repo, st vcs.StashWriter, s domain.Stash) (string, error) {
+	list, err := st.Stashes(ctx, repo)
+	if err != nil {
+		return "", fmt.Errorf("list stashes: %w", err)
+	}
+	for _, x := range list {
+		if x.Hash == s.Hash {
+			return x.Ref, nil
+		}
+	}
+	return "", &gitcli.Error{Kind: gitcli.ErrNotFound, Args: []string{"stash"},
+		Stderr: s.Ref + " is no longer in the stash: it was applied or dropped outside Viff"}
 }
 
 // AddRemote adds a remote.

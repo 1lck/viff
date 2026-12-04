@@ -114,6 +114,7 @@ type Palette struct {
 	RefLocal         ui.Color
 	RefRemote        ui.Color
 	RefTag           ui.Color
+	RefStash         ui.Color
 	RefLabelBg       ui.Color
 	CurrentBranchRow ui.Color
 	Graph            [8]ui.Color
@@ -146,7 +147,7 @@ func DarkPalette() *Palette {
 		StatusAdded: c(0x73BD79), StatusModified: c(0x70AEFF), StatusDeleted: c(0x6F737A), StatusUnknown: c(0xE88F89),
 		StatusConflict: c(0xDE6A66), StatusIgnored: c(0xD69A6B), StatusRenamed: c(0x70AEFF),
 		RefHead: c(0xF5D273), RefLocal: c(0x5FAD65), RefRemote: c(0xB589EC), RefTag: c(0x868A91),
-		RefLabelBg: c(0x2B2D30), CurrentBranchRow: c(0x1D2336),
+		RefStash: c(0x3FB8AF), RefLabelBg: c(0x2B2D30), CurrentBranchRow: c(0x1D2336),
 		Graph:  [8]ui.Color{c(0x3D7DEB), c(0x5FAD65), c(0xC77DBB), c(0xE5A54B), c(0x2AACB8), c(0xE36D74), c(0xA2D06C), c(0x9C7BDB)},
 		TermBG: c(0x191A1C), TermFG: c(0xBCBEC4), TermCursor: c(0xBCBEC4), TermSelection: c(0x2A4371),
 		TermANSI: [16]ui.Color{
@@ -184,7 +185,7 @@ func LightPalette() *Palette {
 		StatusAdded: c(0x067D17), StatusModified: c(0x0033B3), StatusDeleted: c(0x6C707E), StatusUnknown: c(0xB23247),
 		StatusConflict: c(0xDE1B2E), StatusIgnored: c(0x8C4F00), StatusRenamed: c(0x0033B3),
 		RefHead: c(0xE0A200), RefLocal: c(0x3E8C49), RefRemote: c(0x8E5BD1), RefTag: c(0x868A91),
-		RefLabelBg: c(0xEBECF0), CurrentBranchRow: c(0xF0F4FF),
+		RefStash: c(0x1F8A82), RefLabelBg: c(0xEBECF0), CurrentBranchRow: c(0xF0F4FF),
 		Graph:  [8]ui.Color{c(0x3574F0), c(0x3E8C49), c(0xA651A0), c(0xD2861B), c(0x15918F), c(0xD7414C), c(0x6E9A2C), c(0x7553C9)},
 		TermBG: c(0xFFFFFF), TermFG: c(0x080808), TermCursor: c(0x080808), TermSelection: c(0xD0DFFE),
 		TermANSI: [16]ui.Color{

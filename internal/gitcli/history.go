@@ -344,19 +344,22 @@ func (r *Runner) Remotes(ctx context.Context, repo domain.Repo) ([]domain.Remote
 
 // Stashes lists the stash.
 func (r *Runner) Stashes(ctx context.Context, repo domain.Repo) ([]domain.Stash, error) {
-	out, err := r.Run(ctx, repo.Root, "stash", "list", "-z", "--format=%gd%x1f%H%x1f%gs%x1f%ct")
+	out, err := r.Run(ctx, repo.Root, "stash", "list", "-z", "--format=%gd%x1f%H%x1f%gs%x1f%ct%x1f%P%x1f%an")
 	if err != nil {
 		return nil, err
 	}
 	var list []domain.Stash
 	for i, rec := range strings.Split(string(out), "\x00") {
 		f := strings.Split(strings.TrimLeft(rec, "\n"), "\x1f")
-		if len(f) < 4 {
+		if len(f) < 6 {
 			continue
 		}
-		s := domain.Stash{Index: i, Ref: f[0], Hash: f[1], Message: f[2]}
+		s := domain.Stash{Index: i, Ref: f[0], Hash: f[1], Message: validUTF8(f[2]), Author: validUTF8(f[5])}
 		if t, err := strconv.ParseInt(f[3], 10, 64); err == nil {
 			s.Time = time.Unix(t, 0)
+		}
+		if parents := strings.Fields(f[4]); len(parents) > 0 {
+			s.Base = parents[0]
 		}
 		list = append(list, s)
 	}
