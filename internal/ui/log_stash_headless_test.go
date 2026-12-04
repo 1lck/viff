@@ -11,9 +11,9 @@ import (
 )
 
 func TestLogStashRow(t *testing.T) {
-	const subject = "On main: WIP on store length"
+	const subject = "On main: WIP"
 	f := newUIFixture(t)
-	f.git("stash", "push", "-q", "-m", "WIP on store length", "--", "internal/store/store.go")
+	f.git("stash", "push", "-q", "-m", "WIP", "--", "internal/store/store.go")
 	hash := strings.TrimSpace(f.git("rev-parse", "stash@{0}"))
 	head := strings.TrimSpace(f.git("rev-parse", "HEAD"))
 	f.start(1280, 800)
