@@ -73,13 +73,28 @@ func diffHScrollBarHit(t *testing.T, f *uiFixture) ui.Rect {
 	return ui.Rect{}
 }
 
-// diffHScrollLineXs is where the wide row is painted, in snapshot order.
+// diffHScrollLineXs returns the virtual column-0 X coordinate of each painted
+// slice of the wide row, in snapshot order. Because code lines are sliced to
+// the visible viewport, the painted text starts at the scrolled cell rather
+// than column 0.
 func diffHScrollLineXs(t *testing.T, f *uiFixture) []float32 {
 	t.Helper()
+	tab := f.win.ed.cur()
+	if tab == nil {
+		t.Fatal("missing active diff tab")
+	}
+	cellW, _, _ := f.win.metrics()
+	fromCell := max(0, int((tab.x-codeLinePadX)/cellW))
+	orig := diffHScrollLine("ORIGINAL")
+	changed := diffHScrollLine("CHANGED")
 	var xs []float32
 	for _, txt := range f.s.Snapshot().Texts {
-		if strings.HasPrefix(txt.Value, diffHScrollPrefix) {
-			xs = append(xs, txt.Bounds.X)
+		if txt.RunCount == 0 || len(txt.Value) < 16 {
+			continue
+		}
+		if (fromCell < len(orig) && strings.HasPrefix(orig[fromCell:], txt.Value)) ||
+			(fromCell < len(changed) && strings.HasPrefix(changed[fromCell:], txt.Value)) {
+			xs = append(xs, txt.Bounds.X-float32(fromCell)*cellW)
 		}
 	}
 	if len(xs) == 0 {

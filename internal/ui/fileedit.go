@@ -274,10 +274,7 @@ func (w *Window) paintEditBody(t *diffTab, r ui.Rect) {
 			if i < len(t.newSyn) {
 				spans = t.newSyn[i]
 			}
-			runs = w.runsFor(line, spans, runs, w.pal.EditorText)
-			w.c.Clip(tr)
-			w.c.LabelRuns(line, rect(tr.X+6-t.x, y, float32(displayCells(line)+1)*cellW, lineH), style, cellW, runs)
-			w.c.Unclip()
+			runs = w.paintCodeLine(line, spans, tr, y, t.x, cellW, lineH, style, w.pal.EditorText, runs)
 		}
 		w.paintBufferComposition(&e.textBuffer, i, displayCells(t.newDisp[i]), tr, y, t.x, cellW, lineH)
 		w.paintBufferCaret(&e.textBuffer, idDiffText, i, tr, y, t.x, cellW, lineH)
