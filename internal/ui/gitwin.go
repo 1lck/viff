@@ -799,10 +799,15 @@ func (w *Window) commitMenu() []item {
 	// Rewriting committed history needs a backend that can rewrite it at all:
 	// a Subversion revision is immutable once committed.
 	canRewrite := w.ws.Caps.HistoryWriter != nil
+	rebaseTitle := w.t(i18n.ChromeMenuRebaseOntoCommitGeneric)
+	if branch != "" {
+		rebaseTitle = w.t(i18n.ChromeMenuRebaseCurrentOntoCommit, branch)
+	}
 	items = append(items,
 		sep(),
 		item{title: w.t(i18n.ChromeMenuResetHere), icon: icons.Reset, disabled: readOnly || !canRewrite || !single || branch == "" && !rs.Status.Branch.Detached, run: func() { w.openReset(c) }},
 		item{title: w.t(i18n.ChromeMenuRevert), icon: icons.Revert, disabled: readOnly || !canRewrite || rs.Operation.Active(), run: func() { w.ws.RevertCommits(reverse(hashes)) }},
+		item{title: rebaseTitle, disabled: readOnly || !canRewrite || !single || branch == "" || isHead || rs.Operation.Active(), run: func() { w.ws.Rebase(c.Hash) }},
 		item{title: w.t(i18n.ChromeMenuInteractiveRebase), disabled: readOnly || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebase(c) }},
 	)
 	if canRewrite && single && isHead && len(c.Parents) == 1 && rs.Status.Branch.Ahead > 0 {

@@ -139,33 +139,35 @@ const (
 	ChromeDialogDeleteRemoteBranchMsg   = Key("chrome.dialog.deleteRemoteBranchMessage")
 
 	// Commit context menu and file rows.
-	ChromeMenuCopy              = Key("chrome.menu.copy")
-	ChromeMenuCopyCommitMessage = Key("chrome.menu.copyCommitMessage")
-	ChromeMenuCopyStashName     = Key("chrome.menu.copyStashName")
-	ChromeMenuCopyRevision      = Key("chrome.menu.copyRevision")
-	ChromeMenuSelectAll         = Key("chrome.menu.selectAll")
-	ChromeMenuCherryPick        = Key("chrome.menu.cherryPick")
-	ChromeMenuCheckoutRevision  = Key("chrome.menu.checkoutRevision")
-	ChromeMenuShowDiffWorking   = Key("chrome.menu.showDiffWorkingTree")
-	ChromeMenuCompareCommits    = Key("chrome.menu.compareCommits")
-	ChromeMenuResetHere         = Key("chrome.menu.resetHere")
-	ChromeMenuRevert            = Key("chrome.menu.revert")
-	ChromeMenuInteractiveRebase = Key("chrome.menu.interactiveRebase")
-	ChromeMenuUndoCommit        = Key("chrome.menu.undoCommit")
-	ChromeMenuUndo              = Key("chrome.menu.undo")
-	ChromeMenuUndoOperation     = Key("chrome.menu.undoOperation")
-	ChromeMenuEditCommitMessage = Key("chrome.menu.editCommitMessage")
-	ChromeMenuSquashIntoParent  = Key("chrome.menu.squashIntoParent")
-	ChromeMenuDropCommit        = Key("chrome.menu.dropCommit")
-	ChromeMenuNewBranch         = Key("chrome.menu.newBranch")
-	ChromeMenuNewTag            = Key("chrome.menu.newTag")
-	ChromeMenuPushUpToCommit    = Key("chrome.menu.pushUpToCommit")
-	ChromeMenuBrowseAtRevision  = Key("chrome.menu.browseAtRevision")
-	ChromeMenuShowDiff          = Key("chrome.menu.showDiff")
-	ChromeMenuOpenRepoVersion   = Key("chrome.menu.openRepositoryVersion")
-	ChromeMenuAnnotateRevision  = Key("chrome.menu.annotateRevision")
-	ChromeMenuShowHistory       = Key("chrome.menu.showHistory")
-	ChromeMenuCopyRelativePath  = Key("chrome.menu.copyRelativePath")
+	ChromeMenuCopy                    = Key("chrome.menu.copy")
+	ChromeMenuCopyCommitMessage       = Key("chrome.menu.copyCommitMessage")
+	ChromeMenuCopyStashName           = Key("chrome.menu.copyStashName")
+	ChromeMenuCopyRevision            = Key("chrome.menu.copyRevision")
+	ChromeMenuSelectAll               = Key("chrome.menu.selectAll")
+	ChromeMenuCherryPick              = Key("chrome.menu.cherryPick")
+	ChromeMenuCheckoutRevision        = Key("chrome.menu.checkoutRevision")
+	ChromeMenuShowDiffWorking         = Key("chrome.menu.showDiffWorkingTree")
+	ChromeMenuCompareCommits          = Key("chrome.menu.compareCommits")
+	ChromeMenuResetHere               = Key("chrome.menu.resetHere")
+	ChromeMenuRevert                  = Key("chrome.menu.revert")
+	ChromeMenuRebaseCurrentOntoCommit = Key("chrome.menu.rebaseCurrentOntoCommit")
+	ChromeMenuRebaseOntoCommitGeneric = Key("chrome.menu.rebaseOntoCommitGeneric")
+	ChromeMenuInteractiveRebase       = Key("chrome.menu.interactiveRebase")
+	ChromeMenuUndoCommit              = Key("chrome.menu.undoCommit")
+	ChromeMenuUndo                    = Key("chrome.menu.undo")
+	ChromeMenuUndoOperation           = Key("chrome.menu.undoOperation")
+	ChromeMenuEditCommitMessage       = Key("chrome.menu.editCommitMessage")
+	ChromeMenuSquashIntoParent        = Key("chrome.menu.squashIntoParent")
+	ChromeMenuDropCommit              = Key("chrome.menu.dropCommit")
+	ChromeMenuNewBranch               = Key("chrome.menu.newBranch")
+	ChromeMenuNewTag                  = Key("chrome.menu.newTag")
+	ChromeMenuPushUpToCommit          = Key("chrome.menu.pushUpToCommit")
+	ChromeMenuBrowseAtRevision        = Key("chrome.menu.browseAtRevision")
+	ChromeMenuShowDiff                = Key("chrome.menu.showDiff")
+	ChromeMenuOpenRepoVersion         = Key("chrome.menu.openRepositoryVersion")
+	ChromeMenuAnnotateRevision        = Key("chrome.menu.annotateRevision")
+	ChromeMenuShowHistory             = Key("chrome.menu.showHistory")
+	ChromeMenuCopyRelativePath        = Key("chrome.menu.copyRelativePath")
 
 	// Branch popup and reference actions.
 	ChromeBranchContinue       = Key("chrome.branch.continue")
@@ -318,33 +320,35 @@ func init() {
 		ChromeDialogDeleteRemoteBranch:      "Delete Remote Branch",
 		ChromeDialogDeleteRemoteBranchMsg:   "Delete %s on %s? Everyone who fetches will lose this branch.",
 
-		ChromeMenuCopy:              "Copy",
-		ChromeMenuCopyCommitMessage: "Copy Commit Message",
-		ChromeMenuCopyStashName:     "Copy Stash Name",
-		ChromeMenuCopyRevision:      "Copy Revision Number",
-		ChromeMenuSelectAll:         "Select All",
-		ChromeMenuCherryPick:        "Cherry-Pick",
-		ChromeMenuCheckoutRevision:  "Checkout Revision '%s'",
-		ChromeMenuShowDiffWorking:   "Show Diff with Working Tree",
-		ChromeMenuCompareCommits:    "Compare Commits",
-		ChromeMenuResetHere:         "Reset Current Branch to Here…",
-		ChromeMenuRevert:            "Revert Commit",
-		ChromeMenuInteractiveRebase: "Interactively Rebase from Here…",
-		ChromeMenuUndoCommit:        "Undo Commit…",
-		ChromeMenuUndo:              "Undo",
-		ChromeMenuUndoOperation:     "Undo %s",
-		ChromeMenuEditCommitMessage: "Edit Commit Message…",
-		ChromeMenuSquashIntoParent:  "Squash into Parent…",
-		ChromeMenuDropCommit:        "Drop Commit…",
-		ChromeMenuNewBranch:         "New Branch…",
-		ChromeMenuNewTag:            "New Tag…",
-		ChromeMenuPushUpToCommit:    "Push Up to Commit…",
-		ChromeMenuBrowseAtRevision:  "Browse Repository at Revision…",
-		ChromeMenuShowDiff:          "Show Diff",
-		ChromeMenuOpenRepoVersion:   "Open Repository Version",
-		ChromeMenuAnnotateRevision:  "Annotate Revision",
-		ChromeMenuShowHistory:       "Show History",
-		ChromeMenuCopyRelativePath:  "Copy Relative Path",
+		ChromeMenuCopy:                    "Copy",
+		ChromeMenuCopyCommitMessage:       "Copy Commit Message",
+		ChromeMenuCopyStashName:           "Copy Stash Name",
+		ChromeMenuCopyRevision:            "Copy Revision Number",
+		ChromeMenuSelectAll:               "Select All",
+		ChromeMenuCherryPick:              "Cherry-Pick",
+		ChromeMenuCheckoutRevision:        "Checkout Revision '%s'",
+		ChromeMenuShowDiffWorking:         "Show Diff with Working Tree",
+		ChromeMenuCompareCommits:          "Compare Commits",
+		ChromeMenuResetHere:               "Reset Current Branch to Here…",
+		ChromeMenuRevert:                  "Revert Commit",
+		ChromeMenuRebaseCurrentOntoCommit: "Rebase '%s' onto This Commit",
+		ChromeMenuRebaseOntoCommitGeneric: "Rebase Current Branch onto This Commit",
+		ChromeMenuInteractiveRebase:       "Interactively Rebase from Here…",
+		ChromeMenuUndoCommit:              "Undo Commit…",
+		ChromeMenuUndo:                    "Undo",
+		ChromeMenuUndoOperation:           "Undo %s",
+		ChromeMenuEditCommitMessage:       "Edit Commit Message…",
+		ChromeMenuSquashIntoParent:        "Squash into Parent…",
+		ChromeMenuDropCommit:              "Drop Commit…",
+		ChromeMenuNewBranch:               "New Branch…",
+		ChromeMenuNewTag:                  "New Tag…",
+		ChromeMenuPushUpToCommit:          "Push Up to Commit…",
+		ChromeMenuBrowseAtRevision:        "Browse Repository at Revision…",
+		ChromeMenuShowDiff:                "Show Diff",
+		ChromeMenuOpenRepoVersion:         "Open Repository Version",
+		ChromeMenuAnnotateRevision:        "Annotate Revision",
+		ChromeMenuShowHistory:             "Show History",
+		ChromeMenuCopyRelativePath:        "Copy Relative Path",
 
 		ChromeBranchContinue:       "Continue %s",
 		ChromeBranchSkip:           "Skip Commit",
@@ -494,33 +498,35 @@ func init() {
 		ChromeDialogDeleteRemoteBranch:      "删除远端分支",
 		ChromeDialogDeleteRemoteBranchMsg:   "删除 %s（位于 %s）？所有抓取的人都会失去这个分支。",
 
-		ChromeMenuCopy:              "复制",
-		ChromeMenuCopyCommitMessage: "复制提交信息",
-		ChromeMenuCopyStashName:     "复制储藏名称",
-		ChromeMenuCopyRevision:      "复制修订号",
-		ChromeMenuSelectAll:         "全选",
-		ChromeMenuCherryPick:        "Cherry-Pick",
-		ChromeMenuCheckoutRevision:  "检出修订 '%s'",
-		ChromeMenuShowDiffWorking:   "与工作树比较 diff",
-		ChromeMenuCompareCommits:    "比较提交",
-		ChromeMenuResetHere:         "将当前分支重置到此处…",
-		ChromeMenuRevert:            "还原提交",
-		ChromeMenuInteractiveRebase: "从此处交互式变基…",
-		ChromeMenuUndoCommit:        "撤销提交…",
-		ChromeMenuUndo:              "撤销",
-		ChromeMenuUndoOperation:     "撤销%s",
-		ChromeMenuEditCommitMessage: "编辑提交信息…",
-		ChromeMenuSquashIntoParent:  "压缩进父提交…",
-		ChromeMenuDropCommit:        "删除提交…",
-		ChromeMenuNewBranch:         "新建分支…",
-		ChromeMenuNewTag:            "新建标签…",
-		ChromeMenuPushUpToCommit:    "推送至该提交…",
-		ChromeMenuBrowseAtRevision:  "浏览此修订的仓库树…",
-		ChromeMenuShowDiff:          "显示 diff",
-		ChromeMenuOpenRepoVersion:   "打开仓库中的版本",
-		ChromeMenuAnnotateRevision:  "注解修订",
-		ChromeMenuShowHistory:       "显示历史",
-		ChromeMenuCopyRelativePath:  "复制相对路径",
+		ChromeMenuCopy:                    "复制",
+		ChromeMenuCopyCommitMessage:       "复制提交信息",
+		ChromeMenuCopyStashName:           "复制储藏名称",
+		ChromeMenuCopyRevision:            "复制修订号",
+		ChromeMenuSelectAll:               "全选",
+		ChromeMenuCherryPick:              "Cherry-Pick",
+		ChromeMenuCheckoutRevision:        "检出修订 '%s'",
+		ChromeMenuShowDiffWorking:         "与工作树比较 diff",
+		ChromeMenuCompareCommits:          "比较提交",
+		ChromeMenuResetHere:               "将当前分支重置到此处…",
+		ChromeMenuRevert:                  "还原提交",
+		ChromeMenuRebaseCurrentOntoCommit: "将 '%s' 变基到此提交",
+		ChromeMenuRebaseOntoCommitGeneric: "将当前分支变基到此提交",
+		ChromeMenuInteractiveRebase:       "从此处交互式变基…",
+		ChromeMenuUndoCommit:              "撤销提交…",
+		ChromeMenuUndo:                    "撤销",
+		ChromeMenuUndoOperation:           "撤销%s",
+		ChromeMenuEditCommitMessage:       "编辑提交信息…",
+		ChromeMenuSquashIntoParent:        "压缩进父提交…",
+		ChromeMenuDropCommit:              "删除提交…",
+		ChromeMenuNewBranch:               "新建分支…",
+		ChromeMenuNewTag:                  "新建标签…",
+		ChromeMenuPushUpToCommit:          "推送至该提交…",
+		ChromeMenuBrowseAtRevision:        "浏览此修订的仓库树…",
+		ChromeMenuShowDiff:                "显示 diff",
+		ChromeMenuOpenRepoVersion:         "打开仓库中的版本",
+		ChromeMenuAnnotateRevision:        "注解修订",
+		ChromeMenuShowHistory:             "显示历史",
+		ChromeMenuCopyRelativePath:        "复制相对路径",
 
 		ChromeBranchContinue:       "继续 %s",
 		ChromeBranchSkip:           "跳过提交",
