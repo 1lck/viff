@@ -46,6 +46,19 @@ const (
 	legacyProjectPanelWidth float32 = 300
 )
 
+// The interface font size of the window chrome in logical pixels. The default
+// is IntelliJ's 13 px; a smaller size is unreadable as body text, and a larger
+// one cannot sit on the fixed chrome metrics (24 px rows, 28 px status bar,
+// 40 px headers) without clipping. The interface derives its small and tiny
+// sizes from this one, so they stay two and three pixels below the body size.
+// Scaling the whole interface is a separate setting (UIScale) that is not
+// applied yet; this size only changes the type, not the layout.
+const (
+	DefaultUIFontSize float32 = 13
+	MinUIFontSize     float32 = 10
+	MaxUIFontSize     float32 = 18
+)
+
 // MaxRecentProjects caps the Recent projects list. It is a convenience list,
 // not the workspace: repositories the user added live in workspace.json and are
 // not truncated. The cap used to be 20, which with a hundred repositories cut
@@ -57,9 +70,13 @@ const MaxRecentProjects = 50
 type Settings struct {
 	Version int `json:"version"`
 
-	Theme      string  `json:"theme"`    // "dark", "light" or "system"
-	UIScale    float32 `json:"uiScale"`  // 1 = 100%
-	FontSize   float32 `json:"fontSize"` // editor font size
+	Theme    string  `json:"theme"`    // "dark", "light" or "system"
+	UIScale  float32 `json:"uiScale"`  // 1 = 100%
+	FontSize float32 `json:"fontSize"` // editor font size
+	// UIFontSize is the interface font size of the window chrome. The diff and
+	// the console keep FontSize; an older settings file has no field, and Load
+	// unmarshals into Defaults, so upgrading keeps the old 13 px interface.
+	UIFontSize float32 `json:"uiFontSize"`
 	EditorFont string  `json:"editorFont"`
 	// DiffFont is the fixed-pitch family for diffs and the console. Empty keeps
 	// the bundled face on macOS and the platform's monospace default elsewhere.
@@ -209,7 +226,7 @@ type Window struct {
 // Defaults returns the settings of a first start.
 func Defaults() *Settings {
 	return &Settings{
-		Version: SchemaVersion, Theme: "dark", UIScale: 1, FontSize: 13,
+		Version: SchemaVersion, Theme: "dark", UIScale: 1, FontSize: 13, UIFontSize: DefaultUIFontSize,
 		AutoFetch: false, AutoFetchMins: 10, FetchPrune: true, PullMode: "merge",
 		AutoUpdateCheck:   true,
 		AIConfirmGenerate: true,
@@ -349,6 +366,12 @@ func (s *Settings) sanitize() {
 	}
 	if s.FontSize < 9 || s.FontSize > 28 {
 		s.FontSize = d.FontSize
+	}
+	// An absent or implausible interface size keeps the default; the setting
+	// only rescales the type, so a value outside the range would clip the fixed
+	// chrome metrics instead of enlarging them.
+	if s.UIFontSize < MinUIFontSize || s.UIFontSize > MaxUIFontSize {
+		s.UIFontSize = d.UIFontSize
 	}
 	// Family names come from the settings page's two lists: every installed
 	// family for the interface, the fixed-pitch ones for diffs. Trim them, and

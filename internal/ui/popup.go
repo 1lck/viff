@@ -236,15 +236,15 @@ func (w *Window) popupSize(p *popup) (float32, float32) {
 			// A statement has no icon column, but it is painted inside the row
 			// padding with 8 points on each side, so the popup must reserve both
 			// or the question is elided to "…with…" instead of being asked.
-			width = max(width, float32(2*popupPadX)+w.p.width(it.title, fontUI, regular)+16)
+			width = max(width, float32(2*popupPadX)+w.p.width(it.title, w.uiFont, regular)+16)
 		default:
 			h += popupRowH
-			tw := 36 + w.p.width(it.title, fontUI, regular) + 24
+			tw := 36 + w.p.width(it.title, w.uiFont, regular) + 24
 			if it.hint != "" {
-				tw += w.p.width(it.hint, fontUI, regular) + 10
+				tw += w.p.width(it.hint, w.uiFont, regular) + 10
 			}
 			if it.shortcut != "" {
-				tw += w.p.width(kbdHint(it.shortcut), fontUI, regular) + 24
+				tw += w.p.width(kbdHint(it.shortcut), w.uiFont, regular) + 24
 			}
 			if it.hasSub() {
 				tw += 20
@@ -357,7 +357,7 @@ func (w *Window) paintPopup(level int, p *popup, full ui.Rect) {
 	}
 	ry := body.Y - p.scroll.Y
 	if len(shown) == 0 {
-		w.p.text(w.t(i18n.ChromePopupEmpty), rect(r.X+16, ry, r.Width-32, popupRowH), fontUI, regular, w.pal.TextSecond)
+		w.p.text(w.t(i18n.ChromePopupEmpty), rect(r.X+16, ry, r.Width-32, popupRowH), w.uiFont, regular, w.pal.TextSecond)
 	}
 	for _, i := range shown {
 		it := p.items[i]
@@ -372,12 +372,12 @@ func (w *Window) paintPopup(level int, p *popup, full ui.Rect) {
 			w.p.hline(r.X+8, row.Y+4, r.Width-16, w.pal.Separator)
 			continue
 		case it.header != "":
-			w.p.text(it.header, rect(row.X+8, row.Y+2, row.Width-16, h-2), fontSmall, semibold, w.pal.TextSecond)
+			w.p.text(it.header, rect(row.X+8, row.Y+2, row.Width-16, h-2), w.uiSmall, semibold, w.pal.TextSecond)
 			continue
 		case it.label:
 			// A statement, not a command: it has no hit target, no icon and no
 			// hover, so it reads as the question the buttons below answer.
-			w.p.text(it.title, rect(row.X+8, row.Y, row.Width-16, h), fontUI, regular, w.pal.Text)
+			w.p.text(it.title, rect(row.X+8, row.Y, row.Width-16, h), w.uiFont, regular, w.pal.Text)
 			continue
 		case it.switchOnSet != nil:
 			// A switch is a setting, so the whole row is the control: the track
@@ -403,7 +403,7 @@ func (w *Window) paintPopup(level int, p *popup, full ui.Rect) {
 			}
 			w.p.round(rect(kx, track.Y+2, knob, knob), knob/2, w.pal.BrandText)
 			tx := right(track) + 10
-			w.p.text(it.title, rect(tx, row.Y, max(0, right(row)-tx-8), h), fontUI, regular, w.pal.Text)
+			w.p.text(it.title, rect(tx, row.Y, max(0, right(row)-tx-8), h), w.uiFont, regular, w.pal.Text)
 			w.c.HitWithOptions(sid, row, it.title, ui.HitOptions{SkipFocus: true, Role: ui.RoleButton, Checked: it.switchOn})
 			if w.c.Clicked(sid) {
 				fn := it.switchOnSet
@@ -481,8 +481,8 @@ func (w *Window) paintPopup(level int, p *popup, full ui.Rect) {
 		}
 		if it.shortcut != "" {
 			short := kbdHint(it.shortcut)
-			sw := w.p.width(short, fontUI, regular)
-			w.p.text(short, rect(rightEdge-sw, row.Y, sw, h), fontUI, regular, w.pal.TextSecond)
+			sw := w.p.width(short, w.uiFont, regular)
+			w.p.text(short, rect(rightEdge-sw, row.Y, sw, h), w.uiFont, regular, w.pal.TextSecond)
 			rightEdge -= sw + 16
 		}
 		if it.star != nil {
@@ -503,10 +503,10 @@ func (w *Window) paintPopup(level int, p *popup, full ui.Rect) {
 			}
 			rightEdge -= 24
 		}
-		tw := w.p.text(it.title, rect(tx, row.Y, rightEdge-tx, h), fontUI, weight, fg)
+		tw := w.p.text(it.title, rect(tx, row.Y, rightEdge-tx, h), w.uiFont, weight, fg)
 		if it.hint != "" {
 			hx := tx + tw + 8
-			w.p.text(it.hint, rect(hx, row.Y, rightEdge-hx, h), fontUI, regular, w.pal.TextSecond)
+			w.p.text(it.hint, rect(hx, row.Y, rightEdge-hx, h), w.uiFont, regular, w.pal.TextSecond)
 		}
 		w.c.HitWithOptions(id, row, it.title, ui.HitOptions{Role: ui.RoleMenuItem, SkipFocus: true, Disabled: it.disabled, Expandable: it.hasSub()})
 		if w.c.Clicked(id) {

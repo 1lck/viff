@@ -198,7 +198,7 @@ func (w *Window) paintDialog(full ui.Rect) {
 	w.c.SetEscapeTarget(idDialogCancel)
 
 	title := rect(r.X+dlgPad, r.Y, r.Width-2*dlgPad-30, 44)
-	w.p.text(d.title, title, fontUI, semibold, w.pal.Text)
+	w.p.text(d.title, title, w.uiFont, semibold, w.pal.Text)
 	if !d.noClose {
 		if w.action(idDialogClose, right(r)-38, r.Y+9, icons.Close, "Close", actOpts{}) {
 			w.after(w.closeDialog)
@@ -369,9 +369,9 @@ func (f *form) rowW() float32 { return f.width - f.indent }
 
 // message paints wrapped text.
 func (f *form) message(s string, c ui.Color) {
-	lines := f.w.c.WrapLines(nil, s, fontUI, regular, f.rowW(), 12)
+	lines := f.w.c.WrapLines(nil, s, f.w.uiFont, regular, f.rowW(), 12)
 	for _, l := range lines {
-		f.w.p.text(l, rect(f.rowX(), f.y, f.rowW(), 20), fontUI, regular, c)
+		f.w.p.text(l, rect(f.rowX(), f.y, f.rowW(), 20), f.w.uiFont, regular, c)
 		f.y += 20
 	}
 	f.y += 4
@@ -382,7 +382,7 @@ func (f *form) muted(s string) { f.message(s, f.w.pal.TextSecond) }
 
 // bold paints a one-line emphasized row.
 func (f *form) bold(s string) {
-	f.w.p.text(s, rect(f.rowX(), f.y, f.rowW(), 22), fontUI, semibold, f.w.pal.Text)
+	f.w.p.text(s, rect(f.rowX(), f.y, f.rowW(), 22), f.w.uiFont, semibold, f.w.pal.Text)
 	f.y += 26
 }
 
@@ -409,7 +409,7 @@ func (f *form) collapsibleGroup(key, title string) bool {
 			chev = icons.ChevronDown
 		}
 		f.w.p.iconIn(chev, rect(r.X+2, r.Y+3, iconSize, iconSize))
-		f.w.p.text(title, rect(r.X+22, r.Y, r.Width-22, 22), fontUI, semibold, f.w.pal.Text)
+		f.w.p.text(title, rect(r.X+22, r.Y, r.Width-22, 22), f.w.uiFont, semibold, f.w.pal.Text)
 		f.w.c.HitWithOptions(id, r, title, ui.HitOptions{
 			Role: ui.RoleButton, Cursor: ui.PointerCursorDefault,
 			Expandable: true, Expanded: open,
@@ -431,11 +431,11 @@ func (f *form) field(label string, ed *text.Editor, placeholder string, invalid 
 	x, width := f.rowX(), f.rowW()
 	if label != "" {
 		if f.labelW > 0 {
-			f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), fontUI, regular, f.w.pal.Text)
+			f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), f.w.uiFont, regular, f.w.pal.Text)
 			x += f.labelW
 			width -= f.labelW
 		} else {
-			f.w.p.text(label, rect(f.rowX(), f.y, f.rowW(), 20), fontUI, regular, f.w.pal.Text)
+			f.w.p.text(label, rect(f.rowX(), f.y, f.rowW(), 20), f.w.uiFont, regular, f.w.pal.Text)
 			f.y += 24
 		}
 	}
@@ -457,11 +457,11 @@ func (f *form) secretFieldWithID(idEye ui.ID, label string, ed *text.Editor, sho
 	x, width := f.rowX(), f.rowW()
 	if label != "" {
 		if f.labelW > 0 {
-			f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), fontUI, regular, f.w.pal.Text)
+			f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), f.w.uiFont, regular, f.w.pal.Text)
 			x += f.labelW
 			width -= f.labelW
 		} else {
-			f.w.p.text(label, rect(f.rowX(), f.y, f.rowW(), 20), fontUI, regular, f.w.pal.Text)
+			f.w.p.text(label, rect(f.rowX(), f.y, f.rowW(), 20), f.w.uiFont, regular, f.w.pal.Text)
 			f.y += 24
 		}
 	}
@@ -520,11 +520,11 @@ func (f *form) combo(label, value string, choices func() []item) {
 	x, width := f.rowX(), f.rowW()
 	if label != "" {
 		if f.labelW > 0 {
-			f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), fontUI, regular, f.w.pal.Text)
+			f.w.p.text(label, rect(f.rowX(), f.y, f.labelW, fieldH), f.w.uiFont, regular, f.w.pal.Text)
 			x += f.labelW
 			width -= f.labelW
 		} else {
-			f.w.p.text(label, rect(f.rowX(), f.y, f.rowW(), 20), fontUI, regular, f.w.pal.Text)
+			f.w.p.text(label, rect(f.rowX(), f.y, f.rowW(), 20), f.w.uiFont, regular, f.w.pal.Text)
 			f.y += 24
 		}
 	}

@@ -71,7 +71,7 @@ func TestCommitMessageSelectAndCopyShortcuts(t *testing.T) {
 		row := layout.rows[rowIdx]
 		x := mrX
 		if byteOff > 0 && row.text != "" {
-			x += f.win.c.TextCaret(row.text, fontUI, row.weight, byteOff)
+			x += f.win.c.TextCaret(row.text, f.win.uiFont, row.weight, byteOff)
 		}
 		y := mrY - f.win.lg.msgScroll.Y + row.y + row.h/2
 		return x, y

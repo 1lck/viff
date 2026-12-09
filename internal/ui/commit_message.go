@@ -45,11 +45,13 @@ type commitMessageRow struct {
 // tab repaints on every scroll step, so a long message is wrapped once and
 // reused until the selection, the message or the panel width changes.
 type commitMessageLayout struct {
-	gen     uint64
-	hash    string
-	subject string
-	body    string
-	width   float32
+	gen        uint64
+	hash       string
+	subject    string
+	body       string
+	width      float32
+	font       float32
+	fontFamily string
 
 	subjectLines []string
 	bodyLines    []string
@@ -71,6 +73,7 @@ type msgSel struct {
 	gen           uint64
 	hash          string
 	width         float32
+	font          float32
 	anchor, focus msgPos
 	set           bool
 }
@@ -87,7 +90,7 @@ func (s msgSel) empty() bool {
 }
 
 func (s msgSel) matches(l *commitMessageLayout) bool {
-	return s.set && l != nil && s.gen == l.gen && s.hash == l.hash && s.width == l.width
+	return s.set && l != nil && s.gen == l.gen && s.hash == l.hash && s.width == l.width && s.font == l.font
 }
 
 func (s msgSel) span(row, textLen int) (from, to int, ok bool) {
@@ -149,13 +152,13 @@ func (w *Window) wrapCommitMessageParagraph(text string, weight, width float32) 
 		return nil
 	}
 	if len(text) <= commitMessageWrapChunk {
-		return w.c.WrapLines(nil, text, fontUI, weight, width, utf8.RuneCountInString(text)+1)
+		return w.c.WrapLines(nil, text, w.uiFont, weight, width, utf8.RuneCountInString(text)+1)
 	}
 	lines := make([]string, 0, len(text)/24)
 	rest := text
 	for len(rest) > commitMessageWrapChunk {
 		end := min(len(rest), commitMessageWrapChunk+commitMessageWrapLookahead)
-		wrapped := w.c.WrapLines(nil, rest[:end], fontUI, weight, width, utf8.RuneCountInString(rest[:end])+1)
+		wrapped := w.c.WrapLines(nil, rest[:end], w.uiFont, weight, width, utf8.RuneCountInString(rest[:end])+1)
 		// Keep the lines that lie wholly inside the chunk; the line crossing
 		// the chunk boundary may have been cut by the window and is wrapped
 		// again from its own start in the next window.
@@ -178,13 +181,13 @@ func (w *Window) wrapCommitMessageParagraph(text string, weight, width float32) 
 		if kept == 0 {
 			// No complete line in this window (one word wider than the
 			// window): let WrapLines deal with the rest in one call.
-			return append(lines, w.c.WrapLines(nil, rest, fontUI, weight, width, utf8.RuneCountInString(rest)+1)...)
+			return append(lines, w.c.WrapLines(nil, rest, w.uiFont, weight, width, utf8.RuneCountInString(rest)+1)...)
 		}
 		// WrapLines trims the whitespace a line break falls on; a window that
 		// starts mid-paragraph sees that whitespace as text, so drop it too.
 		rest = strings.TrimLeft(rest[kept:], " ")
 	}
-	return append(lines, w.c.WrapLines(nil, rest, fontUI, weight, width, utf8.RuneCountInString(rest)+1)...)
+	return append(lines, w.c.WrapLines(nil, rest, w.uiFont, weight, width, utf8.RuneCountInString(rest)+1)...)
 }
 
 // paragraphJoins recovers the original separator between consecutive wrapped
@@ -280,7 +283,11 @@ func (w *Window) commitMessageLayoutFor(d *domain.CommitDetail, width float32) *
 	if rs := w.repo(); rs != nil {
 		gen = rs.Gen
 	}
-	if l := v.msgLayout; l != nil && l.gen == gen && l.hash == d.Hash && l.width == width && l.subject == d.Subject && l.body == body {
+	fontFamily := ""
+	if w.ws != nil && w.ws.Settings != nil {
+		fontFamily = w.ws.Settings.EditorFont
+	}
+	if l := v.msgLayout; l != nil && l.gen == gen && l.hash == d.Hash && l.width == width && l.font == w.uiFont && l.fontFamily == fontFamily && l.subject == d.Subject && l.body == body {
 		return l
 	}
 	if v.msgLayout != nil && (v.msgLayout.gen != gen || v.msgLayout.hash != d.Hash) {
@@ -289,7 +296,7 @@ func (w *Window) commitMessageLayoutFor(d *domain.CommitDetail, width float32) *
 		v.msgScroll.Y = 0
 	}
 	v.msgSel = msgSel{}
-	l := &commitMessageLayout{gen: gen, hash: d.Hash, subject: d.Subject, body: body, width: width}
+	l := &commitMessageLayout{gen: gen, hash: d.Hash, subject: d.Subject, body: body, width: width, font: w.uiFont, fontFamily: fontFamily}
 	l.subjectLines = w.wrapCommitMessageParagraph(d.Subject, semibold, width)
 	subjJoins := paragraphJoins(d.Subject, l.subjectLines)
 	for i, line := range l.subjectLines {
@@ -449,7 +456,7 @@ func (w *Window) msgPosAt(l *commitMessageLayout, originX, originY, scrollY, x, 
 		return msgPos{row: ri, off: 0}
 	}
 	dx := max(0, x-originX)
-	off := w.c.TextOffsetAt(row.text, fontUI, row.weight, dx)
+	off := w.c.TextOffsetAt(row.text, w.uiFont, row.weight, dx)
 	off = max(0, min(off, len(row.text)))
 	return msgPos{row: ri, off: off}
 }
@@ -492,13 +499,13 @@ func (w *Window) moveMsgCaret(l *commitMessageLayout, cur msgPos, key ui.Key) ms
 		}
 		var x float32
 		if w.c != nil && row.text != "" {
-			x = w.c.TextCaret(row.text, fontUI, row.weight, off)
+			x = w.c.TextCaret(row.text, w.uiFont, row.weight, off)
 		}
 		nextRow := l.rows[target]
 		if nextRow.text == "" || w.c == nil {
 			return msgPos{row: target, off: 0}
 		}
-		nextOff := w.c.TextOffsetAt(nextRow.text, fontUI, nextRow.weight, x)
+		nextOff := w.c.TextOffsetAt(nextRow.text, w.uiFont, nextRow.weight, x)
 		nextOff = max(0, min(nextOff, len(nextRow.text)))
 		return msgPos{row: target, off: nextOff}
 	}
@@ -524,6 +531,7 @@ func (w *Window) selectAllCommitMessage() bool {
 		gen:    l.gen,
 		hash:   l.hash,
 		width:  l.width,
+		font:   l.font,
 		anchor: msgPos{row: 0, off: 0},
 		focus:  msgPos{row: last, off: len(l.rows[last].text)},
 		set:    true,
@@ -576,6 +584,7 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 				gen:    layout.gen,
 				hash:   layout.hash,
 				width:  layout.width,
+				font:   layout.font,
 				anchor: p,
 				focus:  p,
 				set:    true,
@@ -598,6 +607,7 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 				gen:    layout.gen,
 				hash:   layout.hash,
 				width:  layout.width,
+				font:   layout.font,
 				anchor: msgPos{row: p.row, off: from},
 				focus:  msgPos{row: p.row, off: to},
 				set:    true,
@@ -622,6 +632,7 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 				gen:    layout.gen,
 				hash:   layout.hash,
 				width:  layout.width,
+				font:   layout.font,
 				anchor: msgPos{row: 0, off: 0},
 				focus:  msgPos{row: 0, off: 0},
 				set:    true,
@@ -690,19 +701,19 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 		}
 		if hasSel {
 			if from, to, ok := v.msgSel.span(i, len(row.text)); ok && row.text != "" {
-				for _, sp := range w.c.TextSelection(nil, row.text, fontUI, row.weight, from, to) {
+				for _, sp := range w.c.TextSelection(nil, row.text, w.uiFont, row.weight, from, to) {
 					w.p.fill(rect(mr.X+sp.X, rowY, sp.Width, row.h), selColor)
 				}
 			}
 			if focused && v.msgSel.focus.row == i {
 				var cx float32
 				if row.text != "" {
-					cx = w.c.TextCaret(row.text, fontUI, row.weight, v.msgSel.focus.off)
+					cx = w.c.TextCaret(row.text, w.uiFont, row.weight, v.msgSel.focus.off)
 				}
 				w.p.vline(mr.X+cx, rowY+1, row.h-2, w.pal.Text)
 			}
 		}
-		w.p.text(row.text, rect(mr.X, rowY, mr.Width, row.h), fontUI, row.weight, w.pal.Text)
+		w.p.text(row.text, rect(mr.X, rowY, mr.Width, row.h), w.uiFont, row.weight, w.pal.Text)
 	}
 	yy := baseY + float32(len(layout.subjectLines))*commitMessageSubjectLineH + 8 +
 		float32(len(layout.bodyLines))*commitMessageBodyLineH
@@ -710,17 +721,17 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 		yy += 8
 	}
 	meta := domain.ShortHash(d.Hash) + "  " + d.Author + " <" + d.AuthorEmail + ">"
-	w.p.text(meta, rect(mr.X, yy, mr.Width, 19), fontSmall, regular, w.pal.TextMuted)
+	w.p.text(meta, rect(mr.X, yy, mr.Width, 19), w.uiSmall, regular, w.pal.TextMuted)
 	yy += 19
 	when := "on " + d.AuthorTime.Format("Jan 2, 2006 at "+w.clockLayout())
 	if d.Committer != d.Author {
 		when += " · committed by " + d.Committer
 	}
-	w.p.text(when, rect(mr.X, yy, mr.Width, 19), fontSmall, regular, w.pal.TextMuted)
+	w.p.text(when, rect(mr.X, yy, mr.Width, 19), w.uiSmall, regular, w.pal.TextMuted)
 	yy += 19
 	if br := rs.DetailBranches; len(br) > 0 {
 		s := "In " + plural(len(br), "branch", "branches") + ": " + strings.Join(br, ", ")
-		w.p.text(s, rect(mr.X, yy, mr.Width, 19), fontSmall, regular, w.pal.TextSecond)
+		w.p.text(s, rect(mr.X, yy, mr.Width, 19), w.uiSmall, regular, w.pal.TextSecond)
 	}
 	w.c.Unclip()
 

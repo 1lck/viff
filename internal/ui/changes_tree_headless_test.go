@@ -52,7 +52,7 @@ func TestCommitPanelNestedPrefixCompactedTree(t *testing.T) {
 				f.ws.Settings.Theme = "light"
 				f.win.pal = LightPalette()
 			}
-			f.win.theme = f.win.pal.viewTheme()
+			f.win.applyTheme()
 			f.start(1440, 900)
 			f.win.cm.msgCollapsed = true
 			f.win.openRepo(f.dir)
@@ -200,7 +200,7 @@ func TestDetailsAndMultiCommitDirectoryTree(t *testing.T) {
 				f.ws.Settings.Theme = "light"
 				f.win.pal = LightPalette()
 			}
-			f.win.theme = f.win.pal.viewTheme()
+			f.win.applyTheme()
 			f.start(1440, 900)
 			f.win.cm.msgCollapsed = true
 			f.win.openRepo(f.dir)

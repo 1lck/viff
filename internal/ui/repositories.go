@@ -209,7 +209,7 @@ func (w *Window) paintRepositories(f *form, v *repositoriesView) {
 		col := w.pal.TextSecond
 		switch {
 		case v.err != "":
-			msg, col = w.p.truncateMiddle(v.err, fontUI, regular, r.Width), w.pal.Error
+			msg, col = w.p.truncateMiddle(v.err, w.uiFont, regular, r.Width), w.pal.Error
 		case v.adding:
 			msg = "Adding…"
 		case v.loading:
@@ -224,7 +224,7 @@ func (w *Window) paintRepositories(f *form, v *repositoriesView) {
 				msg += " · no active repository"
 			}
 		}
-		w.p.text(msg, rect(r.X, r.Y, r.Width, 20), fontUI, regular, col)
+		w.p.text(msg, rect(r.X, r.Y, r.Width, 20), w.uiFont, regular, col)
 	})
 	f.gap(6)
 	// The dialog is modal and its button row has a fixed height: the body has
@@ -247,9 +247,9 @@ func (w *Window) paintRepositories(f *form, v *repositoriesView) {
 		}
 		x += fw + 8
 		note := w.t(i18n.ReposActiveOnly)
-		nw := w.p.width(note, fontSmall, regular)
+		nw := w.p.width(note, w.uiSmall, regular)
 		if x+8+nw < right(r) {
-			w.p.text(note, rect(right(r)-nw, r.Y, nw, buttonH), fontSmall, regular, w.pal.TextDisable)
+			w.p.text(note, rect(right(r)-nw, r.Y, nw, buttonH), w.uiSmall, regular, w.pal.TextDisable)
 		}
 	})
 }
@@ -294,7 +294,7 @@ func (w *Window) paintRepositoryPanes(v *repositoriesView, r ui.Rect) {
 	})
 	w.c.Clip(inner)
 	if len(list) == 0 {
-		w.p.textCenter("No repositories", rect(inner.X, inner.Y+inner.Height/2-10, inner.Width, 20), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter("No repositories", rect(inner.X, inner.Y+inner.Height/2-10, inner.Width, 20), w.uiFont, regular, w.pal.TextSecond)
 	}
 	for i, s := range list {
 		row := rect(inner.X, inner.Y+float32(i)*repoOverviewRowH-v.scroll.Y, inner.Width, repoOverviewRowH)
@@ -310,7 +310,7 @@ func (w *Window) paintRepositoryPanes(v *repositoriesView, r ui.Rect) {
 	s, ok := w.repositoryAt(v.sel)
 	if !ok {
 		w.p.outline(rightR, 6, 1, w.pal.ControlBorder, w.pal.ControlBg)
-		w.p.textCenter(w.t(i18n.ReposSelectHint), rightR, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.ReposSelectHint), rightR, w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	w.paintRepositoryDetails(v, s, rightR)
@@ -335,13 +335,13 @@ func (w *Window) paintRepositoryRow(v *repositoriesView, i int, s repositorySumm
 	nameW := r.Width - 48
 	if active {
 		badge := "Active"
-		bw := w.p.width(badge, fontTiny, semibold) + 14
+		bw := w.p.width(badge, w.uiTiny, semibold) + 14
 		br := rect(right(r)-bw-10, r.Y+10, bw, 16)
 		w.p.round(br, 8, w.pal.Brand)
-		w.p.textCenter(badge, br, fontTiny, semibold, w.pal.BrandText)
+		w.p.textCenter(badge, br, w.uiTiny, semibold, w.pal.BrandText)
 		nameW -= bw + 12
 	}
-	w.p.text(name, rect(tx, r.Y+6, nameW, 20), fontUI, semibold, w.pal.Text)
+	w.p.text(name, rect(tx, r.Y+6, nameW, 20), w.uiFont, semibold, w.pal.Text)
 
 	sub := w.repositorySubtitle(s)
 	col := w.pal.TextSecond
@@ -351,7 +351,7 @@ func (w *Window) paintRepositoryRow(v *repositoriesView, i int, s repositorySumm
 	case selected:
 		col = w.pal.Text // the muted grey is hard to read on the selection
 	}
-	w.p.text(sub, rect(tx, r.Y+28, r.Width-44, 18), fontSmall, regular, col)
+	w.p.text(sub, rect(tx, r.Y+28, r.Width-44, 18), w.uiSmall, regular, col)
 
 	w.c.HitWithOptions(id, r, name, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected})
 	w.tip(id, s.Root)
@@ -433,19 +433,19 @@ func (w *Window) paintRepositoryDetails(v *repositoriesView, s repositorySummary
 	nameW := head.Width - 50
 	if active {
 		badge := "Active"
-		bw := w.p.width(badge, fontTiny, semibold) + 14
+		bw := w.p.width(badge, w.uiTiny, semibold) + 14
 		br := rect(right(head)-bw, head.Y+8, bw, 16)
 		w.p.round(br, 8, w.pal.Brand)
-		w.p.textCenter(badge, br, fontTiny, semibold, w.pal.BrandText)
+		w.p.textCenter(badge, br, w.uiTiny, semibold, w.pal.BrandText)
 		nameW -= bw + 12
 	}
-	w.p.text(name, rect(tx, head.Y+2, nameW, 22), 15, semibold, w.pal.Text)
-	w.p.text(repoRootLabel(s.Root), rect(tx, head.Y+24, head.Width-50, 18), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(name, rect(tx, head.Y+2, nameW, 22), w.uiFont+2, semibold, w.pal.Text)
+	w.p.text(repoRootLabel(s.Root), rect(tx, head.Y+24, head.Width-50, 18), w.uiSmall, regular, w.pal.TextSecond)
 
 	by := head.Y + 48
 	w.p.iconIn(icons.Vcs, rect(tx, by+1, 14, 16))
 	branch := repositoryBranchLabel(s.Status)
-	bw := w.p.text(branch, rect(tx+20, by, 240, 18), fontUI, regular, w.pal.TextMuted)
+	bw := w.p.text(branch, rect(tx+20, by, 240, 18), w.uiFont, regular, w.pal.TextMuted)
 	counts := ""
 	if s.Loaded {
 		counts = repositoryCounts(s.Status)
@@ -453,7 +453,7 @@ func (w *Window) paintRepositoryDetails(v *repositoriesView, s repositorySummary
 		counts = "loading…"
 	}
 	if counts != "" && tx+20+bw+12 < right(head)-8 {
-		w.p.text(counts, rect(tx+20+bw+12, by, right(head)-(tx+20+bw+12), 18), fontSmall, regular, w.pal.TextSecond)
+		w.p.text(counts, rect(tx+20+bw+12, by, right(head)-(tx+20+bw+12), 18), w.uiSmall, regular, w.pal.TextSecond)
 	}
 
 	box := rect(r.X, r.Y+repoOverviewHeaderH, r.Width, r.Height-repoOverviewHeaderH)
@@ -464,7 +464,7 @@ func (w *Window) paintRepositoryDetails(v *repositoriesView, s repositorySummary
 		br := rect(inner.X, inner.Y, inner.Width, 24)
 		w.p.fill(br, w.pal.BannerError)
 		msg := w.t(i18n.ReposCannotReadStatus, repositoryOneLine(w.ws.ErrorText(s.Err)))
-		w.p.text(msg, rect(br.X+8, br.Y, br.Width-16, br.Height), fontSmall, regular, w.pal.Error)
+		w.p.text(msg, rect(br.X+8, br.Y, br.Width-16, br.Height), w.uiSmall, regular, w.pal.Error)
 		filesTop += 24
 	}
 	files := rect(inner.X, filesTop, inner.Width, bottom(inner)-filesTop)
@@ -547,7 +547,7 @@ func (w *Window) paintRepositoryFiles(v *repositoriesView, s repositorySummary, 
 		case !s.Loaded:
 			msg = w.t(i18n.ReposLoadingStatus)
 		}
-		w.p.textCenter(msg, r, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(msg, r, w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	w.c.Clip(r)
@@ -556,10 +556,10 @@ func (w *Window) paintRepositoryFiles(v *repositoriesView, s repositorySummary, 
 		if row.header {
 			hr := rect(r.X, y, r.Width, repoOverviewGroupH)
 			if bottom(hr) > r.Y && hr.Y < bottom(r) {
-				w.p.text(w.areaTitle(row.area), rect(hr.X+10, hr.Y, hr.Width-20, hr.Height), fontUI, semibold, w.pal.Text)
+				w.p.text(w.areaTitle(row.area), rect(hr.X+10, hr.Y, hr.Width-20, hr.Height), w.uiFont, semibold, w.pal.Text)
 				count := len(repositoryEntries(s.Status, row.area))
-				cw := w.p.width(itoa(count), fontSmall, regular)
-				w.p.text(itoa(count), rect(right(hr)-cw-10, hr.Y, cw, hr.Height), fontSmall, regular, w.pal.TextSecond)
+				cw := w.p.width(itoa(count), w.uiSmall, regular)
+				w.p.text(itoa(count), rect(right(hr)-cw-10, hr.Y, cw, hr.Height), w.uiSmall, regular, w.pal.TextSecond)
 			}
 			y += repoOverviewGroupH
 			continue
@@ -579,7 +579,7 @@ func (w *Window) paintRepositoryFiles(v *repositoriesView, s repositorySummary, 
 		x := rr.X + 22
 		name := e.Path
 		col := w.statusColor(kind)
-		tw := w.p.text(name, rect(x, rr.Y, right(rr)-x-8, rr.Height), fontUI, regular, col)
+		tw := w.p.text(name, rect(x, rr.Y, right(rr)-x-8, rr.Height), w.uiFont, regular, col)
 		if kind == domain.ChangeDeleted {
 			w.p.hline(x, rr.Y+rr.Height/2, tw, col)
 		}
@@ -587,7 +587,7 @@ func (w *Window) paintRepositoryFiles(v *repositoriesView, s repositorySummary, 
 			hint := "← " + e.OrigPath
 			hx := x + tw + 10
 			if hx < right(rr)-20 {
-				w.p.text(hint, rect(hx, rr.Y, right(rr)-hx-8, rr.Height), fontSmall, regular, w.pal.TextSecond)
+				w.p.text(hint, rect(hx, rr.Y, right(rr)-hx-8, rr.Height), w.uiSmall, regular, w.pal.TextSecond)
 			}
 		}
 		w.c.HitWithOptions(id, rr, e.Path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true})

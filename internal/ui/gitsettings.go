@@ -63,7 +63,7 @@ func (f *form) commandHint(line string) {
 	}
 	indent := f.labelW
 	f.custom(18, func(r ui.Rect) {
-		f.w.p.text(f.w.t(i18n.GitCommandNotFound, name), rect(r.X+indent, r.Y, r.Width-indent, 16), fontSmall, regular, f.w.pal.Warning)
+		f.w.p.text(f.w.t(i18n.GitCommandNotFound, name), rect(r.X+indent, r.Y, r.Width-indent, 16), f.w.uiSmall, regular, f.w.pal.Warning)
 	})
 }
 

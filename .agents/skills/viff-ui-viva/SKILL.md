@@ -28,7 +28,7 @@ metadata:
 - 绘制期副作用走 `w.after`：`runDeferred` 在绘制结束后执行（`window.go`）。`Canvas.AfterPaint` 在普通绘制中被静默丢弃，理由与替代见 [ADR 0006](../../../docs/decisions/0006-deferred-ui-work.md)。
 - 状态带代次：`RepoState.Gen` 单调递增，换回同一仓库也不复用（`internal/app/repo.go`）；app 内部用 `w.Repo != rs` 与请求序号丢弃过期结果，界面用 `Window.syncRepo` 在 Gen 变化时重置视图模型。新增缓存必须按 Gen/根路径失效；缓存只能加速，Git 仍是事实来源。
 - 颜色只用 token：一律取 `Palette` 字段（`theme.go`），不写死颜色；新增 token 同时补 `DarkPalette` 与 `LightPalette`；Viva 组件颜色经 `Palette.viewTheme()` 映射，不要绕过。
-- 字体与度量集中在 `theme.go` 常量（`fontUI=13`、`rowH=24`、`iconSize=16` 等）；等宽字体 macOS 用 `platform.EditorFontFamily`，其他平台用 `ui.MonoSystem`，不要向未注册该字族的平台请求它。编辑器字号取设置 `FontSize`（`diffview.go`）。
+- 字体与度量集中在 `theme.go`（默认字号 `defaultFontUI=13`、`rowH=24`、`iconSize=16` 等）；界面文字字号来自设置 `UIFontSize`，`Window.applyFont` 推导出 `w.uiFont`/`w.uiSmall`/`w.uiTiny`，绘制一律取窗口字段，不要用字面量或包级变量。等宽字体 macOS 用 `platform.EditorFontFamily`，其他平台用 `ui.MonoSystem`，不要向未注册该字族的平台请求它。diff、控制台、文件查看器与终端的字号取设置 `FontSize`（`diffview.go`、`theme.go` 的 `viewTheme`）。
 - 缩放照实做：设置字段 `UIScale`（0.75–2，`internal/storage/settings.go`）目前只进设置与诊断环境快照；要让界面真实缩放，必须接入 Viva 的度量/像素缩放，不要在局部乘系数冒充全局缩放。
 - 文案英文：按钮、菜单、对话框、通知统一英文并沿用既有措辞（如 `Report a Problem…`、`Open Log Folder`、`Viff closed unexpectedly last time`）；省略号用法与句首大写保持一致。
 - 图标走生成：图标源在 `assets/icons/intellij`，运行 `go generate ./internal/ui/icons`（`tools/genicons`），提交生成物与版权声明；明暗各一套 `icons.Pair`，多色图标按色拆 Part。

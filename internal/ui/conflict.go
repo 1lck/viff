@@ -186,9 +186,9 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		sub = w.t(i18n.ConflictSubNoText)
 	}
 	w.p.iconIn(icon, rect(inner.X+10, inner.Y+8, 18, 22))
-	tw := w.p.text(title, rect(inner.X+34, inner.Y+8, inner.Width-46, 22), fontUI, semibold, w.pal.Text)
+	tw := w.p.text(title, rect(inner.X+34, inner.Y+8, inner.Width-46, 22), w.uiFont, semibold, w.pal.Text)
 	if sx := inner.X + 34 + tw + 12; right(inner)-sx > 60 {
-		w.p.text(sub, rect(sx, inner.Y+8, right(inner)-sx-12, 22), fontUI, regular, w.pal.TextMuted)
+		w.p.text(sub, rect(sx, inner.Y+8, right(inner)-sx-12, 22), w.uiFont, regular, w.pal.TextMuted)
 	}
 	bx, by := inner.X+34, inner.Y+38
 	label := w.t(i18n.ConflictActionMarkAsResolved)
@@ -261,15 +261,15 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 			w.after(func() { t.conflictBlock--; w.scrollToConflict(t) })
 		}
 		s := w.t(i18n.ConflictCount, itoa(t.conflictBlock+1), itoa(n))
-		sw := w.p.width(s, fontUI, regular)
-		w.p.text(s, rect(nx-sw-10, by, sw+2, 26), fontUI, regular, w.pal.TextMuted)
+		sw := w.p.width(s, w.uiFont, regular)
+		w.p.text(s, rect(nx-sw-10, by, sw+2, 26), w.uiFont, regular, w.pal.TextMuted)
 	}
 	// Per-block resolution: accepting a side edits the Result buffer, not the
 	// file on disk. Save is the only write path and the only stale check.
 	if resolvable && n > 0 {
 		rx := inner.X + 34
 		label := w.t(i18n.ConflictAcceptTitle, itoa(t.conflictBlock+1), itoa(n))
-		w.p.text(label, rect(rx, inner.Y+72, 230, 26), fontUI, regular, w.pal.TextMuted)
+		w.p.text(label, rect(rx, inner.Y+72, 230, 26), w.uiFont, regular, w.pal.TextMuted)
 		rx += 240
 		disabled := t.busy || t.loading || w.readOnly() || !t.cedit.markers.Reliable
 		choices := []struct {

@@ -106,9 +106,9 @@ func (w *Window) paintLFSBanner(r ui.Rect) ui.Rect {
 	br := rect(b.X+8, b.Y+4, b.Width-16, h)
 	w.p.outline(br, 8, 1, w.pal.BannerWarnBorder, w.pal.BannerWarn)
 	w.p.iconIn(icons.Warning, rect(br.X+8, br.Y+6, 20, 22))
-	w.p.text(w.t(i18n.WorkspaceLFSMissingTitle), rect(br.X+32, br.Y+6, br.Width-40, 20), fontUI, semibold, w.pal.Text)
+	w.p.text(w.t(i18n.WorkspaceLFSMissingTitle), rect(br.X+32, br.Y+6, br.Width-40, 20), w.uiFont, semibold, w.pal.Text)
 	detail := w.pluralT(len(rs.LFS.Patterns), i18n.WorkspaceLFSRuleOne, i18n.WorkspaceLFSRuleMany)
-	w.p.text(detail, rect(br.X+32, br.Y+26, br.Width-40, 16), fontSmall, regular, w.pal.TextMuted)
+	w.p.text(detail, rect(br.X+32, br.Y+26, br.Width-40, 16), w.uiSmall, regular, w.pal.TextMuted)
 	label := w.t(i18n.WorkspaceLFSCopyInstall)
 	bw := w.buttonWidth(label)
 	if w.button(idCmLFSCopy, rect(br.X+32, br.Y+h-30, bw, 26), label, btnNormal, false) {

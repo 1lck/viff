@@ -138,12 +138,12 @@ func (w *Window) paintProject(r ui.Rect) {
 	// view. New/delete are absent because the panel is read-only.
 	hr := splitTop(&r, 40)
 	panelTitle := w.t(i18n.WorkspaceHintProject)
-	titleW := w.p.width(panelTitle, fontUI, semibold)
+	titleW := w.p.width(panelTitle, w.uiFont, semibold)
 	title := rect(hr.X+8, hr.Y+6, titleW+32, hr.Height-12)
 	if w.hovered(idProjectMenu) {
 		w.p.round(title, 5, w.pal.ToolHover)
 	}
-	w.p.text(panelTitle, rect(title.X+4, title.Y, titleW+2, title.Height), fontUI, semibold, w.pal.Text)
+	w.p.text(panelTitle, rect(title.X+4, title.Y, titleW+2, title.Height), w.uiFont, semibold, w.pal.Text)
 	w.p.iconIn(icons.ChevronDown, rect(title.X+titleW+8, title.Y+2, 16, title.Height-4))
 	w.c.HitWithOptions(idProjectMenu, title, w.t(i18n.WorkspaceTipProjectOptions), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 	if w.clicked(idProjectMenu, nil) {
@@ -183,9 +183,9 @@ func (w *Window) paintProject(r ui.Rect) {
 	}
 	if v.loaded && v.err == nil {
 		info := w.pluralT(len(v.entries), i18n.WorkspaceCountFilesOne, i18n.WorkspaceCountFilesMany)
-		iw := w.p.width(info, fontSmall, regular)
+		iw := w.p.width(info, w.uiSmall, regular)
 		if rx-iw-10 > hr.X+140 {
-			w.p.text(info, rect(rx-iw-10, hr.Y, iw+2, hr.Height), fontSmall, regular, w.pal.TextSecond)
+			w.p.text(info, rect(rx-iw-10, hr.Y, iw+2, hr.Height), w.uiSmall, regular, w.pal.TextSecond)
 		}
 	}
 	w.p.hline(r.X, r.Y, r.Width, w.pal.Border)
@@ -220,16 +220,16 @@ func (w *Window) paintProject(r ui.Rect) {
 
 	switch {
 	case v.loading && !v.loaded:
-		w.p.textCenter(w.t(i18n.WorkspaceLoadingFiles), r, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.WorkspaceLoadingFiles), r, w.uiFont, regular, w.pal.TextSecond)
 		return
 	case v.err != nil:
-		w.p.textCenter(w.ws.ErrorText(v.err), r, fontUI, regular, w.pal.Error)
+		w.p.textCenter(w.ws.ErrorText(v.err), r, w.uiFont, regular, w.pal.Error)
 		return
 	case len(v.entries) == 0:
-		w.p.textCenter(w.t(i18n.WorkspaceEmptyNoFiles), r, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.WorkspaceEmptyNoFiles), r, w.uiFont, regular, w.pal.TextSecond)
 		return
 	case v.query != "" && !v.hasTreeContent():
-		w.p.textCenter(w.t(i18n.RevisionNoMatch), r, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.RevisionNoMatch), r, w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 
@@ -260,11 +260,11 @@ func (w *Window) paintProject(r ui.Rect) {
 			w.p.iconIn(icons.Project, rect(rx, y, 16, rowH))
 			rx += 20
 			name := w.t(i18n.WorkspaceProjectRoot)
-			nw := w.p.text(name, rect(rx, y, max(0, right(rr)-rx-6), rowH), fontUI, semibold, w.pal.Text)
+			nw := w.p.text(name, rect(rx, y, max(0, right(rr)-rx-6), rowH), w.uiFont, semibold, w.pal.Text)
 			hint := w.pluralT(len(v.repoRoots), i18n.WorkspaceCountRepositoriesOne, i18n.WorkspaceCountRepositoriesMany)
 			hx := rx + nw + 8
 			if hx < right(rr)-20 {
-				w.p.text(w.p.truncateMiddle(hint, fontSmall, regular, right(rr)-hx-8), rect(hx, y, right(rr)-hx-8, rowH), fontSmall, regular, w.pal.TextSecond)
+				w.p.text(w.p.truncateMiddle(hint, w.uiSmall, regular, right(rr)-hx-8), rect(hx, y, right(rr)-hx-8, rowH), w.uiSmall, regular, w.pal.TextSecond)
 			}
 			w.c.HitWithOptions(id, rr, name, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected, Expandable: true, Expanded: expanded})
 		case row.repo:
@@ -289,11 +289,11 @@ func (w *Window) paintProject(r ui.Rect) {
 			if name == "" {
 				name = repoRootName(row.repoRoot)
 			}
-			nw := w.p.text(name, rect(rx, y, max(0, right(rr)-rx-6), rowH), fontUI, weight, w.pal.Text)
+			nw := w.p.text(name, rect(rx, y, max(0, right(rr)-rx-6), rowH), w.uiFont, weight, w.pal.Text)
 			hint, hintColor := w.projectRepositoryHint(row.repoRoot, row.root)
 			hx := rx + nw + 8
 			if hint != "" && hx < right(rr)-20 {
-				w.p.text(w.p.truncateMiddle(hint, fontSmall, regular, right(rr)-hx-8), rect(hx, y, right(rr)-hx-8, rowH), fontSmall, regular, hintColor)
+				w.p.text(w.p.truncateMiddle(hint, w.uiSmall, regular, right(rr)-hx-8), rect(hx, y, right(rr)-hx-8, rowH), w.uiSmall, regular, hintColor)
 			}
 			opts := ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected}
 			if row.root {
@@ -312,7 +312,7 @@ func (w *Window) paintProject(r ui.Rect) {
 			rx += 18
 			w.p.iconIn(icons.Folder, rect(rx, y, 16, rowH))
 			rx += 20
-			w.p.text(row.name, rect(rx, y, max(0, right(rr)-rx-6), rowH), fontUI, semibold, w.pal.Text)
+			w.p.text(row.name, rect(rx, y, max(0, right(rr)-rx-6), rowH), w.uiFont, semibold, w.pal.Text)
 			w.c.HitWithOptions(id, rr, row.path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected, Expandable: true, Expanded: expanded})
 		default:
 			w.p.iconIn(fileIcon(row.path), rect(rx, y, 16, rowH))
@@ -322,7 +322,7 @@ func (w *Window) paintProject(r ui.Rect) {
 				fg = w.statusColor(row.kind)
 			}
 			tw := max(0, right(rr)-rx-6)
-			w.p.text(w.p.truncateMiddle(row.name, fontUI, regular, tw), rect(rx, y, tw, rowH), fontUI, regular, fg)
+			w.p.text(w.p.truncateMiddle(row.name, w.uiFont, regular, tw), rect(rx, y, tw, rowH), w.uiFont, regular, fg)
 			w.c.HitWithOptions(id, rr, row.path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected})
 		}
 		if w.c.Clicked(id) {

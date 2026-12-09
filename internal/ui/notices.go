@@ -114,7 +114,7 @@ func (w *Window) noticeBodyLines(n vapp.Notification, width float32) []string {
 			out = append(out, "")
 			continue
 		}
-		out = append(out, w.c.WrapLines(nil, para, fontUI, regular, width-56, 6)...)
+		out = append(out, w.c.WrapLines(nil, para, w.uiFont, regular, width-56, 6)...)
 		if len(out) >= 6 {
 			return out[:6]
 		}
@@ -162,15 +162,15 @@ func (w *Window) paintNoticeCard(n vapp.Notification, r ui.Rect, k int, balloon 
 	if title == "" {
 		title = "Viff"
 	}
-	w.p.text(title, rect(tx, r.Y+12, r.Width-tx+r.X-40, 20), fontUI, semibold, w.pal.Text)
+	w.p.text(title, rect(tx, r.Y+12, r.Width-tx+r.X-40, 20), w.uiFont, semibold, w.pal.Text)
 	if !balloon {
 		ts := n.Time.Format(w.clockLayout())
-		tw := w.p.width(ts, fontSmall, regular)
-		w.p.text(ts, rect(right(r)-tw-34, r.Y+12, tw+2, 20), fontSmall, regular, w.pal.TextSecond)
+		tw := w.p.width(ts, w.uiSmall, regular)
+		w.p.text(ts, rect(right(r)-tw-34, r.Y+12, tw+2, 20), w.uiSmall, regular, w.pal.TextSecond)
 	}
 	y := r.Y + 34
 	for _, l := range w.noticeBodyLines(n, r.Width) {
-		w.p.text(l, rect(tx, y, r.Width-56, 19), fontUI, regular, w.pal.TextMuted)
+		w.p.text(l, rect(tx, y, r.Width-56, 19), w.uiFont, regular, w.pal.TextMuted)
 		y += 19
 	}
 	if len(n.Actions) > 0 {
@@ -230,7 +230,7 @@ func (w *Window) paintNotificationsPanel(r ui.Rect) {
 		}
 	}
 	if len(ns) == 0 {
-		w.p.textCenter(w.t(i18n.NoticesEmpty), rect(content.X, content.Y+content.Height*0.35, content.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.NoticesEmpty), rect(content.X, content.Y+content.Height*0.35, content.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	v := &w.nt
