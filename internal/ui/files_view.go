@@ -42,7 +42,6 @@ func (w *Window) ensureFiles() {
 		if seq != v.seq {
 			return
 		}
-		freshRepo := v.gen != rs.Gen
 		v.loading = false
 		v.loaded = true
 		v.err = err
@@ -54,8 +53,11 @@ func (w *Window) ensureFiles() {
 		if v.sel == "" {
 			v.sel = projectRootKey
 		}
-		if freshRepo && w.ws.Settings != nil && w.ws.Settings.ProjectCollapseFolders {
-			v.markAllDirsCollapsed()
+		if err == nil && !v.defaultCollapseApplied {
+			v.defaultCollapseApplied = true
+			if w.ws.Settings != nil && w.ws.Settings.ProjectCollapseFolders {
+				v.markAllDirsCollapsed()
+			}
 		}
 		v.rebuild()
 		w.Invalidate()
@@ -585,8 +587,6 @@ func (w *Window) projectWindowMenu() []item {
 			w.saveSettings()
 			if w.ws.Settings.ProjectCollapseFolders {
 				w.fm.collapseAll()
-			} else {
-				w.fm.expandAll()
 			}
 		}},
 		sep(),

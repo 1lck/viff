@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/ui"
 
 	"viff/internal/i18n"
 )
@@ -433,7 +434,7 @@ func TestProjectPanelSpeaksTheChosenLanguage(t *testing.T) {
 		f.win.t(i18n.WorkspaceMenuRevealInFinder),
 	})
 	assertMenuTitles(t, "tool window menu", f.win.projectWindowMenu(), []string{
-		"打开文件…", "在文件中查找…", "全部展开", "全部折叠", "隐藏项目",
+		"打开文件…", "在文件中查找…", "全部展开", "全部折叠", "默认折叠子文件夹", "隐藏项目",
 	})
 }
 
@@ -561,7 +562,8 @@ func TestProjectDefaultCollapseFoldersSetting(t *testing.T) {
 		t.Fatalf("expected nested dir prefixes collapsed, got %+v", f.win.fm.collapsed)
 	}
 
-	// Manually expand "alpha" and verify incremental refresh preserves it.
+	// Manually expand "alpha" and verify both incremental refresh and toolbar
+	// Refresh (idProjectRefresh) preserve user-expanded directories.
 	delete(f.win.fm.collapsed, "alpha")
 	f.win.fm.rebuild()
 	f.write("top2.txt", "new\n")
@@ -573,6 +575,23 @@ func TestProjectDefaultCollapseFoldersSetting(t *testing.T) {
 	}
 	if f.win.fm.collapsed["alpha"] {
 		t.Fatal("incremental refresh re-collapsed manually expanded folder")
+	}
+
+	f.write("top3.txt", "three\n")
+	refreshHit, ok := findHitByID(f.s.Snapshot().Hits, idProjectRefresh)
+	if !ok {
+		t.Fatal("Project refresh button hit not found")
+	}
+	if err := f.s.Click(refreshHit.Bounds.X+refreshHit.Bounds.Width/2, refreshHit.Bounds.Y+refreshHit.Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return f.win.fm.loaded && !f.win.fm.loading && hasFilePath(f.win.fm.entries, "top3.txt")
+	}, 10*time.Second); err != nil {
+		t.Fatalf("toolbar refresh did not pick up top3.txt: %v", err)
+	}
+	if f.win.fm.collapsed["alpha"] {
+		t.Fatal("toolbar refresh re-collapsed manually expanded folder")
 	}
 
 	// Switching to repo2 applies default collapse on the new repository.
@@ -589,7 +608,8 @@ func TestProjectDefaultCollapseFoldersSetting(t *testing.T) {
 		t.Fatalf("second repo prefixes not collapsed: %+v", f.win.fm.collapsed)
 	}
 
-	// Toggling via Project options menu flips setting and expands immediately.
+	// Toggling via Project options menu disables the default without force-expanding;
+	// manual Expand All still opens every directory.
 	menuHit, ok := findHitByID(f.s.Snapshot().Hits, idProjectMenu)
 	if !ok {
 		t.Fatal("Project options menu button hit not found")
@@ -603,8 +623,37 @@ func TestProjectDefaultCollapseFoldersSetting(t *testing.T) {
 	if f.ws.Settings.ProjectCollapseFolders {
 		t.Fatal("ProjectCollapseFolders should toggle to false")
 	}
+	if hasRow(f.win.fm.rows, "sub2/inner/leaf.txt") {
+		t.Fatal("disabling Collapse Folders by Default should preserve current tree state")
+	}
+	f.win.fm.expandAll()
 	if !hasRow(f.win.fm.rows, "sub2/inner/leaf.txt") {
-		t.Fatal("toggling Collapse Folders by Default off did not expand tree")
+		t.Fatal("expandAll did not reveal sub2/inner/leaf.txt")
+	}
+
+	// Enabling via Settings dialog -> OK persists the option and folds immediately.
+	f.win.openSettings()
+	f.win.Invalidate()
+	f.settle()
+	if area, ok := f.win.areas[idDialogBar]; ok && area.Height > 0 {
+		for i := 0; i < 40; i++ {
+			if err := f.s.Scroll(ui.ScrollEvent{
+				X: area.X + area.Width/2, Y: area.Y + area.Height/2, DeltaY: 200,
+			}); err != nil {
+				t.Fatalf("scroll settings: %v", err)
+			}
+		}
+		f.s.Settle(80*time.Millisecond, time.Second)
+	}
+	f.click("Collapse Project subfolders by default")
+	f.settle()
+	f.click("OK")
+	f.settle()
+	if !f.ws.Settings.ProjectCollapseFolders {
+		t.Fatal("Settings OK did not persist ProjectCollapseFolders=true")
+	}
+	if hasRow(f.win.fm.rows, "sub2/inner/leaf.txt") {
+		t.Fatal("enabling ProjectCollapseFolders in Settings did not collapse folders")
 	}
 	f.assertIdle()
 }
