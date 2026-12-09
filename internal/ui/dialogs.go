@@ -780,6 +780,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 	// change it.
 	doubleClickCheckout := s.CheckoutOnDoubleClick
 	projectCollapseFolders := s.ProjectCollapseFolders
+	projectCommitSplit := s.ProjectCommitSplit
 	timeFormat := storage.NormalizeTimeFormat(s.TimeFormat)
 	debugLog := s.LogLevel == "debug"
 	mins := text.NewEditor(strconv.Itoa(s.AutoFetchMins))
@@ -1025,6 +1026,10 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 				f.custom(22, func(r ui.Rect) {
 					w.p.text(w.t(i18n.SettingsHintProjectCollapse), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
+				f.check(w.t(i18n.SettingsCheckProjectCommitSplit), &projectCommitSplit)
+				f.custom(22, func(r ui.Rect) {
+					w.p.text(w.t(i18n.SettingsHintProjectCommitSplit), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
+				})
 				f.combo(w.t(i18n.SettingsLabelTimeFormat), timeFormatTitle[timeFormat], func() []item {
 					var items []item
 					for _, k := range []string{storage.TimeFormat24Hour, storage.TimeFormat12Hour} {
@@ -1068,6 +1073,11 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 			s.CheckoutOnDoubleClick = doubleClickCheckout
 			collapseChanged := projectCollapseFolders != s.ProjectCollapseFolders
 			s.ProjectCollapseFolders = projectCollapseFolders
+			splitChanged := projectCommitSplit != s.ProjectCommitSplit
+			s.ProjectCommitSplit = projectCommitSplit
+			if splitChanged && s.ProjectCommitSplit && s.ProjectSplitWidth < storage.MinLeftPanelWidth {
+				s.ProjectSplitWidth = storage.DefaultProjectSplitWidth
+			}
 			s.TimeFormat = timeFormat
 			diffEdgeChanged := marks != s.DiffMarks || codemap != s.DiffCodemap
 			s.DiffMarks, s.DiffCodemap = marks, codemap
@@ -1088,11 +1098,17 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 					if collapseChanged && s.ProjectCollapseFolders && window.fm.loaded {
 						window.fm.collapseAll()
 					}
+					if splitChanged {
+						window.applyProjectCommitSplitWindowState(s.ProjectCommitSplit, false)
+					}
 					window.applyPreferences(diffEdgeChanged)
 				}
 			} else {
 				if collapseChanged && s.ProjectCollapseFolders && w.fm.loaded {
 					w.fm.collapseAll()
+				}
+				if splitChanged {
+					w.applyProjectCommitSplitWindowState(s.ProjectCommitSplit, false)
 				}
 				w.applyPreferences(diffEdgeChanged)
 			}

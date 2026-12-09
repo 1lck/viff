@@ -501,3 +501,42 @@ func TestProjectCollapseFoldersSettingDefaultsAndPersists(t *testing.T) {
 		t.Fatal("projectCollapseFolders = true was not persisted")
 	}
 }
+
+func TestProjectCommitSplitSettingsDefaultsAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "legacy.json")
+	if err := os.WriteFile(legacy, []byte(`{"version":1,"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gotLegacy := Load(legacy)
+	if gotLegacy.ProjectCommitSplit {
+		t.Fatal("legacy settings without projectCommitSplit should default to false")
+	}
+	if gotLegacy.ProjectSplitWidth != DefaultProjectSplitWidth {
+		t.Fatalf("legacy ProjectSplitWidth = %v, want %v", gotLegacy.ProjectSplitWidth, DefaultProjectSplitWidth)
+	}
+
+	s := Defaults()
+	s.ProjectSplitWidth = MinLeftPanelWidth - 1
+	s.sanitize()
+	if s.ProjectSplitWidth != DefaultProjectSplitWidth {
+		t.Fatalf("below-minimum ProjectSplitWidth = %v, want %v", s.ProjectSplitWidth, DefaultProjectSplitWidth)
+	}
+	s.ProjectSplitWidth = MinLeftPanelWidth
+	s.sanitize()
+	if s.ProjectSplitWidth != MinLeftPanelWidth {
+		t.Fatalf("minimum ProjectSplitWidth = %v, want %v", s.ProjectSplitWidth, MinLeftPanelWidth)
+	}
+
+	path := filepath.Join(dir, "settings.json")
+	s = Load(path)
+	s.ProjectCommitSplit = true
+	s.ProjectSplitWidth = 260
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := Load(path)
+	if !reloaded.ProjectCommitSplit || reloaded.ProjectSplitWidth != 260 {
+		t.Fatalf("reloaded split settings = (%v, %v), want (true, 260)", reloaded.ProjectCommitSplit, reloaded.ProjectSplitWidth)
+	}
+}

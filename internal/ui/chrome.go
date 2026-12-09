@@ -43,6 +43,12 @@ func (w *Window) paintMain(full ui.Rect) {
 	rightStripe := splitRight(&area, stripeW)
 	w.paintToolbar(bar)
 	w.paintStatus(status)
+	dockWidth := area.Width
+	if w.notifyOpen {
+		dockWidth -= min(360, dockWidth/3)
+	}
+	w.leftSplitFallback = w.projectOpen && w.commitOpen && w.projectCommitSplit() &&
+		dockWidth < 2*leftPanelMinWidth+2*islandGap+leftPanelEditorMin
 	w.paintStripes(left, rightStripe)
 
 	s := w.ws.Settings
@@ -89,21 +95,56 @@ func (w *Window) paintMain(full ui.Rect) {
 			},
 			w.saveSettings)
 	}
-	// The left dock holds one tool window at a time, like IntelliJ's left
-	// stripe: the Project tree replaces the Commit panel instead of squeezing
-	// the editor with two fixed panels.
-	if w.projectOpen || w.commitOpen {
+	// The left dock holds one tool window at a time by default (ADR 0049), or
+	// renders Project and Commit side by side when split view is enabled and
+	// the window is wide enough (ADR 0059).
+	if w.projectOpen && w.commitOpen && w.projectCommitSplit() && area.Width >= 2*leftPanelMinWidth+2*islandGap+leftPanelEditorMin {
+		avail := area.Width - leftPanelEditorMin - 2*islandGap
+		projTarget := s.ProjectSplitWidth
+		if projTarget < leftPanelMinWidth {
+			projTarget = storage.DefaultProjectSplitWidth
+		}
+		maxProj := max(leftPanelMinWidth, avail-leftPanelMinWidth)
+		pw := clampF(projTarget, leftPanelMinWidth, maxProj)
+		maxCommit := max(leftPanelMinWidth, avail-pw)
+		cw := clampF(s.LeftPanelWidth, leftPanelMinWidth, maxCommit)
+
+		pr := splitLeft(&area, pw)
+		area.X += islandGap
+		area.Width -= islandGap
+		w.c.Clip(pr)
+		w.paintProject(pr)
+		w.c.Unclip()
+		startP := pw
+		w.splitter(idSplitProject, rect(right(pr), pr.Y, islandGap, pr.Height), true,
+			func() { startP = pw },
+			func(d float32) { s.ProjectSplitWidth = clampF(startP+d, leftPanelMinWidth, maxProj) },
+			w.saveSettings)
+
+		cr := splitLeft(&area, cw)
+		area.X += islandGap
+		area.Width -= islandGap
+		w.c.Clip(cr)
+		w.paintCommitWindow(cr)
+		w.c.Unclip()
+		startC := cw
+		w.splitter(idSplitCommit, rect(right(cr), cr.Y, islandGap, cr.Height), true,
+			func() { startC = cw },
+			func(d float32) { s.LeftPanelWidth = clampF(startC+d, leftPanelMinWidth, maxCommit) },
+			w.saveSettings)
+	} else if w.projectOpen || w.commitOpen {
 		maxWidth := max(leftPanelMinWidth, area.Width-leftPanelEditorMin)
 		lw := clampF(s.LeftPanelWidth, leftPanelMinWidth, maxWidth)
 		lr := splitLeft(&area, lw)
 		area.X += islandGap
 		area.Width -= islandGap
 		id := idSplitCommit
+		showProject := w.projectOpen && (!w.commitOpen || w.lastLeftProject)
 		// The dock clips its page: a squeezed Commit panel shrinks its message
 		// area, and the clip is the backstop that keeps any remaining overflow
 		// from painting over the bottom panels (issue #101).
 		w.c.Clip(lr)
-		if w.projectOpen {
+		if showProject {
 			w.paintProject(lr)
 			id = idSplitProject
 		} else {
@@ -354,21 +395,76 @@ func (w *Window) projectMenu() []item {
 	return out
 }
 
-// toggleProject shows the Project tree in the left dock. The dock holds one
-// tool window at a time, so opening it hides the Commit panel; the stripe
-// icons switch back and forth.
+func (w *Window) projectCommitSplit() bool {
+	return w.ws != nil && w.ws.Settings != nil && w.ws.Settings.ProjectCommitSplit
+}
+
+func (w *Window) applyProjectCommitSplitWindowState(on, keepProject bool) {
+	if on {
+		w.projectOpen = true
+		w.commitOpen = true
+		return
+	}
+	if w.projectOpen && w.commitOpen {
+		if keepProject {
+			w.commitOpen = false
+			w.lastLeftProject = true
+		} else {
+			w.projectOpen = false
+			w.lastLeftProject = false
+		}
+	}
+}
+
+func (w *Window) setProjectCommitSplit(on, keepProject bool) {
+	if w.ws != nil && w.ws.Settings != nil {
+		w.ws.Settings.ProjectCommitSplit = on
+		if on && w.ws.Settings.ProjectSplitWidth < storage.MinLeftPanelWidth {
+			w.ws.Settings.ProjectSplitWidth = storage.DefaultProjectSplitWidth
+		}
+		w.saveSettings()
+	}
+	if w.windows != nil {
+		for _, window := range w.windows.windows {
+			window.applyProjectCommitSplitWindowState(on, keepProject)
+			window.Invalidate()
+		}
+		return
+	}
+	w.applyProjectCommitSplitWindowState(on, keepProject)
+	w.Invalidate()
+}
+
+// toggleProject shows the Project tree in the left dock. By default the dock
+// holds one tool window at a time, so opening it hides the Commit panel; when
+// split view is enabled, Project toggles independently (and in narrow-window
+// fallback a single press focuses a hidden Project without closing it).
 func (w *Window) toggleProject() {
+	if w.leftSplitFallback && w.projectOpen && w.commitOpen && !w.lastLeftProject {
+		w.lastLeftProject = true
+		return
+	}
 	w.projectOpen = !w.projectOpen
 	if w.projectOpen {
-		w.commitOpen = false
+		w.lastLeftProject = true
+		if !w.projectCommitSplit() {
+			w.commitOpen = false
+		}
 	}
 }
 
 // toggleCommit shows the Commit panel in the left dock.
 func (w *Window) toggleCommit() {
+	if w.leftSplitFallback && w.projectOpen && w.commitOpen && w.lastLeftProject {
+		w.lastLeftProject = false
+		return
+	}
 	w.commitOpen = !w.commitOpen
 	if w.commitOpen {
-		w.projectOpen = false
+		w.lastLeftProject = false
+		if !w.projectCommitSplit() {
+			w.projectOpen = false
+		}
 	}
 }
 
@@ -384,12 +480,14 @@ func (w *Window) chooseRepoNow() {
 // ---- stripes ------------------------------------------------------------------
 
 func (w *Window) paintStripes(left, rightS ui.Rect) {
+	projSelected := w.projectOpen && (!w.leftSplitFallback || w.lastLeftProject)
+	commitSelected := w.commitOpen && (!w.leftSplitFallback || !w.lastLeftProject)
 	y := left.Y + 6
-	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t⌘1", w.projectOpen) {
+	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t⌘1", projSelected) {
 		w.after(w.toggleProject)
 	}
 	y += 36
-	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t⌘0", w.commitOpen) {
+	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t⌘0", commitSelected) {
 		w.after(w.toggleCommit)
 	}
 	by := bottom(left) - 36

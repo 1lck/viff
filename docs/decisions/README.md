@@ -62,3 +62,4 @@
 | [0056](0056-log-stash-rows.md) | 日志提交图中的 stash 行 |
 | [0057](0057-git-askpass-https.md) | 应用内 HTTPS 认证弹窗（GIT_ASKPASS）与凭据引导 |
 | [0058](0058-ui-font-size.md) | 界面字号设置 |
+| [0059](0059-project-commit-split-view.md) | Project 与 Commit 左侧并排双栏视图 |

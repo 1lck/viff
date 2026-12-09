@@ -90,13 +90,15 @@ type Window struct {
 	suspendedDialog *dialog
 
 	// Panels.
-	commitOpen  bool
-	projectOpen bool
-	gitOpen     bool
-	termOpen    bool
-	notifyOpen  bool
-	commitTab   int // 0 = Commit, 1 = Stash
-	gitTab      int // 0 = Log, 1 = Console, 2 = Reflog
+	commitOpen        bool
+	projectOpen       bool
+	lastLeftProject   bool
+	leftSplitFallback bool
+	gitOpen           bool
+	termOpen          bool
+	notifyOpen        bool
+	commitTab         int // 0 = Commit, 1 = Stash
+	gitTab            int // 0 = Log, 1 = Console, 2 = Reflog
 
 	cm  commitView
 	fm  filesView
@@ -171,7 +173,8 @@ const (
 // New creates the window for a workspace. The caller sets the invalidate
 // hook of the workspace to w.Invalidate.
 func New(ws *vapp.Workspace) *Window {
-	w := &Window{ws: ws, commitOpen: true, gitOpen: true, openURL: platform.OpenURL, openDirectory: app.OpenDirectory}
+	split := ws != nil && ws.Settings != nil && ws.Settings.ProjectCommitSplit
+	w := &Window{ws: ws, commitOpen: true, projectOpen: split, gitOpen: true, openURL: platform.OpenURL, openDirectory: app.OpenDirectory}
 	ws.ConfirmCheckout = w.confirmStashCheckout
 	ws.OpenGitSettings = func() { w.openSettingsAt(1) }
 	w.applyFont()
