@@ -53,6 +53,12 @@ func (w *Window) ensureFiles() {
 		if v.sel == "" {
 			v.sel = projectRootKey
 		}
+		if err == nil && !v.defaultCollapseApplied {
+			v.defaultCollapseApplied = true
+			if w.ws.Settings != nil && w.ws.Settings.ProjectCollapseFolders {
+				v.markAllDirsCollapsed()
+			}
+		}
 		v.rebuild()
 		w.Invalidate()
 	})
@@ -568,10 +574,21 @@ func (w *Window) projectWindowMenu() []item {
 	if w.ws.SupportsContentSearch() {
 		out = append(out, item{title: w.t(i18n.SearchMenuFindInFiles), icon: icons.Search, shortcut: "⇧⌘F", run: w.openFindInFiles})
 	}
+	collapseDefault := w.ws.Settings != nil && w.ws.Settings.ProjectCollapseFolders
 	return append(out, []item{
 		sep(),
 		{title: w.t(i18n.WorkspaceActionExpandAll), icon: icons.ExpandAll, run: w.fm.expandAll},
 		{title: w.t(i18n.WorkspaceActionCollapseAll), icon: icons.CollapseAll, run: w.fm.collapseAll},
+		{title: w.t(i18n.WorkspaceActionCollapseDefault), checked: collapseDefault, run: func() {
+			if w.ws.Settings == nil {
+				return
+			}
+			w.ws.Settings.ProjectCollapseFolders = !w.ws.Settings.ProjectCollapseFolders
+			w.saveSettings()
+			if w.ws.Settings.ProjectCollapseFolders {
+				w.fm.collapseAll()
+			}
+		}},
 		sep(),
 		{title: w.t(i18n.WorkspaceMenuHideProject), shortcut: "⌘1", run: w.toggleProject},
 	}...)

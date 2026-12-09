@@ -80,6 +80,7 @@ const (
 	WorkspaceActionGroupByDirectory = Key("workspace.action.groupByDirectory")
 	WorkspaceActionExpandAll        = Key("workspace.action.expandAll")
 	WorkspaceActionCollapseAll      = Key("workspace.action.collapseAll")
+	WorkspaceActionCollapseDefault  = Key("workspace.action.collapseDefault")
 
 	WorkspaceActionStashChanges = Key("workspace.action.stashChanges")
 
@@ -307,6 +308,7 @@ func init() {
 		WorkspaceActionGroupByDirectory: "Group by Directory",
 		WorkspaceActionExpandAll:        "Expand All",
 		WorkspaceActionCollapseAll:      "Collapse All",
+		WorkspaceActionCollapseDefault:  "Collapse Folders by Default",
 
 		WorkspaceActionStashChanges: "Stash Changes…",
 
@@ -519,6 +521,7 @@ func init() {
 		WorkspaceActionGroupByDirectory: "按目录分组",
 		WorkspaceActionExpandAll:        "全部展开",
 		WorkspaceActionCollapseAll:      "全部折叠",
+		WorkspaceActionCollapseDefault:  "默认折叠子文件夹",
 
 		WorkspaceActionStashChanges: "储藏更改…",
 

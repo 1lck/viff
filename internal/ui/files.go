@@ -57,6 +57,10 @@ type filesView struct {
 
 	// collapsed remembers folded directories by path; absent means expanded.
 	collapsed map[string]bool
+	// defaultCollapseApplied records that initial default-collapse was applied
+	// for the current repository session, so toolbar/status refreshes preserve
+	// folders the user manually expanded.
+	defaultCollapseApplied bool
 	// status decorates names in the tree; it follows the status snapshot.
 	status map[string]domain.ChangeKind
 }
@@ -113,6 +117,7 @@ func (v *filesView) reset() {
 	v.scroll = scroller{}
 	v.query = ""
 	v.status = nil
+	v.defaultCollapseApplied = false
 	v.rootName = ""
 	v.repoRoots = nil
 	v.activeRoot = ""
@@ -168,14 +173,27 @@ func (v *filesView) expandAll() {
 	v.rebuild()
 }
 
-// collapseAll folds the directories of the active file tree. The workspace and
-// repository rows stay open so their summaries remain visible.
-func (v *filesView) collapseAll() {
-	for _, row := range v.rows {
-		if row.dir && !row.root && !row.repo && !row.workspace && row.path != "" {
-			v.collapsed[row.path] = true
+// markAllDirsCollapsed marks every directory prefix in entries as collapsed
+// without calling rebuild, so loading a repository with default-collapse
+// enabled builds only top-level rows on the first pass.
+func (v *filesView) markAllDirsCollapsed() {
+	if v.collapsed == nil {
+		v.collapsed = map[string]bool{}
+	}
+	for _, p := range v.entries {
+		for i := 0; i < len(p); i++ {
+			if p[i] == '/' && i > 0 {
+				v.collapsed[p[:i]] = true
+			}
 		}
 	}
+}
+
+// collapseAll folds every directory of the active file tree (including nested
+// directories inside already-folded parents). The workspace and repository
+// rows stay open so their summaries remain visible.
+func (v *filesView) collapseAll() {
+	v.markAllDirsCollapsed()
 	v.rebuild()
 }
 
