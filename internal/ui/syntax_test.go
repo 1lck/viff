@@ -1,6 +1,7 @@
 package viffui
 
 import (
+	"strings"
 	"testing"
 	"unicode/utf8"
 )
@@ -47,6 +48,32 @@ func TestRunsForSplitsNonASCIIAndPreservesCommentItalics(t *testing.T) {
 		if !ascii && utf8.RuneCountInString(seg) != 1 {
 			t.Errorf("non-ASCII run %q contains %d runes, want 1", seg, utf8.RuneCountInString(seg))
 		}
+		col += run.Cells
+	}
+	if off != len(line) {
+		t.Errorf("runs covered %d of %d bytes", off, len(line))
+	}
+	if col != int32(displayCells(line)) {
+		t.Errorf("runs covered %d cells, want %d", col, displayCells(line))
+	}
+}
+
+func TestRunsForCapsLongASCIIRunsAndIgnoresMalformedSpans(t *testing.T) {
+	w := &Window{pal: DarkPalette()}
+	line := strings.Repeat("a", 300) + "世界"
+	// Include an inverted span (start > end) to verify runsFor ignores it cleanly.
+	spans := []span{{start: 10, end: 5, kind: tkKeyword}, {start: 2, end: 6, kind: tkKeyword}}
+
+	runs := w.runsFor(line, spans, nil, w.pal.EditorText)
+	off, col := 0, int32(0)
+	for _, run := range runs {
+		if run.Bytes > 256 {
+			t.Errorf("ASCII run exceeded 256 bytes: %d", run.Bytes)
+		}
+		if run.Column != col {
+			t.Errorf("run at off=%d column=%d, want %d", off, run.Column, col)
+		}
+		off += int(run.Bytes)
 		col += run.Cells
 	}
 	if off != len(line) {

@@ -465,8 +465,11 @@ func TestDiffSelectionRunsThroughFoldAndScroll(t *testing.T) {
 	// The unified viewer paints the same wide line through its own row list.
 	f.win.ws.Settings.DiffUnified = true
 	diffHScrollPaint(t, f)
-	if txt, ok := paintedLine(t, f.s.Snapshot().Texts, wide); ok {
-		gridRuns(t, txt.Value, f.s.Snapshot().TextRuns(txt))
+	snap = f.s.Snapshot()
+	txt, ok = paintedLine(t, snap.Texts, wide)
+	if !ok {
+		t.Fatalf("the changed line %q was not painted in unified mode: %s", wide, strings.Join(f.s.Texts(), " | "))
 	}
+	gridRuns(t, txt.Value, snap.TextRuns(txt))
 	f.assertIdle()
 }

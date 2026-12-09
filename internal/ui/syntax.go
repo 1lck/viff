@@ -363,9 +363,10 @@ func (w *Window) runsFor(s string, spans []span, dst []ui.TextRun, base ui.Color
 			r, size := utf8.DecodeRuneInString(s[i:b])
 			if r >= 0x20 && r < 0x7f {
 				// Coalesce printable ASCII: each byte is one character on one cell,
-				// which the renderer advances by the grid pitch.
+				// which the renderer advances by the grid pitch. Cap runs at 256
+				// bytes so macOS stays under Viva's kMaxGlyphRun grid threshold.
 				j := i + size
-				for j < b {
+				for j < b && j-i < 256 {
 					r2, size2 := utf8.DecodeRuneInString(s[j:b])
 					if r2 < 0x20 || r2 >= 0x7f {
 						break
@@ -388,7 +389,7 @@ func (w *Window) runsFor(s string, spans []span, dst []ui.TextRun, base ui.Color
 	}
 	pos := 0
 	for _, sp := range spans {
-		if sp.start < pos || sp.end > len(s) {
+		if sp.start < pos || sp.start >= sp.end || sp.end > len(s) {
 			continue
 		}
 		emit(pos, sp.start, base, false)
