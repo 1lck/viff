@@ -43,6 +43,12 @@ func (w *Window) paintMain(full ui.Rect) {
 	rightStripe := splitRight(&area, stripeW)
 	w.paintToolbar(bar)
 	w.paintStatus(status)
+	dockWidth := area.Width
+	if w.notifyOpen {
+		dockWidth -= min(360, dockWidth/3)
+	}
+	w.leftSplitFallback = w.projectOpen && w.commitOpen && w.projectCommitSplit() &&
+		dockWidth < 2*leftPanelMinWidth+2*islandGap+leftPanelEditorMin
 	w.paintStripes(left, rightStripe)
 
 	s := w.ws.Settings
@@ -418,14 +424,26 @@ func (w *Window) setProjectCommitSplit(on, keepProject bool) {
 		}
 		w.saveSettings()
 	}
+	if w.windows != nil {
+		for _, window := range w.windows.windows {
+			window.applyProjectCommitSplitWindowState(on, keepProject)
+			window.Invalidate()
+		}
+		return
+	}
 	w.applyProjectCommitSplitWindowState(on, keepProject)
 	w.Invalidate()
 }
 
 // toggleProject shows the Project tree in the left dock. By default the dock
 // holds one tool window at a time, so opening it hides the Commit panel; when
-// split view is enabled, Project toggles independently.
+// split view is enabled, Project toggles independently (and in narrow-window
+// fallback a single press focuses a hidden Project without closing it).
 func (w *Window) toggleProject() {
+	if w.leftSplitFallback && w.projectOpen && w.commitOpen && !w.lastLeftProject {
+		w.lastLeftProject = true
+		return
+	}
 	w.projectOpen = !w.projectOpen
 	if w.projectOpen {
 		w.lastLeftProject = true
@@ -437,6 +455,10 @@ func (w *Window) toggleProject() {
 
 // toggleCommit shows the Commit panel in the left dock.
 func (w *Window) toggleCommit() {
+	if w.leftSplitFallback && w.projectOpen && w.commitOpen && w.lastLeftProject {
+		w.lastLeftProject = false
+		return
+	}
 	w.commitOpen = !w.commitOpen
 	if w.commitOpen {
 		w.lastLeftProject = false
@@ -458,12 +480,14 @@ func (w *Window) chooseRepoNow() {
 // ---- stripes ------------------------------------------------------------------
 
 func (w *Window) paintStripes(left, rightS ui.Rect) {
+	projSelected := w.projectOpen && (!w.leftSplitFallback || w.lastLeftProject)
+	commitSelected := w.commitOpen && (!w.leftSplitFallback || !w.lastLeftProject)
 	y := left.Y + 6
-	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t⌘1", w.projectOpen) {
+	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t⌘1", projSelected) {
 		w.after(w.toggleProject)
 	}
 	y += 36
-	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t⌘0", w.commitOpen) {
+	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t⌘0", commitSelected) {
 		w.after(w.toggleCommit)
 	}
 	by := bottom(left) - 36

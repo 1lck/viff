@@ -154,6 +154,9 @@ func TestProjectCommitSplitNarrowFallbackAndSettings(t *testing.T) {
 	if startup := New(f.ws); !startup.projectOpen || !startup.commitOpen {
 		t.Fatalf("New() with ProjectCommitSplit=true = (project=%v, commit=%v), want (true, true)", startup.projectOpen, startup.commitOpen)
 	}
+	// Restore workspace hooks to the fixture window after probing startup flags.
+	f.ws.ConfirmCheckout = f.win.confirmStashCheckout
+	f.ws.OpenGitSettings = func() { f.win.openSettingsAt(1) }
 	f.win.setProjectCommitSplit(true, false)
 	f.start(900, 700)
 	f.win.openRepo(f.dir)
@@ -169,11 +172,45 @@ func TestProjectCommitSplitNarrowFallbackAndSettings(t *testing.T) {
 	}
 	_, hasProjSplit := findHitByID(f.s.Snapshot().Hits, idSplitProject)
 	_, hasCommitSplit := findHitByID(f.s.Snapshot().Hits, idSplitCommit)
-	if hasProjSplit && hasCommitSplit {
-		t.Fatal("narrow available width painted both splitters simultaneously")
+	if hasProjSplit || !hasCommitSplit {
+		t.Fatalf("narrow fallback should show Commit exclusively first, got proj=%v commit=%v", hasProjSplit, hasCommitSplit)
 	}
-	if !hasProjSplit && !hasCommitSplit {
-		t.Fatal("narrow fallback hid the entire left dock")
+	projStripe, _ := findHitByID(f.s.Snapshot().Hits, idStripeProject)
+	commitStripe, _ := findHitByID(f.s.Snapshot().Hits, idStripeCommit)
+	if projStripe.Checked || !commitStripe.Checked {
+		t.Fatalf("narrow stripe checked = (project=%v, commit=%v), want (false, true)", projStripe.Checked, commitStripe.Checked)
+	}
+
+	// Single shortcut cmd+1 switches to Project in narrow fallback without closing either column.
+	if err := f.s.Keys("cmd+1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		_, p := findHitByID(f.s.Snapshot().Hits, idSplitProject)
+		_, c := findHitByID(f.s.Snapshot().Hits, idSplitCommit)
+		return p && !c && f.win.fm.loaded
+	}, 5*time.Second); err != nil {
+		t.Fatalf("single cmd+1 did not switch narrow fallback to Project: %v", err)
+	}
+	if !f.win.projectOpen || !f.win.commitOpen {
+		t.Fatalf("narrow switch closed a column: project=%v commit=%v", f.win.projectOpen, f.win.commitOpen)
+	}
+	projStripe, _ = findHitByID(f.s.Snapshot().Hits, idStripeProject)
+	commitStripe, _ = findHitByID(f.s.Snapshot().Hits, idStripeCommit)
+	if !projStripe.Checked || commitStripe.Checked {
+		t.Fatalf("narrow stripe checked after cmd+1 = (project=%v, commit=%v), want (true, false)", projStripe.Checked, commitStripe.Checked)
+	}
+
+	// Single shortcut cmd+0 switches directly back to Commit.
+	if err := f.s.Keys("cmd+0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		_, p := findHitByID(f.s.Snapshot().Hits, idSplitProject)
+		_, c := findHitByID(f.s.Snapshot().Hits, idSplitCommit)
+		return !p && c
+	}, 5*time.Second); err != nil {
+		t.Fatalf("single cmd+0 did not switch narrow fallback back to Commit: %v", err)
 	}
 
 	// Disable split and close notifications, resize to wide viewport, then enable via Settings dialog OK.

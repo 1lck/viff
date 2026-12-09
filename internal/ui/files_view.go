@@ -159,15 +159,18 @@ func (w *Window) paintProject(r ui.Rect) {
 	}
 	minActionX := right(title) + 4
 	rx := right(hr) - 8 - actionSize
+	lastActionX := rx
 	if w.action(idProjectHide, rx, hr.Y+(hr.Height-actionSize)/2, icons.Hide, w.t(i18n.WorkspaceActionHide)+"\t⌘1", actOpts{}) {
 		w.after(w.toggleProject)
 	}
 	rx -= actionSize + 2
+	lastActionX = rx
 	if w.action(idProjectSplitToggle, rx, hr.Y+(hr.Height-actionSize)/2, icons.SideBySide, w.t(i18n.WorkspaceActionSplitProjectCommit), actOpts{toggled: w.projectCommitSplit()}) {
 		w.after(func() { w.setProjectCommitSplit(!w.projectCommitSplit(), true) })
 	}
 	rx -= actionSize + 2
 	if rx >= minActionX {
+		lastActionX = rx
 		if w.action(idProjectRefresh, rx, hr.Y+(hr.Height-actionSize)/2, icons.Refresh, w.t(i18n.WorkspaceActionRefresh), actOpts{}) {
 			w.after(func() {
 				// gen 0 never matches a live repository, so the next paint asks
@@ -180,34 +183,37 @@ func (w *Window) paintProject(r ui.Rect) {
 		rx -= actionSize + 2
 	}
 	if rx >= minActionX {
+		lastActionX = rx
 		if w.action(idProjectCollapse, rx, hr.Y+(hr.Height-actionSize)/2, icons.CollapseAll, w.t(i18n.WorkspaceActionCollapseAll), actOpts{}) {
 			w.after(w.fm.collapseAll)
 		}
 		rx -= actionSize + 2
 	}
 	if rx >= minActionX {
+		lastActionX = rx
 		if w.action(idProjectExpand, rx, hr.Y+(hr.Height-actionSize)/2, icons.ExpandAll, w.t(i18n.WorkspaceActionExpandAll), actOpts{}) {
 			w.after(w.fm.expandAll)
 		}
 		rx -= actionSize + 2
 	}
 	if rx >= minActionX {
+		lastActionX = rx
 		if w.action(idProjectQuick, rx, hr.Y+(hr.Height-actionSize)/2, icons.Search, w.t(i18n.ChromeMenuOpenFile)+"\t⇧⌘O", actOpts{}) {
 			w.after(w.openQuickOpen)
 		}
 		rx -= actionSize + 2
 	}
 	if rx >= minActionX {
+		lastActionX = rx
 		if w.action(idProjectFindFiles, rx, hr.Y+(hr.Height-actionSize)/2, icons.Find, w.t(i18n.SearchMenuFindInFiles)+"\t⇧⌘F", actOpts{}) {
 			w.after(w.openFindInFiles)
 		}
-		rx -= actionSize + 2
 	}
 	if v.loaded && v.err == nil {
 		info := w.pluralT(len(v.entries), i18n.WorkspaceCountFilesOne, i18n.WorkspaceCountFilesMany)
 		iw := w.p.width(info, w.uiSmall, regular)
-		if rx-iw-10 > hr.X+140 {
-			w.p.text(info, rect(rx-iw-10, hr.Y, iw+2, hr.Height), w.uiSmall, regular, w.pal.TextSecond)
+		if lastActionX-iw-10 > hr.X+140 {
+			w.p.text(info, rect(lastActionX-iw-10, hr.Y, iw+2, hr.Height), w.uiSmall, regular, w.pal.TextSecond)
 		}
 	}
 	w.p.hline(r.X, r.Y, r.Width, w.pal.Border)

@@ -90,14 +90,15 @@ type Window struct {
 	suspendedDialog *dialog
 
 	// Panels.
-	commitOpen      bool
-	projectOpen     bool
-	lastLeftProject bool
-	gitOpen         bool
-	termOpen        bool
-	notifyOpen      bool
-	commitTab       int // 0 = Commit, 1 = Stash
-	gitTab          int // 0 = Log, 1 = Console, 2 = Reflog
+	commitOpen        bool
+	projectOpen       bool
+	lastLeftProject   bool
+	leftSplitFallback bool
+	gitOpen           bool
+	termOpen          bool
+	notifyOpen        bool
+	commitTab         int // 0 = Commit, 1 = Stash
+	gitTab            int // 0 = Log, 1 = Console, 2 = Reflog
 
 	cm  commitView
 	fm  filesView
