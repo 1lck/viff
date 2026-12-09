@@ -439,7 +439,7 @@ func (w *Window) paintRepositoryDetails(v *repositoriesView, s repositorySummary
 		w.p.textCenter(badge, br, w.uiTiny, semibold, w.pal.BrandText)
 		nameW -= bw + 12
 	}
-	w.p.text(name, rect(tx, head.Y+2, nameW, 22), 15, semibold, w.pal.Text)
+	w.p.text(name, rect(tx, head.Y+2, nameW, 22), w.uiFont+2, semibold, w.pal.Text)
 	w.p.text(repoRootLabel(s.Root), rect(tx, head.Y+24, head.Width-50, 18), w.uiSmall, regular, w.pal.TextSecond)
 
 	by := head.Y + 48

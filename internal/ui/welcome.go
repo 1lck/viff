@@ -116,7 +116,7 @@ func (w *Window) paintWelcome(full ui.Rect) {
 	nav := splitLeft(&r, 230)
 	nav = inset(nav, 0, 0)
 	w.c.DrawBitmap(branding.Bitmap, rect(nav.X+20, nav.Y+16, 36, 36))
-	w.p.text("Viff", rect(nav.X+66, nav.Y+14, 150, 22), 15, semibold, w.pal.Text)
+	w.p.text("Viff", rect(nav.X+66, nav.Y+14, 150, 22), w.uiFont+2, semibold, w.pal.Text)
 	w.p.text(w.t(i18n.WelcomeGitClient), rect(nav.X+66, nav.Y+34, 150, 18), w.uiSmall, regular, w.pal.TextSecond)
 	items := []struct {
 		title string

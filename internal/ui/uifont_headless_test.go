@@ -3,8 +3,11 @@
 package viffui
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/vivaui/viva/app"
 
 	"viff/internal/storage"
 )
@@ -97,6 +100,52 @@ func TestUIFontSizeOutOfRangeLeavesTheSetting(t *testing.T) {
 	}
 	if got := f.win.uiFont; got != storage.DefaultUIFontSize {
 		t.Errorf("window uiFont = %v, want the unchanged default %v", got, storage.DefaultUIFontSize)
+	}
+	f.assertIdle()
+}
+
+func TestUIFontSizeLightThemeAndRewrapsCommitMessage(t *testing.T) {
+	longBody := strings.Repeat("word ", 40)
+	f := cmOpen(t, "Subject line", longBody)
+	f.ws.Settings.Theme = "light"
+	f.win.applyTheme()
+	if err := f.s.Resize(960, 760); err != nil {
+		t.Fatal(err)
+	}
+	cmPaint(f)
+
+	layoutBefore := cmLayout(f)
+	if layoutBefore.font != storage.DefaultUIFontSize {
+		t.Fatalf("initial commit message font = %v, want %v", layoutBefore.font, storage.DefaultUIFontSize)
+	}
+	rowsBefore := len(layoutBefore.rows)
+
+	f.win.openSettings()
+	f.win.Invalidate()
+	f.s.Settle(60*time.Millisecond, 2*time.Second)
+	scrollDialogTo(t, f, "Interface font size:")
+	f.click("Interface font size:")
+	if err := f.s.Keys("cmd+a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.Type("18"); err != nil {
+		t.Fatal(err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	f.click("OK")
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return f.win.lg.msgLayout != nil && f.win.lg.msgLayout.font == 18
+	}, 5*time.Second); err != nil {
+		t.Fatalf("commit message layout did not re-wrap at 18 px: %v", err)
+	}
+	if len(f.win.lg.msgLayout.rows) <= rowsBefore {
+		t.Fatalf("expected more wrapped rows at 18 px (%d) than at 13 px (%d)", len(f.win.lg.msgLayout.rows), rowsBefore)
+	}
+	if f.win.pal.Dark {
+		t.Fatal("expected light theme to remain active")
+	}
+	if got := f.win.theme.Metrics.FontSizeM; got != 18 {
+		t.Errorf("light theme FontSizeM = %v, want 18", got)
 	}
 	f.assertIdle()
 }

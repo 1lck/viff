@@ -45,11 +45,13 @@ type commitMessageRow struct {
 // tab repaints on every scroll step, so a long message is wrapped once and
 // reused until the selection, the message or the panel width changes.
 type commitMessageLayout struct {
-	gen     uint64
-	hash    string
-	subject string
-	body    string
-	width   float32
+	gen        uint64
+	hash       string
+	subject    string
+	body       string
+	width      float32
+	font       float32
+	fontFamily string
 
 	subjectLines []string
 	bodyLines    []string
@@ -71,6 +73,7 @@ type msgSel struct {
 	gen           uint64
 	hash          string
 	width         float32
+	font          float32
 	anchor, focus msgPos
 	set           bool
 }
@@ -87,7 +90,7 @@ func (s msgSel) empty() bool {
 }
 
 func (s msgSel) matches(l *commitMessageLayout) bool {
-	return s.set && l != nil && s.gen == l.gen && s.hash == l.hash && s.width == l.width
+	return s.set && l != nil && s.gen == l.gen && s.hash == l.hash && s.width == l.width && s.font == l.font
 }
 
 func (s msgSel) span(row, textLen int) (from, to int, ok bool) {
@@ -280,7 +283,11 @@ func (w *Window) commitMessageLayoutFor(d *domain.CommitDetail, width float32) *
 	if rs := w.repo(); rs != nil {
 		gen = rs.Gen
 	}
-	if l := v.msgLayout; l != nil && l.gen == gen && l.hash == d.Hash && l.width == width && l.subject == d.Subject && l.body == body {
+	fontFamily := ""
+	if w.ws != nil && w.ws.Settings != nil {
+		fontFamily = w.ws.Settings.EditorFont
+	}
+	if l := v.msgLayout; l != nil && l.gen == gen && l.hash == d.Hash && l.width == width && l.font == w.uiFont && l.fontFamily == fontFamily && l.subject == d.Subject && l.body == body {
 		return l
 	}
 	if v.msgLayout != nil && (v.msgLayout.gen != gen || v.msgLayout.hash != d.Hash) {
@@ -289,7 +296,7 @@ func (w *Window) commitMessageLayoutFor(d *domain.CommitDetail, width float32) *
 		v.msgScroll.Y = 0
 	}
 	v.msgSel = msgSel{}
-	l := &commitMessageLayout{gen: gen, hash: d.Hash, subject: d.Subject, body: body, width: width}
+	l := &commitMessageLayout{gen: gen, hash: d.Hash, subject: d.Subject, body: body, width: width, font: w.uiFont, fontFamily: fontFamily}
 	l.subjectLines = w.wrapCommitMessageParagraph(d.Subject, semibold, width)
 	subjJoins := paragraphJoins(d.Subject, l.subjectLines)
 	for i, line := range l.subjectLines {
@@ -524,6 +531,7 @@ func (w *Window) selectAllCommitMessage() bool {
 		gen:    l.gen,
 		hash:   l.hash,
 		width:  l.width,
+		font:   l.font,
 		anchor: msgPos{row: 0, off: 0},
 		focus:  msgPos{row: last, off: len(l.rows[last].text)},
 		set:    true,
@@ -576,6 +584,7 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 				gen:    layout.gen,
 				hash:   layout.hash,
 				width:  layout.width,
+				font:   layout.font,
 				anchor: p,
 				focus:  p,
 				set:    true,
@@ -598,6 +607,7 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 				gen:    layout.gen,
 				hash:   layout.hash,
 				width:  layout.width,
+				font:   layout.font,
 				anchor: msgPos{row: p.row, off: from},
 				focus:  msgPos{row: p.row, off: to},
 				set:    true,
@@ -622,6 +632,7 @@ func (w *Window) paintLogCommitMessage(msg ui.Rect, d *domain.CommitDetail) {
 				gen:    layout.gen,
 				hash:   layout.hash,
 				width:  layout.width,
+				font:   layout.font,
 				anchor: msgPos{row: 0, off: 0},
 				focus:  msgPos{row: 0, off: 0},
 				set:    true,

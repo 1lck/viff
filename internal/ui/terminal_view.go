@@ -328,13 +328,17 @@ func (w *Window) paintTerminal(r ui.Rect) {
 		return
 	}
 	id := w.termScreenID()
-	header := splitTop(&r, 32)
+	headerH := max(float32(32), w.uiSmall+max(8, w.uiTiny-1)+10)
+	header := splitTop(&r, headerH)
 	pad := float32(10)
 	w.p.icon(icons.Shell, header.X+8, header.Y+(header.Height-16)/2, 16)
 	textX := header.X + 30
 	textW := max(right(header)-8-actionSize*4-12-textX, 60)
-	w.p.text(w.terminalTitle(), rect(textX, header.Y+3, textW, 15), 12, semibold, w.pal.Text)
-	w.p.text(w.terminalStatus(), rect(textX, header.Y+17, textW, 12), 10, regular, w.pal.TextSecond)
+	titleH := max(float32(15), w.uiSmall+3)
+	subFont := max(float32(8), w.uiTiny-1)
+	subH := max(float32(12), subFont+2)
+	w.p.text(w.terminalTitle(), rect(textX, header.Y+3, textW, titleH), w.uiSmall, semibold, w.pal.Text)
+	w.p.text(w.terminalStatus(), rect(textX, header.Y+3+titleH-1, textW, subH), subFont, regular, w.pal.TextSecond)
 
 	ax := right(header) - 8 - actionSize
 	if w.action(idTerminalHide, ax, header.Y+(header.Height-actionSize)/2, icons.Hide, w.t(i18n.TermHide), actOpts{}) {
@@ -370,10 +374,11 @@ func (w *Window) paintTerminal(r ui.Rect) {
 		if v.err != "" {
 			message = w.t(i18n.TermFailed) + ": " + v.err
 		}
-		w.p.textCenter(message, rect(r.X+pad, r.Y+r.Height/2-20, r.Width-2*pad, 20), 13, regular, w.pal.TextMuted)
+		msgH := max(float32(20), w.uiFont+6)
+		w.p.textCenter(message, rect(r.X+pad, r.Y+r.Height/2-msgH, r.Width-2*pad, msgH), w.uiFont, regular, w.pal.TextMuted)
 		if v.err != "" {
 			label := w.t(i18n.TermRetry)
-			bw := w.c.TextWidthWeight(label, 12, regular) + 28
+			bw := w.buttonWidth(label)
 			br := rect(r.X+(r.Width-bw)/2, r.Y+r.Height/2+10, bw, 26)
 			if w.button(idTerminalRetry, br, label, btnNormal, false) {
 				w.after(func() { w.restartTerminal(v) })
