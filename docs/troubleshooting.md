@@ -17,7 +17,7 @@
 
 | 错误码 | 含义 | 用户下一步 | 需要什么证据 |
 | --- | --- | --- | --- |
-| `auth.failed` | 认证失败：HTTPS 令牌/凭据助手/SSH key 不被远端接受，或取消了口令弹窗 | 检查 remote 地址、凭据助手或 SSH agent；若 SSH 私钥带口令，可在手动 Push/Pull/Fetch 弹出的输入框中输入，或加载到 `ssh-agent` 供后台自动抓取使用；重新登录/更新令牌后重试。**不要在 Issue 里贴令牌** | 错误码、remote 主机名（不要完整 URL）、Git 原始错误摘要、`git --version`、操作系统 |
+| `auth.failed` | 认证失败：HTTPS 用户名/密码/令牌、凭据助手或 SSH key 不被远端接受，或取消了认证弹窗 | 在手动 Clone/Fetch/Pull/Push 弹出的认证框中输入凭据，或在错误通知点击「Git 设置…」前往「设置 → Git」配置 `credential.helper`；SSH 场景可输入私钥口令或加载到 `ssh-agent` 供后台自动抓取使用。**不要在 Issue 里贴令牌或密码** | 错误码、remote 主机名（不要完整 URL）、Git 原始错误摘要、`git --version`、操作系统 |
 | `repo.locked` | 仓库被锁：`.git/index.lock` 等锁文件存在，或另一个 Git 进程正在操作 | 关闭 Viff 和终端里的其他 Git 命令/编辑器；确认没有 Git 进程后再删除对应锁文件（不要盲删） | 错误码、锁文件名、是否有其他 Git 工具同时操作、诊断包 |
 | `repo.not_a_repository` | 路径不是 Git 仓库，或 `.git` 损坏、被移动、权限不可读 | 确认目录里有有效 `.git`；从正确路径重新打开；用命令行 `git status` 检查仓库是否正常 | 打开方式、目录结构说明（可脱敏）、`git status` 输出、诊断包 |
 | `git.conflict` | 合并/变基/拣选/应用补丁产生冲突 | 在冲突查看器逐块解决并标记，然后用横幅的 Continue/Abort 收尾；中途不要关闭仓库 | 冲突文件列表、当前操作状态（Merge/Rebase/Cherry-pick）、诊断包 |
@@ -68,7 +68,7 @@
 
 ### 认证失败（`auth.failed`）
 
-- HTTPS：检查凭据助手（Git 设置里配置的 credential helper）或令牌是否过期；私有仓库需要有效令牌。
+- HTTPS：手动 Clone / Fetch / Pull / Push / 子模块操作在没有可用的 `credential.helper` 时，Viff 会通过 `GIT_ASKPASS` 在应用内弹出用户名与密码/令牌输入框（仅单次命令内存使用，不保存也不记日志）。若不想每次输入，或在内网无 GCM 的 Windows 环境下使用，可在错误通知点击「Git 设置…」或前往「设置 → Git」配置 `credential.helper`（例如 `store`、`cache`、`manager`、`osxkeychain`）；后台自动抓取保持静默，仍依赖已保存的凭据助手。
 - SSH：手动 Push / Fetch / Pull / Clone / 子模块操作遇到带口令的私钥或主机确认时，Viff 会通过 `SSH_ASKPASS` 弹出应用内输入框（不保存也不记日志）；后台自动抓取保持静默，仍需提前加载到 `ssh-agent` 或在终端确认 `ssh -T git@<主机>` 能通过。
 - **不要**把令牌、口令、完整 remote URL 贴进 Issue；诊断包默认已隐藏这类信息，但仍请预览。
 - 附上错误码、remote 主机名和 Git 原始错误摘要。

@@ -51,6 +51,7 @@ func (d *gitSettingsDraft) form(f *form) {
 	f.field(f.w.t(i18n.GitSigningKey), d.key, f.w.t(i18n.GitSigningKeyHint), false)
 	f.check(f.w.t(i18n.GitSignByDefault), &d.sign)
 	f.field(f.w.t(i18n.GitCredentialHelper), d.helper, f.w.t(i18n.GitCredentialHint), false)
+	f.muted(f.w.t(i18n.GitCredentialDesc))
 }
 
 // commandHint warns, without blocking, when the command's program is not on

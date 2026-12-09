@@ -13,6 +13,7 @@ const (
 	GitSignByDefault    = Key("gitsettings.signByDefault")
 	GitCredentialHelper = Key("gitsettings.credentialHelper")
 	GitCredentialHint   = Key("gitsettings.credentialHint")
+	GitCredentialDesc   = Key("gitsettings.credentialDesc")
 	GitCommandNotFound  = Key("gitsettings.commandNotFound")
 	GitAIEndpoint       = Key("gitsettings.aiEndpoint")
 	GitAIEndpointHint   = Key("gitsettings.aiEndpointHint")
@@ -47,6 +48,7 @@ func init() {
 		GitSignByDefault:    "Sign commits by default",
 		GitCredentialHelper: "Credential helper:",
 		GitCredentialHint:   "Empty: Git's own credential.helper",
+		GitCredentialDesc:   "e.g. store, cache, manager, osxkeychain. When empty or unavailable, manual HTTPS commands prompt in Viff.",
 		GitCommandNotFound:  "Not found: %s",
 		GitAIEndpoint:       "AI endpoint:",
 		GitAIEndpointHint:   "Empty turns AI commit messages off; e.g. https://api.openai.com/v1",
@@ -79,6 +81,7 @@ func init() {
 		GitSignByDefault:    "默认签名提交",
 		GitCredentialHelper: "凭据助手：",
 		GitCredentialHint:   "留空则用 Git 自带的 credential.helper",
+		GitCredentialDesc:   "例如 store、cache、manager、osxkeychain；留空或不可用时，手动 HTTPS 操作会在 Viff 内弹窗输入账号密码。",
 		GitCommandNotFound:  "未找到：%s",
 		GitAIEndpoint:       "AI 端点：",
 		GitAIEndpointHint:   "留空则不启用 AI 生成；例如 https://api.openai.com/v1",

@@ -25,7 +25,7 @@ const (
 )
 
 // AskpassMode classifies the interactive prompt OpenSSH or Git passes to
-// SSH_ASKPASS.
+// SSH_ASKPASS or GIT_ASKPASS.
 type AskpassMode uint8
 
 const (
@@ -35,6 +35,8 @@ const (
 	AskpassConfirm
 	// AskpassInfo displays an informational notice without input.
 	AskpassInfo
+	// AskpassText requests non-secret text input such as an HTTP(S) username.
+	AskpassText
 )
 
 // AskpassRequest describes one prompt from a running SSH/Git helper.
@@ -150,7 +152,7 @@ func runAskpassHelper(args []string, getenv func(string) string, out io.Writer) 
 		}
 	case AskpassInfo:
 		return 0
-	default:
+	case AskpassText, AskpassSecret:
 		val := strings.NewReplacer("\r", "", "\n", "").Replace(resp.Value)
 		if _, err := io.WriteString(out, val+"\n"); err != nil {
 			return 1
@@ -167,6 +169,8 @@ func classifyAskpassMode(prompt, promptEnv string) AskpassMode {
 		return AskpassInfo
 	case looksLikeConfirmPrompt(prompt):
 		return AskpassConfirm
+	case looksLikeUsernamePrompt(prompt):
+		return AskpassText
 	default:
 		return AskpassSecret
 	}
@@ -177,6 +181,25 @@ func looksLikeConfirmPrompt(prompt string) bool {
 	return strings.Contains(s, "(yes/no") ||
 		strings.Contains(s, "[yes/no]") ||
 		strings.Contains(s, "continue connecting")
+}
+
+func looksLikeUsernamePrompt(prompt string) bool {
+	s := strings.ToLower(strings.TrimSpace(prompt))
+	if s == "" {
+		return false
+	}
+	// Never unmask a prompt that mentions any secret term.
+	for _, secretWord := range []string{"password", "passphrase", "token", "secret", "pin"} {
+		if strings.Contains(s, secretWord) {
+			return false
+		}
+	}
+	return strings.HasPrefix(s, "username for ") ||
+		s == "username" ||
+		s == "username:" ||
+		strings.HasPrefix(s, "user name") ||
+		s == "login" ||
+		s == "login:"
 }
 
 // askpassServer serves one-command SSH_ASKPASS requests over loopback TCP
@@ -284,7 +307,9 @@ func writeAskpassResp(conn net.Conn, resp askpassWireResp) {
 }
 
 func (r *Runner) attachAskpass(ctx context.Context, cmd *exec.Cmd, handler AskpassHandler) func() {
-	if !shouldInjectAskpass(cmd.Env, r.AskpassProgram) {
+	injectSSH := shouldInjectSSHAskpass(cmd.Env, r.AskpassProgram)
+	injectGit := shouldInjectGitAskpass(cmd.Env, r.AskpassProgram)
+	if !injectSSH && !injectGit {
 		return func() {}
 	}
 	exe := r.AskpassProgram
@@ -300,20 +325,29 @@ func (r *Runner) attachAskpass(ctx context.Context, cmd *exec.Cmd, handler Askpa
 		return func() {}
 	}
 	cmd.Env = append(cmd.Env,
-		"SSH_ASKPASS="+exe,
-		"SSH_ASKPASS_REQUIRE=force",
 		envAskpassAddr+"="+srv.Addr(),
 		envAskpassToken+"="+srv.Token(),
 	)
-	if disp, ok := envLookup(cmd.Env, "DISPLAY"); !ok || disp == "" {
-		// OpenSSH versions older than 8.4 only invoke SSH_ASKPASS when DISPLAY
-		// is non-empty; keep any existing X11 DISPLAY untouched on Linux.
-		cmd.Env = append(cmd.Env, "DISPLAY=viff:0")
+	if injectSSH {
+		cmd.Env = append(cmd.Env,
+			"SSH_ASKPASS="+exe,
+			"SSH_ASKPASS_REQUIRE=force",
+		)
+		if disp, ok := envLookup(cmd.Env, "DISPLAY"); !ok || disp == "" {
+			// OpenSSH versions older than 8.4 only invoke SSH_ASKPASS when DISPLAY
+			// is non-empty; keep any existing X11 DISPLAY untouched on Linux.
+			cmd.Env = append(cmd.Env, "DISPLAY=viff:0")
+		}
+	}
+	if injectGit {
+		// Git checks GIT_ASKPASS before GIT_TERMINAL_PROMPT=0, allowing
+		// interactive HTTP(S) prompts when credential helpers cannot supply one.
+		cmd.Env = append(cmd.Env, "GIT_ASKPASS="+exe)
 	}
 	return srv.Close
 }
 
-func shouldInjectAskpass(env []string, overrideExe string) bool {
+func shouldInjectSSHAskpass(env []string, overrideExe string) bool {
 	if req, ok := envLookup(env, "SSH_ASKPASS_REQUIRE"); ok && strings.EqualFold(req, "never") {
 		return false
 	}
@@ -321,6 +355,18 @@ func shouldInjectAskpass(env []string, overrideExe string) bool {
 		return true
 	}
 	if existing, ok := envLookup(env, "SSH_ASKPASS"); ok && existing != "" {
+		if askpassExecutableExists(existing) {
+			return false
+		}
+	}
+	return true
+}
+
+func shouldInjectGitAskpass(env []string, overrideExe string) bool {
+	if overrideExe != "" {
+		return true
+	}
+	if existing, ok := envLookup(env, "GIT_ASKPASS"); ok && existing != "" {
 		if askpassExecutableExists(existing) {
 			return false
 		}

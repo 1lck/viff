@@ -225,3 +225,227 @@ func TestAskpassCancelConfirmAndSuspendedDialog(t *testing.T) {
 	}
 	f.assertIdle()
 }
+
+func TestAskpassHTTPSUsernameAndPasswordFlow(t *testing.T) {
+	f := newUIFixture(t)
+	f.start(1280, 800)
+
+	runner := f.ws.Git.(*gitcli.Runner)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	resCh := make(chan gitcli.AskpassResponse, 1)
+	errCh := make(chan error, 1)
+
+	// 1. HTTPS username prompt renders plaintext field under "Git Authentication".
+	go func() {
+		resp, err := runner.Askpass(ctx, gitcli.AskpassRequest{
+			Prompt: "Username for 'https://git.corp.local':",
+			Mode:   gitcli.AskpassText,
+		})
+		resCh <- resp
+		errCh <- err
+	}()
+
+	if err := f.s.WaitFor(func(snap app.Snapshot) bool {
+		return f.win.askpassID != 0 && snapshotContainsText(snap, "Git Authentication") && snapshotContainsText(snap, "Username")
+	}, 10*time.Second); err != nil {
+		t.Fatalf("username askpass dialog did not appear: %v", err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+
+	if err := f.s.Type("alice"); err != nil {
+		t.Fatal(err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	snap := f.s.Snapshot()
+	userHit, ok := findHitByID(snap.Hits, scDialogFields.At(0))
+	if !ok {
+		t.Fatal("username field hit missing")
+	}
+	if userHit.Secure || userHit.Value != "alice" {
+		t.Fatalf("username field = (secure=%v, value=%q), want (false, alice)", userHit.Secure, userHit.Value)
+	}
+	f.snap("01-https-username")
+	if err := f.s.Keys("enter"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-errCh; err != nil {
+		t.Fatalf("username askpass error: %v", err)
+	}
+	resp := <-resCh
+	if !resp.Confirmed || resp.Value != "alice" {
+		t.Fatalf("username resp = %+v, want confirmed alice", resp)
+	}
+
+	// 2. HTTPS password prompt renders masked field under "Git Authentication".
+	go func() {
+		resp, err := runner.Askpass(ctx, gitcli.AskpassRequest{
+			Prompt: "Password for 'https://alice@git.corp.local':",
+			Mode:   gitcli.AskpassSecret,
+		})
+		resCh <- resp
+		errCh <- err
+	}()
+
+	if err := f.s.WaitFor(func(snap app.Snapshot) bool {
+		return f.win.askpassID != 0 && snapshotContainsText(snap, "Git Authentication") && snapshotContainsText(snap, "Password")
+	}, 10*time.Second); err != nil {
+		t.Fatalf("password askpass dialog did not appear: %v", err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+
+	if err := f.s.Type("s3cr3t-token"); err != nil {
+		t.Fatal(err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	snap = f.s.Snapshot()
+	passHit, ok := findHitByID(snap.Hits, scDialogFields.At(0))
+	if !ok {
+		t.Fatal("password field hit missing")
+	}
+	if !passHit.Secure || passHit.Value != "" {
+		t.Fatalf("password field = (secure=%v, value=%q), want (true, empty)", passHit.Secure, passHit.Value)
+	}
+	f.snap("02-https-password")
+	if err := f.s.Keys("enter"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-errCh; err != nil {
+		t.Fatalf("password askpass error: %v", err)
+	}
+	resp = <-resCh
+	if !resp.Confirmed || resp.Value != "s3cr3t-token" {
+		t.Fatalf("password resp = %+v, want confirmed s3cr3t-token", resp)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		return f.win.dialog == nil && f.win.askpassID == 0
+	}, 5*time.Second); err != nil {
+		t.Fatalf("askpass dialog did not close: %v", err)
+	}
+
+	// 3. Git ErrAuth notification includes "Git Settings…" action that opens Settings → Git.
+	f.ws.NotifyError("Clone failed", &gitcli.Error{
+		Kind:   gitcli.ErrAuth,
+		Stderr: "fatal: Authentication failed for 'https://git.corp.local/repo.git/'",
+	})
+	f.win.Invalidate()
+	if err := f.s.WaitFor(func(snap app.Snapshot) bool {
+		return snapshotContainsText(snap, "Git Settings…")
+	}, 5*time.Second); err != nil {
+		t.Fatalf("auth notification did not show Git Settings… action: %v", err)
+	}
+	f.click("Git Settings…")
+	if err := f.s.WaitFor(func(snap app.Snapshot) bool {
+		return f.win.dialog != nil && snapshotContainsText(snap, "Settings") && snapshotContainsText(snap, "Credential helper:")
+	}, 5*time.Second); err != nil {
+		t.Fatalf("clicking Git Settings… did not open Git settings page: %v", err)
+	}
+	if err := f.s.Keys("escape"); err != nil {
+		t.Fatal(err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	f.assertIdle()
+}
+
+func TestAskpassSequentialHTTPSPreservesSuspendedDialog(t *testing.T) {
+	f := newUIFixture(t)
+	f.start(1000, 680)
+	f.win.openRepo(f.dir)
+	f.settle()
+
+	// Keep another modal dialog open (mirrors Add Submodule / Submodules staying
+	// open across an HTTPS Username -> Password prompt sequence).
+	f.win.openSettings()
+	f.win.Invalidate()
+	f.s.Settle(60*time.Millisecond, 2*time.Second)
+	if f.win.dialog == nil || !f.s.HasText("Settings") {
+		t.Fatal("settings dialog did not open")
+	}
+
+	runner := f.ws.Git.(*gitcli.Runner)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	resCh := make(chan gitcli.AskpassResponse, 1)
+	errCh := make(chan error, 1)
+
+	// Start the sequential Username -> Password flow in a background goroutine
+	// so Password arrives immediately after Username resolves, racing before the
+	// deferred restore runs on the next wake.
+	go func() {
+		r1, err := runner.Askpass(ctx, gitcli.AskpassRequest{
+			Prompt: "Username for 'https://git.corp.local':",
+			Mode:   gitcli.AskpassText,
+		})
+		if err != nil || !r1.Confirmed {
+			resCh <- r1
+			errCh <- err
+			return
+		}
+		r2, err := runner.Askpass(ctx, gitcli.AskpassRequest{
+			Prompt: "Password for 'https://alice@git.corp.local':",
+			Mode:   gitcli.AskpassSecret,
+		})
+		if err != nil || !r2.Confirmed {
+			resCh <- r2
+			errCh <- err
+			return
+		}
+		resCh <- gitcli.AskpassResponse{Value: r1.Value + ":" + r2.Value, Confirmed: true}
+		errCh <- nil
+	}()
+
+	if err := f.s.WaitFor(func(snap app.Snapshot) bool {
+		return f.win.askpassID != 0 && snapshotContainsText(snap, "Git Authentication") && snapshotContainsText(snap, "Username")
+	}, 10*time.Second); err != nil {
+		t.Fatalf("username dialog did not appear: %v", err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if err := f.s.Type("alice"); err != nil {
+		t.Fatal(err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+
+	// Click the OK button to trigger submitDialog via runDeferred.
+	okHit, ok := findHitByID(f.s.Snapshot().Hits, idDialogOK)
+	if !ok {
+		t.Fatal("askpass OK button hit missing")
+	}
+	if err := f.s.Click(okHit.Bounds.X+okHit.Bounds.Width/2, okHit.Bounds.Y+okHit.Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.s.WaitFor(func(snap app.Snapshot) bool {
+		return f.win.askpassID != 0 && snapshotContainsText(snap, "Git Authentication") && snapshotContainsText(snap, "Password")
+	}, 10*time.Second); err != nil {
+		t.Fatalf("password dialog did not appear: %v", err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if err := f.s.Type("s3cr3t"); err != nil {
+		t.Fatal(err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if err := f.s.Keys("enter"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-errCh; err != nil {
+		t.Fatalf("sequential askpass error: %v", err)
+	}
+	resp := <-resCh
+	if !resp.Confirmed || resp.Value != "alice:s3cr3t" {
+		t.Fatalf("sequential askpass resp = %+v, want alice:s3cr3t", resp)
+	}
+
+	if err := f.s.WaitFor(func(snap app.Snapshot) bool {
+		return f.win.askpassID == 0 && f.win.dialog != nil && snapshotContainsText(snap, "Settings")
+	}, 5*time.Second); err != nil {
+		t.Fatalf("suspended Settings dialog was lost across sequential HTTPS prompts: %v", err)
+	}
+	if err := f.s.Keys("escape"); err != nil {
+		t.Fatal(err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	f.assertIdle()
+}
