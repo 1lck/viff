@@ -283,8 +283,13 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 		w.commitTab = 0
 	}
 	content, ax := w.toolHeader(r, idBanner, tabs, w.commitTab, func(i int) { w.commitTab = i })
-	if w.action(idHideCommit, ax-actionSize, r.Y+(headerH-actionSize)/2, icons.Hide, w.t(i18n.WorkspaceActionHide)+"\t⇧⎋", actOpts{}) {
+	ax -= actionSize
+	if w.action(idHideCommit, ax, r.Y+(headerH-actionSize)/2, icons.Hide, w.t(i18n.WorkspaceActionHide)+"\t⇧⎋", actOpts{}) {
 		w.after(func() { w.commitOpen = false })
+	}
+	ax -= actionSize + 2
+	if w.action(idCommitSplitToggle, ax, r.Y+(headerH-actionSize)/2, icons.SideBySide, w.t(i18n.WorkspaceActionSplitProjectCommit), actOpts{toggled: w.projectCommitSplit()}) {
+		w.after(func() { w.setProjectCommitSplit(!w.projectCommitSplit(), false) })
 	}
 	if w.commitTab == 1 {
 		w.paintStash(content)
@@ -1767,7 +1772,10 @@ func (w *Window) commitChecked(paths []string, push bool) {
 // focusCommit shows the Commit tool window and focuses the message.
 func (w *Window) focusCommit() {
 	w.commitOpen = true
-	w.projectOpen = false
+	w.lastLeftProject = false
+	if !w.projectCommitSplit() {
+		w.projectOpen = false
+	}
 	w.commitTab = 0
 	w.focusNext = idCmMessage
 }

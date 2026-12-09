@@ -434,7 +434,7 @@ func TestProjectPanelSpeaksTheChosenLanguage(t *testing.T) {
 		f.win.t(i18n.WorkspaceMenuRevealInFinder),
 	})
 	assertMenuTitles(t, "tool window menu", f.win.projectWindowMenu(), []string{
-		"打开文件…", "在文件中查找…", "全部展开", "全部折叠", "默认折叠子文件夹", "隐藏项目",
+		"打开文件…", "在文件中查找…", "全部展开", "全部折叠", "默认折叠子文件夹", "并排显示项目与提交", "隐藏项目",
 	})
 }
 

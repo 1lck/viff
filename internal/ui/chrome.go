@@ -89,21 +89,56 @@ func (w *Window) paintMain(full ui.Rect) {
 			},
 			w.saveSettings)
 	}
-	// The left dock holds one tool window at a time, like IntelliJ's left
-	// stripe: the Project tree replaces the Commit panel instead of squeezing
-	// the editor with two fixed panels.
-	if w.projectOpen || w.commitOpen {
+	// The left dock holds one tool window at a time by default (ADR 0049), or
+	// renders Project and Commit side by side when split view is enabled and
+	// the window is wide enough (ADR 0059).
+	if w.projectOpen && w.commitOpen && w.projectCommitSplit() && area.Width >= 2*leftPanelMinWidth+2*islandGap+leftPanelEditorMin {
+		avail := area.Width - leftPanelEditorMin - 2*islandGap
+		projTarget := s.ProjectSplitWidth
+		if projTarget < leftPanelMinWidth {
+			projTarget = storage.DefaultProjectSplitWidth
+		}
+		maxProj := max(leftPanelMinWidth, avail-leftPanelMinWidth)
+		pw := clampF(projTarget, leftPanelMinWidth, maxProj)
+		maxCommit := max(leftPanelMinWidth, avail-pw)
+		cw := clampF(s.LeftPanelWidth, leftPanelMinWidth, maxCommit)
+
+		pr := splitLeft(&area, pw)
+		area.X += islandGap
+		area.Width -= islandGap
+		w.c.Clip(pr)
+		w.paintProject(pr)
+		w.c.Unclip()
+		startP := pw
+		w.splitter(idSplitProject, rect(right(pr), pr.Y, islandGap, pr.Height), true,
+			func() { startP = pw },
+			func(d float32) { s.ProjectSplitWidth = clampF(startP+d, leftPanelMinWidth, maxProj) },
+			w.saveSettings)
+
+		cr := splitLeft(&area, cw)
+		area.X += islandGap
+		area.Width -= islandGap
+		w.c.Clip(cr)
+		w.paintCommitWindow(cr)
+		w.c.Unclip()
+		startC := cw
+		w.splitter(idSplitCommit, rect(right(cr), cr.Y, islandGap, cr.Height), true,
+			func() { startC = cw },
+			func(d float32) { s.LeftPanelWidth = clampF(startC+d, leftPanelMinWidth, maxCommit) },
+			w.saveSettings)
+	} else if w.projectOpen || w.commitOpen {
 		maxWidth := max(leftPanelMinWidth, area.Width-leftPanelEditorMin)
 		lw := clampF(s.LeftPanelWidth, leftPanelMinWidth, maxWidth)
 		lr := splitLeft(&area, lw)
 		area.X += islandGap
 		area.Width -= islandGap
 		id := idSplitCommit
+		showProject := w.projectOpen && (!w.commitOpen || w.lastLeftProject)
 		// The dock clips its page: a squeezed Commit panel shrinks its message
 		// area, and the clip is the backstop that keeps any remaining overflow
 		// from painting over the bottom panels (issue #101).
 		w.c.Clip(lr)
-		if w.projectOpen {
+		if showProject {
 			w.paintProject(lr)
 			id = idSplitProject
 		} else {
@@ -354,13 +389,49 @@ func (w *Window) projectMenu() []item {
 	return out
 }
 
-// toggleProject shows the Project tree in the left dock. The dock holds one
-// tool window at a time, so opening it hides the Commit panel; the stripe
-// icons switch back and forth.
+func (w *Window) projectCommitSplit() bool {
+	return w.ws != nil && w.ws.Settings != nil && w.ws.Settings.ProjectCommitSplit
+}
+
+func (w *Window) applyProjectCommitSplitWindowState(on, keepProject bool) {
+	if on {
+		w.projectOpen = true
+		w.commitOpen = true
+		return
+	}
+	if w.projectOpen && w.commitOpen {
+		if keepProject {
+			w.commitOpen = false
+			w.lastLeftProject = true
+		} else {
+			w.projectOpen = false
+			w.lastLeftProject = false
+		}
+	}
+}
+
+func (w *Window) setProjectCommitSplit(on, keepProject bool) {
+	if w.ws != nil && w.ws.Settings != nil {
+		w.ws.Settings.ProjectCommitSplit = on
+		if on && w.ws.Settings.ProjectSplitWidth < storage.MinLeftPanelWidth {
+			w.ws.Settings.ProjectSplitWidth = storage.DefaultProjectSplitWidth
+		}
+		w.saveSettings()
+	}
+	w.applyProjectCommitSplitWindowState(on, keepProject)
+	w.Invalidate()
+}
+
+// toggleProject shows the Project tree in the left dock. By default the dock
+// holds one tool window at a time, so opening it hides the Commit panel; when
+// split view is enabled, Project toggles independently.
 func (w *Window) toggleProject() {
 	w.projectOpen = !w.projectOpen
 	if w.projectOpen {
-		w.commitOpen = false
+		w.lastLeftProject = true
+		if !w.projectCommitSplit() {
+			w.commitOpen = false
+		}
 	}
 }
 
@@ -368,7 +439,10 @@ func (w *Window) toggleProject() {
 func (w *Window) toggleCommit() {
 	w.commitOpen = !w.commitOpen
 	if w.commitOpen {
-		w.projectOpen = false
+		w.lastLeftProject = false
+		if !w.projectCommitSplit() {
+			w.projectOpen = false
+		}
 	}
 }
 

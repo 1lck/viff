@@ -41,9 +41,10 @@ func NormalizeTimeFormat(value string) string {
 // legacyProjectPanelWidth is the old Project default; migration compares it
 // with the stored keys to tell which page the user resized.
 const (
-	DefaultLeftPanelWidth   float32 = 340
-	MinLeftPanelWidth       float32 = 200
-	legacyProjectPanelWidth float32 = 300
+	DefaultLeftPanelWidth    float32 = 340
+	DefaultProjectSplitWidth float32 = 240
+	MinLeftPanelWidth        float32 = 200
+	legacyProjectPanelWidth  float32 = 300
 )
 
 // The interface font size of the window chrome in logical pixels. The default
@@ -189,12 +190,14 @@ type Settings struct {
 	// diff down to a few context lines. Older files omit these fields, and Load
 	// unmarshals into Defaults, so an absent value keeps its default: marks on,
 	// codemap off, unchanged stretches folded.
-	DiffMarks              bool `json:"diffMarks"`
-	DiffCodemap            bool `json:"diffCodemap"`
-	DiffCollapse           bool `json:"diffCollapse"`
-	CommitTree             bool `json:"commitTree"`
-	DetailsTree            bool `json:"detailsTree"`
-	ProjectCollapseFolders bool `json:"projectCollapseFolders,omitempty"`
+	DiffMarks              bool    `json:"diffMarks"`
+	DiffCodemap            bool    `json:"diffCodemap"`
+	DiffCollapse           bool    `json:"diffCollapse"`
+	CommitTree             bool    `json:"commitTree"`
+	DetailsTree            bool    `json:"detailsTree"`
+	ProjectCollapseFolders bool    `json:"projectCollapseFolders,omitempty"`
+	ProjectCommitSplit     bool    `json:"projectCommitSplit,omitempty"`
+	ProjectSplitWidth      float32 `json:"projectSplitWidth,omitempty"`
 
 	path     string
 	readOnly bool
@@ -233,7 +236,7 @@ func Defaults() *Settings {
 		AIConfirmGenerate: true,
 		SearchTool:        "auto",
 		Window:            Window{Width: 1440, Height: 900},
-		LeftPanelWidth:    DefaultLeftPanelWidth, GitPanelHeight: 330, TerminalHeight: 300, BranchesWidth: 220, DetailsWidth: 360,
+		LeftPanelWidth:    DefaultLeftPanelWidth, ProjectSplitWidth: DefaultProjectSplitWidth, GitPanelHeight: 330, TerminalHeight: 300, BranchesWidth: 220, DetailsWidth: 360,
 		DiffSyncScroll: true, DiffHighlightWords: true, DiffMarks: true, DiffCollapse: true, CommitTree: false, DetailsTree: false,
 	}
 }
@@ -397,6 +400,9 @@ func (s *Settings) sanitize() {
 	}
 	if s.LeftPanelWidth < MinLeftPanelWidth {
 		s.LeftPanelWidth = d.LeftPanelWidth
+	}
+	if !(s.ProjectSplitWidth >= MinLeftPanelWidth) {
+		s.ProjectSplitWidth = d.ProjectSplitWidth
 	}
 	if s.GitPanelHeight < 120 {
 		s.GitPanelHeight = d.GitPanelHeight

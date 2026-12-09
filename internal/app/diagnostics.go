@@ -310,6 +310,8 @@ func (w *Workspace) SettingsSummary() diagnostics.SettingsSummary {
 	summary["commit_tree"] = s.CommitTree
 	summary["details_tree"] = s.DetailsTree
 	summary["project_collapse_folders"] = s.ProjectCollapseFolders
+	summary["project_commit_split"] = s.ProjectCommitSplit
+	summary["project_split_width"] = s.ProjectSplitWidth
 	return summary
 }
 
