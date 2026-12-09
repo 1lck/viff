@@ -779,7 +779,7 @@ func ErrorText(err error) string {
 	msg = strings.TrimPrefix(msg, "error: ")
 	switch gitcli.KindOf(err) {
 	case gitcli.ErrAuth:
-		msg += "\n\nAuthentication failed. Viff uses your Git credential helper and SSH agent; configure them in a terminal and try again."
+		msg += "\n\nAuthentication failed. Check your username, password or token, SSH agent, or configure a credential helper in Settings → Git and try again."
 	case gitcli.ErrLocked:
 		msg += "\n\nAnother Git process is using this repository. Wait for it to finish; remove the .lock file only if no Git process is running."
 	case gitcli.ErrNoGit:

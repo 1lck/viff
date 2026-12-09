@@ -47,14 +47,19 @@ func (w *Window) restoreAfterAskpass() {
 	if w.suspendedDialog == nil {
 		return
 	}
-	prev := w.suspendedDialog
-	w.suspendedDialog = nil
 	// submitDialog and closeDialog clear w.dialog right after onOK/onCancel
-	// return, so restore the suspended dialog in the deferred pass.
+	// return, so restore the suspended dialog in the deferred pass. Keep
+	// w.suspendedDialog intact until then: a sequential prompt (such as HTTPS
+	// Username followed immediately by Password) runs syncAskpassDialog before
+	// runDeferred on the next wake and must not drop the original dialog.
 	w.after(func() {
-		if w.dialog == nil {
-			w.dialog = prev
+		if w.askpassID != 0 {
+			return
 		}
+		if w.dialog == nil && w.suspendedDialog != nil {
+			w.dialog = w.suspendedDialog
+		}
+		w.suspendedDialog = nil
 	})
 }
 
