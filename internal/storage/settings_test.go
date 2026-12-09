@@ -480,3 +480,24 @@ func TestUIFontSizeDefaultsPersistsAndSanitizes(t *testing.T) {
 		}
 	})
 }
+
+func TestProjectCollapseFoldersSettingDefaultsAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "legacy.json")
+	if err := os.WriteFile(legacy, []byte(`{"version":1,"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Load(legacy).ProjectCollapseFolders {
+		t.Fatal("legacy settings without projectCollapseFolders should default to false")
+	}
+
+	path := filepath.Join(dir, "settings.json")
+	s := Load(path)
+	s.ProjectCollapseFolders = true
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if !Load(path).ProjectCollapseFolders {
+		t.Fatal("projectCollapseFolders = true was not persisted")
+	}
+}

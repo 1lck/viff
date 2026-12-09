@@ -189,11 +189,12 @@ type Settings struct {
 	// diff down to a few context lines. Older files omit these fields, and Load
 	// unmarshals into Defaults, so an absent value keeps its default: marks on,
 	// codemap off, unchanged stretches folded.
-	DiffMarks    bool `json:"diffMarks"`
-	DiffCodemap  bool `json:"diffCodemap"`
-	DiffCollapse bool `json:"diffCollapse"`
-	CommitTree   bool `json:"commitTree"`
-	DetailsTree  bool `json:"detailsTree"`
+	DiffMarks              bool `json:"diffMarks"`
+	DiffCodemap            bool `json:"diffCodemap"`
+	DiffCollapse           bool `json:"diffCollapse"`
+	CommitTree             bool `json:"commitTree"`
+	DetailsTree            bool `json:"detailsTree"`
+	ProjectCollapseFolders bool `json:"projectCollapseFolders,omitempty"`
 
 	path     string
 	readOnly bool
