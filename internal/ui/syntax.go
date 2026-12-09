@@ -347,35 +347,56 @@ func (w *Window) tokColor(k tokKind) ui.Color {
 	return p.EditorText
 }
 
-// runsFor converts spans of an expanded line into grid runs covering it.
+// runsFor converts spans of an expanded line into grid runs covering it. Runs
+// split at every non-ASCII character as well as at colour changes: Viva puts a
+// run's glyphs on the fixed-pitch cell grid only when the run is all printable
+// ASCII or a single character (see ui.TextRun), and every other run follows the
+// font's own advances. Since the pointer hit test, the painted highlight and
+// copy all count display cells, a run that mixed ASCII and wide text would draw
+// glyphs the selection no longer lines up with (#126). Control characters were
+// already expanded to printable text (expandLine).
 func (w *Window) runsFor(s string, spans []span, dst []ui.TextRun, base ui.Color) []ui.TextRun {
 	dst = dst[:0]
 	col := int32(0)
-	emit := func(a, b int, c ui.Color) {
-		if b <= a {
-			return
+	emit := func(a, b int, c ui.Color, italic bool) {
+		for i := a; i < b; {
+			r, size := utf8.DecodeRuneInString(s[i:b])
+			if r >= 0x20 && r < 0x7f {
+				// Coalesce printable ASCII: each byte is one character on one cell,
+				// which the renderer advances by the grid pitch. Cap runs at 256
+				// bytes so macOS stays under Viva's kMaxGlyphRun grid threshold.
+				j := i + size
+				for j < b && j-i < 256 {
+					r2, size2 := utf8.DecodeRuneInString(s[j:b])
+					if r2 < 0x20 || r2 >= 0x7f {
+						break
+					}
+					j += size2
+				}
+				cells := int32(j - i)
+				dst = append(dst, ui.TextRun{Column: col, Bytes: cells, Cells: cells, Color: c, Italic: italic})
+				col += cells
+				i = j
+				continue
+			}
+			// A non-ASCII character stands alone so its glyph is centered within its
+			// cells instead of drifting with the font's advance.
+			cells := int32(cellWidthOf(r))
+			dst = append(dst, ui.TextRun{Column: col, Bytes: int32(size), Cells: cells, Color: c, Italic: italic})
+			col += cells
+			i += size
 		}
-		cells := int32(0)
-		for _, r := range s[a:b] {
-			cells += int32(cellWidthOf(r))
-		}
-		dst = append(dst, ui.TextRun{Column: col, Bytes: int32(b - a), Cells: cells, Color: c})
-		col += cells
 	}
 	pos := 0
 	for _, sp := range spans {
-		if sp.start < pos || sp.end > len(s) {
+		if sp.start < pos || sp.start >= sp.end || sp.end > len(s) {
 			continue
 		}
-		emit(pos, sp.start, base)
-		c := w.tokColor(sp.kind)
-		emit(sp.start, sp.end, c)
-		if sp.kind == tkComment {
-			dst[len(dst)-1].Italic = true
-		}
+		emit(pos, sp.start, base, false)
+		emit(sp.start, sp.end, w.tokColor(sp.kind), sp.kind == tkComment)
 		pos = sp.end
 	}
-	emit(pos, len(s), base)
+	emit(pos, len(s), base, false)
 	return dst
 }
 
