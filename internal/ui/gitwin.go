@@ -303,10 +303,7 @@ func (w *Window) branchFilterMenu() []item {
 		items = append(items, sep(), header(title))
 		for _, ref := range refs {
 			name := ref.Short
-			icon := icons.BranchLabel
-			if ref.Kind == domain.RefTag {
-				icon = icons.BranchLabel
-			}
+			icon := refStyleOf(w.pal, ref.Kind, ref.Current).icon()
 			items = append(items, item{title: name, icon: icon, checked: cur == name, run: func() {
 				w.lg.brSel = ref.Name
 				w.setFilter(func(f *vapp.LogFilter) { f.Branch = name })
@@ -582,31 +579,20 @@ func abs32(f float32) float32 {
 }
 
 // paintRefLabels draws branch, tag and stash labels right-aligned in r and
-// returns the width used.
+// returns the width used. Each kind gets its own glyph and chip body (see
+// refStyleOf), so tags read as tags and remote branches as remotes next to
+// local ones.
 func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAlign bool) float32 {
 	type lab struct {
-		text string
-		icon icons.Pair
-		c    ui.Color
+		text  string
+		style refStyle
 	}
 	var labs []lab
 	for _, ref := range refs {
 		if ref.Kind == domain.RefHead {
 			continue
 		}
-		l := lab{text: ref.Short, icon: icons.BranchLabel, c: w.pal.RefLocal}
-		switch ref.Kind {
-		case domain.RefRemote:
-			l.c = w.pal.RefRemote
-		case domain.RefTag:
-			l.icon, l.c = icons.BranchLabel, w.pal.RefTag
-		case domain.RefStash:
-			l.icon, l.c = icons.Shelve, w.pal.RefStash
-		}
-		if ref.Current {
-			l.icon, l.c = icons.CurrentBranchLabel, w.pal.RefHead
-		}
-		labs = append(labs, l)
+		labs = append(labs, lab{text: ref.Short, style: refStyleOf(w.pal, ref.Kind, ref.Current)})
 	}
 	if len(labs) == 0 {
 		return 0
@@ -641,8 +627,12 @@ func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAli
 	for _, l := range labs[:shown] {
 		tw := min(w.p.width(l.text, fontSmall, regular), 140)
 		lr := rect(x, r.Y+(r.Height-18)/2, 18+tw+8, 18)
-		w.p.round(lr, 4, w.pal.RefLabelBg)
-		w.p.iconTinted(l.icon, rect(lr.X+2, lr.Y, 16, 18), l.c)
+		if l.style.shape == refShapeOutlined {
+			w.p.outline(lr, 4, 1, l.style.color, ui.Color{})
+		} else {
+			w.p.round(lr, 4, w.pal.RefLabelBg)
+		}
+		w.p.iconTinted(l.style.icon(), rect(lr.X+2, lr.Y, 16, 18), l.style.color)
 		w.p.text(l.text, rect(lr.X+18, lr.Y, tw+2, 18), fontSmall, regular, w.pal.TextMuted)
 		x = right(lr) + 4
 	}
@@ -1009,17 +999,13 @@ func (w *Window) paintBranches(r ui.Rect) {
 			tw := w.p.text(row.title, rect(ix, rr.Y, right(rr)-ix-10, rowH), fontUI, regular, w.pal.Text)
 			_ = tw
 		} else {
-			icon, tint := icons.BranchLabel, w.pal.RefLocal
+			icon, tint := refGlyphBranch.icon(), w.pal.RefLocal
 			if row.ref != nil {
-				switch {
-				case row.ref.Current:
-					icon, tint = icons.CurrentBranchLabel, w.pal.RefHead
-				case row.ref.Kind == domain.RefRemote:
-					tint = w.pal.RefRemote
-				case row.ref.Kind == domain.RefTag:
-					icon, tint = icons.BranchLabel, w.pal.RefTag
-				}
+				st := refStyleOf(w.pal, row.ref.Kind, row.ref.Current)
+				icon, tint = st.icon(), st.color
 			} else {
+				// A row without a ref is the detached HEAD entry; its glyph is
+				// replaced below.
 				tint = w.pal.RefHead
 			}
 			if row.key == "HEAD" {
