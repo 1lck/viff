@@ -87,6 +87,7 @@ func classify(stderr string, exit int, ctxErr error) ErrorKind {
 	s := strings.ToLower(stderr)
 	switch {
 	case strings.Contains(s, "authentication failed"), strings.Contains(s, "could not read username"),
+		strings.Contains(s, "could not read password"),
 		strings.Contains(s, "permission denied (publickey"), strings.Contains(s, "terminal prompts disabled"),
 		strings.Contains(s, "invalid username or password"), strings.Contains(s, "returned error: 403"), strings.Contains(s, "returned error: 401"):
 		return ErrAuth

@@ -165,6 +165,7 @@ const (
 func New(ws *vapp.Workspace) *Window {
 	w := &Window{ws: ws, commitOpen: true, gitOpen: true, openURL: platform.OpenURL, openDirectory: app.OpenDirectory}
 	ws.ConfirmCheckout = w.confirmStashCheckout
+	ws.OpenGitSettings = func() { w.openSettingsAt(1) }
 	w.applyFont()
 	w.applyLanguage()
 	w.applyTheme()

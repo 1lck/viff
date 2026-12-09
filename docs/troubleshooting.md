@@ -68,7 +68,7 @@
 
 ### 认证失败（`auth.failed`）
 
-- HTTPS：检查凭据助手（Git 设置里配置的 credential helper）或令牌是否过期；私有仓库需要有效令牌。
+- HTTPS：手动 Clone / Fetch / Pull / Push / 子模块操作在没有可用的 `credential.helper` 时，Viff 会通过 `GIT_ASKPASS` 在应用内弹出用户名与密码/令牌输入框（仅单次命令内存使用，不保存也不记日志）。若不想每次输入，或在内网无 GCM 的 Windows 环境下使用，可在错误通知点击「Git 设置…」或前往「设置 → Git」配置 `credential.helper`（例如 `store`、`cache`、`manager`、`osxkeychain`）；后台自动抓取保持静默，仍依赖已保存的凭据助手。
 - SSH：手动 Push / Fetch / Pull / Clone / 子模块操作遇到带口令的私钥或主机确认时，Viff 会通过 `SSH_ASKPASS` 弹出应用内输入框（不保存也不记日志）；后台自动抓取保持静默，仍需提前加载到 `ssh-agent` 或在终端确认 `ssh -T git@<主机>` 能通过。
 - **不要**把令牌、口令、完整 remote URL 贴进 Issue；诊断包默认已隐藏这类信息，但仍请预览。
 - 附上错误码、remote 主机名和 Git 原始错误摘要。

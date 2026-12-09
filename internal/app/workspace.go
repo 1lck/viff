@@ -188,6 +188,9 @@ type Workspace struct {
 	// user accepted; nil reports the failure instead of offering the choice.
 	// Changes are never stashed without this confirmation.
 	ConfirmCheckout func(CheckoutBlocked) bool
+	// OpenGitSettings opens the Settings dialog on the Git page when wired by
+	// the UI; nil in headless app-only tests.
+	OpenGitSettings func()
 	// Now is the clock (replaceable in tests).
 	Now func() time.Time
 	// startedAt anchors startup duration measurement (app.ready).
@@ -681,7 +684,11 @@ func (w *Workspace) NotifyError(title string, err error) {
 		w.notify(NoticeInfo, title, w.tr(i18n.AppNoticeCancelled), gitcli.CodeOf(err))
 		return
 	}
-	w.notify(NoticeError, title, w.ErrorText(err), gitcli.CodeOf(err))
+	var actions []NoticeAction
+	if gitcli.KindOf(err) == gitcli.ErrAuth && !errorFromSVN(err) && w.OpenGitSettings != nil {
+		actions = append(actions, NoticeAction{Title: w.tr(i18n.AppActionGitSettings), Run: w.OpenGitSettings})
+	}
+	w.notify(NoticeError, title, w.ErrorText(err), gitcli.CodeOf(err), actions...)
 }
 
 // ReadOnly reports whether the active repository is opened over SSH and

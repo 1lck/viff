@@ -184,3 +184,35 @@ func TestWorkspaceDisposeUnblocksPendingAskpass(t *testing.T) {
 		t.Fatal("Dispose did not unblock handleAskpass")
 	}
 }
+
+func TestWorkspaceNotifyErrorAuthOffersGitSettingsAction(t *testing.T) {
+	w := NewWorkspace(&gitcli.Runner{}, storage.Defaults(), nil)
+	opened := 0
+	w.OpenGitSettings = func() { opened++ }
+
+	w.NotifyError("Clone failed", &gitcli.Error{Kind: gitcli.ErrAuth, Stderr: "fatal: Authentication failed"})
+	if len(w.Notifications) != 1 {
+		t.Fatalf("notifications = %d, want 1", len(w.Notifications))
+	}
+	n := w.Notifications[0]
+	if len(n.Actions) != 1 || n.Actions[0].Title != "Git Settings…" {
+		t.Fatalf("auth notification actions = %+v, want Git Settings…", n.Actions)
+	}
+	n.Actions[0].Run()
+	if opened != 1 {
+		t.Fatalf("OpenGitSettings called %d times, want 1", opened)
+	}
+
+	// Non-auth errors and SVN auth errors must not offer Git Settings.
+	w.NotifyError("Failed", &gitcli.Error{Kind: gitcli.ErrLocked, Stderr: "index.lock"})
+	w.NotifyError("SVN failed", &gitcli.Error{Tool: "svn", Kind: gitcli.ErrAuth, Stderr: "svn: E170001: Authorization failed"})
+	if len(w.Notifications) != 3 {
+		t.Fatalf("notifications = %d, want 3", len(w.Notifications))
+	}
+	if len(w.Notifications[1].Actions) != 0 {
+		t.Fatalf("non-auth notification got unexpected actions: %+v", w.Notifications[1].Actions)
+	}
+	if len(w.Notifications[2].Actions) != 0 {
+		t.Fatalf("svn auth notification got unexpected actions: %+v", w.Notifications[2].Actions)
+	}
+}
