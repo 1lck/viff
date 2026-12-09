@@ -298,6 +298,7 @@ func (w *Workspace) SettingsSummary() diagnostics.SettingsSummary {
 	summary["theme"] = s.Theme
 	summary["ui_scale"] = s.UIScale
 	summary["font_size"] = s.FontSize
+	summary["ui_font_size"] = s.UIFontSize
 	summary["pull_mode"] = s.PullMode
 	summary["auto_fetch"] = s.AutoFetch
 	summary["auto_fetch_minutes"] = s.AutoFetchMins

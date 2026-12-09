@@ -163,11 +163,11 @@ func (w *Window) paintToolbar(r ui.Rect) {
 
 	// Project widget.
 	name := rs.Repo.Name()
-	pw := 20 + 8 + w.p.width(name, fontUI, semibold) + 26
+	pw := 20 + 8 + w.p.width(name, w.uiFont, semibold) + 26
 	pr := rect(x, cy, pw+8, 28)
 	w.toolbarHover(idProjectWidget, pr)
 	w.projectBadge(rect(x+6, cy+4, 20, 20), name, 5)
-	w.p.text(name, rect(x+34, cy, pw, 28), fontUI, semibold, w.pal.Text)
+	w.p.text(name, rect(x+34, cy, pw, 28), w.uiFont, semibold, w.pal.Text)
 	w.p.iconIn(icons.ChevronDown, rect(right(pr)-22, cy, 16, 28))
 	w.c.HitWithOptions(idProjectWidget, pr, w.t(i18n.ChromeA11yProject, name), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 	w.tip(idProjectWidget, repoRootHint(rs.Repo.Root))
@@ -178,9 +178,9 @@ func (w *Window) paintToolbar(r ui.Rect) {
 
 	// Branch widget.
 	branch := rs.HeadLabel()
-	bw := 16 + 6 + w.p.width(branch, fontUI, regular) + 24
+	bw := 16 + 6 + w.p.width(branch, w.uiFont, regular) + 24
 	if rs.Operation.Active() {
-		bw += w.p.width(rs.Operation.Kind.Title(), fontUI, regular) + 8
+		bw += w.p.width(rs.Operation.Kind.Title(), w.uiFont, regular) + 8
 	}
 	br := rect(x, cy, bw+12, 28)
 	w.toolbarHover(idBranchWidget, br)
@@ -188,10 +188,10 @@ func (w *Window) paintToolbar(r ui.Rect) {
 	tx := x + 26
 	if rs.Operation.Active() {
 		t := rs.Operation.Kind.Title()
-		tw := w.p.text(t, rect(tx, cy, 200, 28), fontUI, regular, w.pal.Warning)
+		tw := w.p.text(t, rect(tx, cy, 200, 28), w.uiFont, regular, w.pal.Warning)
 		tx += tw + 8
 	}
-	w.p.text(branch, rect(tx, cy, bw, 28), fontUI, regular, w.pal.Text)
+	w.p.text(branch, rect(tx, cy, bw, 28), w.uiFont, regular, w.pal.Text)
 	w.p.iconIn(icons.ChevronDown, rect(right(br)-22, cy, 16, 28))
 	w.c.HitWithOptions(idBranchWidget, br, w.t(i18n.ChromeA11yBranch, branch), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 	w.tip(idBranchWidget, w.branchTip())
@@ -434,18 +434,18 @@ func (w *Window) paintStatus(r ui.Rect) {
 	x := r.X + 12
 	// Breadcrumb: repository › branch.
 	name := rs.Repo.Name()
-	tw := w.p.text(name, rect(x, r.Y, 300, r.Height), fontUI, regular, w.pal.TextMuted)
+	tw := w.p.text(name, rect(x, r.Y, 300, r.Height), w.uiFont, regular, w.pal.TextMuted)
 	x += tw + 4
 	w.p.iconIn(icons.ChevronRight, rect(x, r.Y, 16, r.Height))
 	x += 18
-	tw = w.p.text(rs.HeadLabel(), rect(x, r.Y, 300, r.Height), fontUI, regular, w.pal.TextMuted)
+	tw = w.p.text(rs.HeadLabel(), rect(x, r.Y, 300, r.Height), w.uiFont, regular, w.pal.TextMuted)
 	x += tw
 	if rs.Repo.IsSSH() {
 		x += 16
 		label := w.t(i18n.ChromeStatusReadOnly)
-		lw := w.p.width(label, fontUI, regular)
+		lw := w.p.width(label, w.uiFont, regular)
 		lr := rect(x, r.Y, lw+8, r.Height)
-		w.p.text(label, lr, fontUI, regular, w.pal.Warning)
+		w.p.text(label, lr, w.uiFont, regular, w.pal.Warning)
 		w.c.HitWithOptions(idStatusRemote, lr, w.t(i18n.ChromeTipReadOnlyRemote), ui.HitOptions{Role: ui.RoleStatus, SkipFocus: true})
 		w.tip(idStatusRemote, w.t(i18n.ChromeTipReadOnlyRemote))
 		x = right(lr) + 12
@@ -454,7 +454,7 @@ func (w *Window) paintStatus(r ui.Rect) {
 	x += 20
 	if rs.LFS.Managed || rs.LFS.Err != nil || rs.LFSStats.Status != vapp.LFSStatsUnqueried {
 		label := w.lfsStatusLabel(rs)
-		lw := w.p.width(label, fontUI, regular)
+		lw := w.p.width(label, w.uiFont, regular)
 		lr := rect(x, r.Y, lw+8, r.Height)
 		color := w.pal.Link
 		if rs.LFS.NeedsInstall() || rs.LFS.Err != nil {
@@ -466,7 +466,7 @@ func (w *Window) paintStatus(r ui.Rect) {
 		if w.focused(idStatusLFS) {
 			w.focusRing(inset(lr, 1, 2), 4)
 		}
-		w.p.text(label, lr, fontUI, regular, color)
+		w.p.text(label, lr, w.uiFont, regular, color)
 		tip := w.lfsStatusTip(rs)
 		if rs.LFS.Installed {
 			enabled := w.ws.CanRefreshLFSStats()
@@ -486,9 +486,9 @@ func (w *Window) paintStatus(r ui.Rect) {
 	// the bundle, the same as Help > Stop Recording and Save Diagnostics.
 	if w.ws.ProblemRecording() {
 		label := w.t(i18n.ChromeStatusRecording)
-		lw := w.p.width(label, fontUI, regular)
+		lw := w.p.width(label, w.uiFont, regular)
 		rr := rect(x, r.Y, lw+10, r.Height)
-		w.p.text(label, rr, fontUI, regular, w.pal.Warning)
+		w.p.text(label, rr, w.uiFont, regular, w.pal.Warning)
 		w.c.HitWithOptions(idStatusRecording, rr, w.t(i18n.ChromeStatusRecordingLabel), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 		w.tip(idStatusRecording, w.t(i18n.ChromeTipRecording))
 		w.clicked(idStatusRecording, w.stopRecordingAndSave)
@@ -508,17 +508,17 @@ func (w *Window) paintStatus(r ui.Rect) {
 		}
 		sync += "↓" + itoa(b.Behind)
 	}
-	bw := 18 + w.p.width(label, fontUI, regular) + 12
+	bw := 18 + w.p.width(label, w.uiFont, regular) + 12
 	if sync != "" {
-		bw += w.p.width(sync, fontUI, regular) + 8
+		bw += w.p.width(sync, w.uiFont, regular) + 8
 	}
 	br := rect(rx-bw, r.Y+3, bw, r.Height-6)
 	w.toolbarHover(idStatusBranch, br)
 	w.p.iconIn(icons.Vcs, rect(br.X+4, br.Y, 16, br.Height))
 	lx := br.X + 24
-	lw := w.p.text(label, rect(lx, br.Y, 400, br.Height), fontUI, regular, w.pal.TextMuted)
+	lw := w.p.text(label, rect(lx, br.Y, 400, br.Height), w.uiFont, regular, w.pal.TextMuted)
 	if sync != "" {
-		w.p.text(sync, rect(lx+lw+8, br.Y, 100, br.Height), fontUI, regular, w.pal.Link)
+		w.p.text(sync, rect(lx+lw+8, br.Y, 100, br.Height), w.uiFont, regular, w.pal.Link)
 	}
 	w.c.HitWithOptions(idStatusBranch, br, w.t(i18n.ChromeA11yBranchButton), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 	w.tip(idStatusBranch, w.branchTip())
@@ -534,12 +534,12 @@ func (w *Window) paintStatus(r ui.Rect) {
 		if t.Progress != "" {
 			title += ": " + t.Progress
 		}
-		title = w.p.truncateMiddle(title, fontUI, regular, 320)
+		title = w.p.truncateMiddle(title, w.uiFont, regular, 320)
 		cw := float32(22)
 		pw := float32(120)
-		tw := w.p.width(title, fontUI, regular)
+		tw := w.p.width(title, w.uiFont, regular)
 		x0 := rx - cw - pw - 10 - tw
-		w.p.text(title, rect(x0, r.Y, tw, r.Height), fontUI, regular, w.pal.TextMuted)
+		w.p.text(title, rect(x0, r.Y, tw, r.Height), w.uiFont, regular, w.pal.TextMuted)
 		w.paintProgress(rect(x0+tw+10, r.Y+r.Height/2-2, pw, 4))
 		if w.action(idStatusCancel, rx-cw, r.Y+3, icons.CloseSmall, w.t(i18n.CommonCancel), actOpts{size: 22}) {
 			id := t.ID
@@ -569,18 +569,18 @@ func (w *Window) toolHeader(r ui.Rect, scope ui.Scope, tabs []string, sel int, o
 	x := hr.X + 10
 	for i, t := range tabs {
 		id := scope.At(i)
-		tw := w.p.width(t, fontUI, semibold)
+		tw := w.p.width(t, w.uiFont, semibold)
 		tr := rect(x, hr.Y+(hr.Height-26)/2, tw+16, 26)
 		if i == sel {
 			if len(tabs) > 1 {
 				w.p.round(tr, 6, w.pal.ToolPressed)
 			}
-			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), fontUI, semibold, w.pal.Text)
+			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), w.uiFont, semibold, w.pal.Text)
 		} else {
 			if w.hovered(id) {
 				w.p.round(tr, 6, w.pal.ToolHover)
 			}
-			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), fontUI, regular, w.pal.TextMuted)
+			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), w.uiFont, regular, w.pal.TextMuted)
 		}
 		if len(tabs) > 1 {
 			w.c.HitWithOptions(id, tr, t, ui.HitOptions{Role: ui.RoleTab, Selected: i == sel, SkipFocus: true})

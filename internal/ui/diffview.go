@@ -85,7 +85,7 @@ func (w *Window) paintDiff(t *diffTab, r ui.Rect) {
 		br := splitTop(&r, 30)
 		w.p.fill(br, w.pal.Banner)
 		w.p.iconIn(icons.Info, rect(br.X+8, br.Y, 16, br.Height))
-		w.p.text(msg, rect(br.X+30, br.Y, br.Width-40, br.Height), fontUI, regular, w.pal.Text)
+		w.p.text(msg, rect(br.X+30, br.Y, br.Width-40, br.Height), w.uiFont, regular, w.pal.Text)
 	}
 	titles := splitTop(&r, 28)
 	w.p.fill(titles, w.pal.IslandAlt)
@@ -269,9 +269,9 @@ func (w *Window) wrapBarDrag(id ui.ID, set func(float32), get func() float32, co
 }
 
 func (w *Window) paintTitle(r ui.Rect, title, sub string) {
-	tw := w.p.text(title, r, fontSmall, semibold, w.pal.TextMuted)
+	tw := w.p.text(title, r, w.uiSmall, semibold, w.pal.TextMuted)
 	if sub != "" {
-		w.p.text("("+sub+")", rect(r.X+tw+8, r.Y, r.Width-tw-8, r.Height), fontSmall, regular, w.pal.TextSecond)
+		w.p.text("("+sub+")", rect(r.X+tw+8, r.Y, r.Width-tw-8, r.Height), w.uiSmall, regular, w.pal.TextSecond)
 	}
 }
 
@@ -478,7 +478,7 @@ func (w *Window) paintFoldRow(t *diffTab, fi, hidden int, r, gutter ui.Rect, id 
 	w.p.fill(r, bg)
 	w.p.iconIn(icons.ChevronRight, rect(r.X+5, r.Y+(lineH-iconSize)/2, iconSize, iconSize))
 	label := w.t(i18n.DiffFoldLines, hidden)
-	w.p.text(label, rect(gutter.X+gutter.Width+8, r.Y, r.Width-gutter.Width-16, lineH), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(label, rect(gutter.X+gutter.Width+8, r.Y, r.Width-gutter.Width-16, lineH), w.uiSmall, regular, w.pal.TextSecond)
 	w.c.HitWithOptions(id, r, w.t(i18n.DiffFoldExpand, hidden), ui.HitOptions{
 		Role: ui.RoleButton, Cursor: ui.PointerCursorHand, Expandable: true,
 	})
@@ -995,7 +995,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 			if t.src.Area == domain.AreaStaged {
 				label = w.t(i18n.DiffActionUnstageFile)
 			}
-			bw := w.p.width(label, fontUI, regular) + 20
+			bw := w.p.width(label, w.uiFont, regular) + 20
 			if w.button(idDiffStageFile, rect(rx-bw, r.Y+(r.Height-26)/2, bw, 26), label, btnBorderless, t.busy) {
 				src := t.src
 				w.after(func() {
@@ -1025,9 +1025,9 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	if res.Notice != "" || res.Image != nil {
 		count = ""
 	}
-	cw2 := w.p.width(count, fontUI, regular)
+	cw2 := w.p.width(count, w.uiFont, regular)
 	if rx-cw2 > x+10 {
-		w.p.text(count, rect(rx-cw2, r.Y, cw2+2, r.Height), fontUI, regular, w.pal.TextSecond)
+		w.p.text(count, rect(rx-cw2, r.Y, cw2+2, r.Height), w.uiFont, regular, w.pal.TextSecond)
 	}
 }
 
@@ -1163,7 +1163,7 @@ func (w *Window) paintSearchBar(t *diffTab, r ui.Rect) {
 	if q != "" && len(t.hits) == 0 {
 		c = w.pal.Error
 	}
-	sw := w.p.text(status, rect(x, r.Y, 120, r.Height), fontUI, regular, c)
+	sw := w.p.text(status, rect(x, r.Y, 120, r.Height), w.uiFont, regular, c)
 	x += sw + 10
 	ay := r.Y + (r.Height-actionSize)/2
 	if w.action(idDiffSearchPrev, x, ay, icons.Up, w.t(i18n.DiffSearchPrev), actOpts{disabled: len(t.hits) == 0}) {

@@ -23,6 +23,7 @@ const (
 
 	SettingsLabelTheme        = Key("settings.label.theme")
 	SettingsLabelFontSize     = Key("settings.label.fontSize")
+	SettingsLabelUIFontSize   = Key("settings.label.uiFontSize")
 	SettingsLabelGitPath      = Key("settings.label.gitPath")
 	SettingsLabelSVNPath      = Key("settings.label.svnPath")
 	SettingsLabelEditor       = Key("settings.label.editor")
@@ -105,6 +106,7 @@ func init() {
 
 		SettingsLabelTheme:        "Theme:",
 		SettingsLabelFontSize:     "Editor font size:",
+		SettingsLabelUIFontSize:   "Interface font size:",
 		SettingsLabelGitPath:      "Path to Git:",
 		SettingsLabelSVNPath:      "Path to svn:",
 		SettingsLabelEditor:       "External editor command:",
@@ -184,6 +186,7 @@ func init() {
 
 		SettingsLabelTheme:        "主题：",
 		SettingsLabelFontSize:     "编辑器字号：",
+		SettingsLabelUIFontSize:   "界面字号：",
 		SettingsLabelGitPath:      "Git 路径：",
 		SettingsLabelSVNPath:      "svn 路径：",
 		SettingsLabelEditor:       "外部编辑器命令：",

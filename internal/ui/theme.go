@@ -197,30 +197,34 @@ func LightPalette() *Palette {
 	}
 }
 
-// Metrics are the IntelliJ new UI sizes in logical pixels.
+// Metrics are the IntelliJ new UI sizes in logical pixels. The interface text
+// sizes are defaults: the window derives fontUI, fontSmall and fontTiny from
+// the UI font size setting (see Window.applyFont), two and three pixels below
+// the chosen body size.
 const (
-	fontUI       = 13
-	fontSmall    = 12
-	fontTiny     = 11
-	toolbarH     = 40
-	stripeW      = 40
-	statusH      = 28
-	headerH      = 40
-	tabsH        = 40
-	rowH         = 24
-	islandGap    = 6
-	islandRadius = 10
-	buttonH      = 28
-	fieldH       = 28
-	radiusCtl    = 4
-	radiusPopup  = 8
-	iconSize     = 16
-	actionSize   = 26
+	defaultFontUI    = 13
+	defaultFontSmall = 12
+	defaultFontTiny  = 11
+	toolbarH         = 40
+	stripeW          = 40
+	statusH          = 28
+	headerH          = 40
+	tabsH            = 40
+	rowH             = 24
+	islandGap        = 6
+	islandRadius     = 10
+	buttonH          = 28
+	fieldH           = 28
+	radiusCtl        = 4
+	radiusPopup      = 8
+	iconSize         = 16
+	actionSize       = 26
 )
 
 // viewTheme maps the palette onto Viva's theme for the few Viva components
-// used (the multi-line commit message editor and spinners).
-func (p *Palette) viewTheme() ui.Theme {
+// used (the multi-line commit message editor and spinners). The text sizes are
+// passed in because they follow the UI font size setting.
+func (p *Palette) viewTheme(uiFont, smallFont float32) ui.Theme {
 	t := ui.DarkTheme()
 	if !p.Dark {
 		t = ui.LightTheme()
@@ -243,8 +247,8 @@ func (p *Palette) viewTheme() ui.Theme {
 	t.Hover = p.ToolHover
 	t.Accent = p.ToolHover
 	t.AccentForeground = p.Text
-	t.Metrics.FontSizeM = fontUI
-	t.Metrics.FontSizeS = fontSmall
+	t.Metrics.FontSizeM = uiFont
+	t.Metrics.FontSizeS = smallFont
 	t.Metrics.ControlHeight = fieldH
 	t.Metrics.RadiusControl = radiusCtl
 	t.Metrics.PadControlX = 9

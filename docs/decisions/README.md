@@ -61,3 +61,4 @@
 | [0055](0055-directory-tree-changes.md) | 变更与提交详情的前缀聚合目录树 |
 | [0056](0056-log-stash-rows.md) | 日志提交图中的 stash 行 |
 | [0057](0057-git-askpass-https.md) | 应用内 HTTPS 认证弹窗（GIT_ASKPASS）与凭据引导 |
+| [0058](0058-ui-font-size.md) | 界面字号设置 |

@@ -119,6 +119,7 @@ func TestSettingsSummaryExcludesSecrets(t *testing.T) {
 	s.Theme = "light"
 	s.UIScale = 1.25
 	s.FontSize = 15
+	s.UIFontSize = 16
 	s.PullMode = "rebase"
 	s.AutoFetch = true
 	s.AutoFetchMins = 7
@@ -147,7 +148,7 @@ func TestSettingsSummaryExcludesSecrets(t *testing.T) {
 	text := string(raw)
 
 	for _, key := range []string{
-		"theme", "ui_scale", "font_size", "pull_mode", "auto_fetch",
+		"theme", "ui_scale", "font_size", "ui_font_size", "pull_mode", "auto_fetch",
 		"auto_fetch_minutes", "fetch_prune", "diff_unified", "diff_whitespace",
 		"diff_sync_scroll", "diff_highlight_words", "commit_tree",
 	} {

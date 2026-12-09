@@ -110,14 +110,14 @@ func (w *Window) paintWelcome(full ui.Rect) {
 	r := full
 	bar := splitTop(&r, toolbarH)
 	w.c.MoveRegion(bar)
-	w.p.textCenter("Welcome to Viff", bar, fontUI, semibold, w.pal.TextMuted)
+	w.p.textCenter("Welcome to Viff", bar, w.uiFont, semibold, w.pal.TextMuted)
 
 	// Left navigation.
 	nav := splitLeft(&r, 230)
 	nav = inset(nav, 0, 0)
 	w.c.DrawBitmap(branding.Bitmap, rect(nav.X+20, nav.Y+16, 36, 36))
 	w.p.text("Viff", rect(nav.X+66, nav.Y+14, 150, 22), 15, semibold, w.pal.Text)
-	w.p.text(w.t(i18n.WelcomeGitClient), rect(nav.X+66, nav.Y+34, 150, 18), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(w.t(i18n.WelcomeGitClient), rect(nav.X+66, nav.Y+34, 150, 18), w.uiSmall, regular, w.pal.TextSecond)
 	items := []struct {
 		title string
 		icon  icons.Pair
@@ -133,7 +133,7 @@ func (w *Window) paintWelcome(full ui.Rect) {
 			w.p.round(rr, 6, w.pal.Hover)
 		}
 		w.p.iconIn(it.icon, rect(rr.X+8, rr.Y, 16, rr.Height))
-		w.p.text(it.title, rect(rr.X+32, rr.Y, rr.Width-40, rr.Height), fontUI, regular, w.pal.Text)
+		w.p.text(it.title, rect(rr.X+32, rr.Y, rr.Width-40, rr.Height), w.uiFont, regular, w.pal.Text)
 		w.c.HitWithOptions(id, rr, it.title, ui.HitOptions{Role: ui.RoleTab, Selected: v.nav == i, SkipFocus: true})
 		if w.c.Clicked(id) {
 			i := i
@@ -209,7 +209,7 @@ func (w *Window) paintWelcome(full ui.Rect) {
 	v.scroll.clamp(content, list.Height)
 	w.onScrollIn(list, func(dx, dy float32) { v.scroll.Y += dy; v.scroll.clamp(content, list.Height) })
 	if len(recent) == 0 {
-		w.p.textCenter(w.t(i18n.WelcomeNoProjects), rect(list.X, list.Y+40, list.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.WelcomeNoProjects), rect(list.X, list.Y+40, list.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 	}
 	w.c.Clip(list)
 	for i, p := range recent {
@@ -225,7 +225,7 @@ func (w *Window) paintWelcome(full ui.Rect) {
 		}
 		name := repoRootName(p)
 		w.projectBadge(rect(rr.X+12, rr.Y+(rr.Height-30)/2, 30, 30), name, 7)
-		w.p.text(name, rect(rr.X+54, rr.Y+6, rr.Width-110, 20), fontUI, semibold, w.pal.Text)
+		w.p.text(name, rect(rr.X+54, rr.Y+6, rr.Width-110, 20), w.uiFont, semibold, w.pal.Text)
 		missing := false
 		if !sshpath.Is(p) {
 			if _, err := os.Stat(p); err != nil {
@@ -238,7 +238,7 @@ func (w *Window) paintWelcome(full ui.Rect) {
 			sub += " (not found)"
 			subC = w.pal.Error
 		}
-		w.p.text(sub, rect(rr.X+54, rr.Y+25, rr.Width-110, 18), fontSmall, regular, subC)
+		w.p.text(sub, rect(rr.X+54, rr.Y+25, rr.Width-110, 18), w.uiSmall, regular, subC)
 		w.c.HitWithOptions(id, rr, name, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: v.sel == i})
 		if hot {
 			if w.action(rid, right(rr)-36, rr.Y+(rr.Height-actionSize)/2, icons.Close, "Remove from Recent Projects", actOpts{}) {
@@ -276,7 +276,7 @@ func (w *Window) paintWelcome(full ui.Rect) {
 // Tab reaches it and Enter opens the same menu as a click.
 func (w *Window) paintWelcomeSearch(r ui.Rect, v *welcomeView) {
 	names, paths := w.t(i18n.WelcomeSearchName), w.t(i18n.WelcomeSearchPath)
-	scopeW := max(w.p.width(names, fontSmall, regular), w.p.width(paths, fontSmall, regular)) + 30
+	scopeW := max(w.p.width(names, w.uiSmall, regular), w.p.width(paths, w.uiSmall, regular)) + 30
 	w.field(idWelSearch, v.search, r, fieldOpts{
 		icon: icons.Search, placeholder: "Search projects", nav: true, rightPad: scopeW + 2,
 	})
@@ -293,7 +293,7 @@ func (w *Window) paintWelcomeSearch(r ui.Rect, v *welcomeView) {
 	if w.hovered(idWelScope) || w.focused(idWelScope) {
 		w.p.round(sr, 4, w.pal.Hover)
 	}
-	tw := w.p.text(label, rect(sr.X+8, sr.Y, sr.Width-24, sr.Height), fontSmall, regular, w.pal.TextSecond)
+	tw := w.p.text(label, rect(sr.X+8, sr.Y, sr.Width-24, sr.Height), w.uiSmall, regular, w.pal.TextSecond)
 	w.p.iconIn(icons.ChevronDown, rect(sr.X+8+tw+1, sr.Y, 14, sr.Height))
 	w.c.HitWithOptions(idWelScope, sr, hint, ui.HitOptions{Role: ui.RoleCombobox, Value: label})
 	w.tip(idWelScope, hint)
@@ -320,7 +320,7 @@ func (w *Window) paintWelcomeSearch(r ui.Rect, v *welcomeView) {
 func (w *Window) paintWelcomeEmpty(r ui.Rect) {
 	cy := r.Y + r.Height*0.3
 	w.p.textCenter("Welcome to Viff", rect(r.X, cy, r.Width, 30), 20, semibold, w.pal.Text)
-	w.p.textCenter("Open a Git repository, clone one, or create a new one.", rect(r.X, cy+34, r.Width, 22), fontUI, regular, w.pal.TextMuted)
+	w.p.textCenter("Open a Git repository, clone one, or create a new one.", rect(r.X, cy+34, r.Width, 22), w.uiFont, regular, w.pal.TextMuted)
 	big := []struct {
 		label string
 		icon  icons.Pair
@@ -339,7 +339,7 @@ func (w *Window) paintWelcomeEmpty(r ui.Rect) {
 		}
 		w.p.outline(box, 12, 1, w.pal.ControlBorder, bg)
 		w.p.icon(b.icon, box.X+16, box.Y+16, 20)
-		w.p.textCenter(b.label, rect(x, y+56, bw, 20), fontUI, regular, w.pal.TextMuted)
+		w.p.textCenter(b.label, rect(x, y+56, bw, 20), w.uiFont, regular, w.pal.TextMuted)
 		w.c.HitWithOptions(b.id, br, b.label, ui.HitOptions{Role: ui.RoleButton})
 		if w.c.Clicked(b.id) {
 			fn := b.fn
@@ -347,7 +347,7 @@ func (w *Window) paintWelcomeEmpty(r ui.Rect) {
 		}
 		x += bw + 24
 	}
-	w.p.textCenter(w.t(i18n.WelcomeDropHint), rect(r.X, y+110, r.Width, 20), fontSmall, regular, w.pal.TextDisable)
+	w.p.textCenter(w.t(i18n.WelcomeDropHint), rect(r.X, y+110, r.Width, 20), w.uiSmall, regular, w.pal.TextDisable)
 }
 
 func (w *Window) paintCustomize(r ui.Rect) {

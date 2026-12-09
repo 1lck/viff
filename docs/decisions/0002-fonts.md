@@ -1,6 +1,6 @@
 # 0002 界面字体与等宽字体
 
-- 状态：已采用（2026-11）；2026-11 增补可选界面字体
+- 状态：已采用（2026-11）；2026-11 增补可选界面字体；2026-12 增补界面字号（[0058](0058-ui-font-size.md)）
 
 ## 背景
 IntelliJ 新 UI 的界面字体是 Inter，编辑器字体是 JetBrains Mono。Viva v0.2.3 只能通过平台字体系统查找字体族；v0.2.4 增加了 `app.FontFamilies` 与 `app.SetInterfaceFontFamily`，界面字体因此可选，项目随之升到 v0.2.4。

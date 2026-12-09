@@ -213,7 +213,7 @@ func (w *Window) openReset(c domain.Commit) {
 					w.after(func() { mode = i })
 				}
 				f.y += 24
-				w.p.text(m.desc, rect(f.rowX()+22, f.y, f.rowW()-22, 18), fontSmall, regular, w.pal.TextSecond)
+				w.p.text(m.desc, rect(f.rowX()+22, f.y, f.rowW()-22, 18), w.uiSmall, regular, w.pal.TextSecond)
 				f.y += 26
 			}
 			if mode == 2 && !rs.Status.Clean() {
@@ -273,10 +273,10 @@ func (w *Window) openPushFor(r domain.Ref) {
 				x := rr.X
 				w.p.iconTinted(icons.CurrentBranchLabel, rect(x, rr.Y, 16, rr.Height), w.pal.RefHead)
 				x += 22
-				x += w.p.text(r.Short, rect(x, rr.Y, 200, rr.Height), fontUI, semibold, w.pal.Text) + 8
-				x += w.p.text("→", rect(x, rr.Y, 20, rr.Height), fontUI, regular, w.pal.TextMuted) + 8
+				x += w.p.text(r.Short, rect(x, rr.Y, 200, rr.Height), w.uiFont, semibold, w.pal.Text) + 8
+				x += w.p.text("→", rect(x, rr.Y, 20, rr.Height), w.uiFont, regular, w.pal.TextMuted) + 8
 				rid := scDialogCombos.At(0)
-				rw := w.p.width(remote, fontUI, regular) + 40
+				rw := w.p.width(remote, w.uiFont, regular) + 40
 				rr2 := rect(x, rr.Y+1, rw, 28)
 				if w.combo(rid, rr2, remote, len(rs.Remotes) < 2) {
 					w.after(func() {
@@ -289,11 +289,11 @@ func (w *Window) openPushFor(r domain.Ref) {
 					})
 				}
 				x += rw + 6
-				x += w.p.text(":", rect(x, rr.Y, 10, rr.Height), fontUI, regular, w.pal.TextMuted) + 6
+				x += w.p.text(":", rect(x, rr.Y, 10, rr.Height), w.uiFont, regular, w.pal.TextMuted) + 6
 				fw := min(240, right(rr)-x-80)
 				w.field(scDialogFields.At(0), target, rect(x, rr.Y+1, fw, 28), fieldOpts{label: w.t(i18n.DialogRemoteBranch)})
 				if upstream == "" || strings.TrimSpace(target.String()) != upstreamBranch(upstream) {
-					w.p.text(w.t(i18n.DialogNewLabel), rect(x+fw+8, rr.Y, 60, rr.Height), fontSmall, semibold, w.pal.Success)
+					w.p.text(w.t(i18n.DialogNewLabel), rect(x+fw+8, rr.Y, 60, rr.Height), w.uiSmall, semibold, w.pal.Success)
 				}
 			})
 			f.gap(10)
@@ -304,13 +304,13 @@ func (w *Window) openPushFor(r domain.Ref) {
 				inner := inset(lr, 1, 1)
 				switch {
 				case loading:
-					w.p.textCenter(w.t(i18n.DialogLoadingCommits), inner, fontUI, regular, w.pal.TextSecond)
+					w.p.textCenter(w.t(i18n.DialogLoadingCommits), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				case loadErr != nil:
-					w.p.textCenter(w.ws.ErrorText(loadErr), inner, fontUI, regular, w.pal.Error)
+					w.p.textCenter(w.ws.ErrorText(loadErr), inner, w.uiFont, regular, w.pal.Error)
 					return
 				case len(commits) == 0:
-					w.p.textCenter(w.t(i18n.DialogNothingToPush), inner, fontUI, regular, w.pal.TextSecond)
+					w.p.textCenter(w.t(i18n.DialogNothingToPush), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				}
 				content := float32(len(commits))*rowH + 8
@@ -330,9 +330,9 @@ func (w *Window) openPushFor(r domain.Ref) {
 						w.p.round(row, 4, w.pal.Hover)
 					}
 					w.p.iconIn(icons.Commit, rect(row.X+4, y, 16, rowH))
-					w.p.text(c.Subject, rect(row.X+26, y, row.Width-26-220, rowH), fontUI, regular, w.pal.Text)
-					w.p.text(c.Author, rect(right(row)-216, y, 110, rowH), fontUI, regular, w.pal.TextMuted)
-					w.p.text(domain.ShortHash(c.Hash), rect(right(row)-100, y, 90, rowH), fontUI, regular, w.pal.TextSecond)
+					w.p.text(c.Subject, rect(row.X+26, y, row.Width-26-220, rowH), w.uiFont, regular, w.pal.Text)
+					w.p.text(c.Author, rect(right(row)-216, y, 110, rowH), w.uiFont, regular, w.pal.TextMuted)
+					w.p.text(domain.ShortHash(c.Hash), rect(right(row)-100, y, 90, rowH), w.uiFont, regular, w.pal.TextSecond)
 					w.c.HitWithOptions(id, row, c.Subject, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true})
 					if w.c.Clicked(id) {
 						i := i
@@ -490,7 +490,7 @@ func (w *Window) openClone() {
 				w.after(func() { setText(dirEd, auto) })
 			}
 			f.custom(fieldH+12, func(r ui.Rect) {
-				w.p.text(w.t(i18n.DialogDirectory), rect(r.X, r.Y, 90, fieldH), fontUI, regular, w.pal.Text)
+				w.p.text(w.t(i18n.DialogDirectory), rect(r.X, r.Y, 90, fieldH), w.uiFont, regular, w.pal.Text)
 				bw := float32(90)
 				w.field(scDialogFields.At(10), parent, rect(r.X+90, r.Y, r.Width-90-bw-8, fieldH), fieldOpts{label: w.t(i18n.DialogParentDir)})
 				if w.button(idDialogExtra, rect(right(r)-bw, r.Y, bw, fieldH), w.t(i18n.DialogBrowse), btnNormal, false) {
@@ -617,8 +617,8 @@ func (w *Window) openRemotes() {
 			for i, r := range rs.Remotes {
 				r := r
 				f.custom(30, func(rr ui.Rect) {
-					w.p.text(r.Name, rect(rr.X, rr.Y, 100, rr.Height), fontUI, semibold, w.pal.Text)
-					w.p.text(r.FetchURL, rect(rr.X+110, rr.Y, rr.Width-110-80, rr.Height), fontUI, regular, w.pal.TextMuted)
+					w.p.text(r.Name, rect(rr.X, rr.Y, 100, rr.Height), w.uiFont, semibold, w.pal.Text)
+					w.p.text(r.FetchURL, rect(rr.X+110, rr.Y, rr.Width-110-80, rr.Height), w.uiFont, regular, w.pal.TextMuted)
 					if w.button(scDialogLinks.At(i), rect(right(rr)-72, rr.Y+2, 72, 26), w.t(i18n.DialogRemove), btnBorderless, false) {
 						w.after(func() {
 							w.confirm(w.t(i18n.DialogRemoveRemoteTitle), w.t(i18n.DialogRemoveRemoteBody, r.Name), w.t(i18n.DialogRemove), func() { w.ws.RemoveRemote(r.Name) })
@@ -688,7 +688,7 @@ func (w *Window) openAbout() {
 			f.custom(56, func(r ui.Rect) {
 				w.c.DrawBitmap(branding.Bitmap, rect(r.X, r.Y+4, 44, 44))
 				w.p.text("Viff", rect(r.X+58, r.Y+4, 200, 24), 18, semibold, w.pal.Text)
-				w.p.text(w.t(i18n.AboutTagline), rect(r.X+58, r.Y+28, r.Width-58, 20), fontUI, regular, w.pal.TextMuted)
+				w.p.text(w.t(i18n.AboutTagline), rect(r.X+58, r.Y+28, r.Width-58, 20), w.uiFont, regular, w.pal.TextMuted)
 			})
 			f.text("Viff " + version.String())
 			f.muted(detail)
@@ -762,6 +762,9 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 	fonts := app.FontFamilies()
 	monoFonts := app.MonospaceFamilies()
 	font := text.NewEditor(strconv.Itoa(int(s.FontSize)))
+	// uiSize is the interface text size; the editor font size above stays the
+	// size of diffs and the console.
+	uiSize := text.NewEditor(strconv.Itoa(int(s.UIFontSize)))
 	gitPath := text.NewEditor(s.GitPath)
 	// The path the open repository's commands run, shown inside the empty
 	// field: a WSL repository runs the git inside its distribution, so the
@@ -848,7 +851,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 					})
 					f.check(w.t(i18n.SettingsCheckAskUpdate), &askUpdate)
 					f.custom(22, func(r ui.Rect) {
-						w.p.text(w.t(i18n.SettingsHintAskUpdate), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+						w.p.text(w.t(i18n.SettingsHintAskUpdate), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 					})
 					f.gap(4)
 					f.check(w.t(i18n.SettingsCheckPrune), &prune)
@@ -895,18 +898,18 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 				f.field(w.t(i18n.SettingsLabelEditor), editor, "code -g {file}:{line}", false)
 				f.y -= 8
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsHintEditor), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+					w.p.text(w.t(i18n.SettingsHintEditor), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
 				f.gap(4)
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsLabelSettingsFile, shortenHome(s.Path())), rect(r.X, r.Y, r.Width, 20), fontSmall, regular, w.pal.TextDisable)
+					w.p.text(w.t(i18n.SettingsLabelSettingsFile, shortenHome(s.Path())), rect(r.X, r.Y, r.Width, 20), w.uiSmall, regular, w.pal.TextDisable)
 				})
 			}
 			f.gap(6)
 			if f.collapsibleGroup("diagnostics", w.t(i18n.SettingsGroupDiagnostics)) {
 				f.check(w.t(i18n.SettingsCheckDebugLog), &debugLog)
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsHintDebugLog), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+					w.p.text(w.t(i18n.SettingsHintDebugLog), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
 			}
 			f.gap(6)
@@ -915,7 +918,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 				f.check(w.t(i18n.SettingsCheckMarks), &marks)
 				f.check(w.t(i18n.SettingsCheckCodemap), &codemap)
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsHintCodemap), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+					w.p.text(w.t(i18n.SettingsHintCodemap), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
 			}
 			f.gap(6)
@@ -934,8 +937,14 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 					return items
 				})
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsHintInterface), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+					w.p.text(w.t(i18n.SettingsHintInterface), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
+				// The interface size sits with the interface family: both scale
+				// the window's own text, while the editor size below the theme
+				// row stays the size of diffs and the console.
+				uiN, uiErr := strconv.Atoi(strings.TrimSpace(uiSize.String()))
+				f.field(w.t(i18n.SettingsLabelUIFontSize), uiSize, "13",
+					uiErr != nil || uiN < int(storage.MinUIFontSize) || uiN > int(storage.MaxUIFontSize))
 				diffDefault := w.t(i18n.SettingsFontDefaultDiff)
 				diffCurrent := diffDefault
 				if diffFont != "" {
@@ -950,7 +959,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 					return items
 				})
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsHintDiffFont), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+					w.p.text(w.t(i18n.SettingsHintDiffFont), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
 			}
 			f.gap(6)
@@ -964,7 +973,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 					return items
 				})
 				f.custom(fieldH+12, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsLabelRipgrepPath), rect(r.X, r.Y, f.labelW, fieldH), fontUI, regular, w.pal.Text)
+					w.p.text(w.t(i18n.SettingsLabelRipgrepPath), rect(r.X, r.Y, f.labelW, fieldH), w.uiFont, regular, w.pal.Text)
 					download, browse := w.t(i18n.SettingsRipgrepDownload), w.t(i18n.DialogBrowse)
 					downloadW, browseW := w.buttonWidth(download), w.buttonWidth(browse)
 					id := scDialogFields.At(f.fields)
@@ -990,15 +999,15 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 				})
 				if ripgrepBin == "" {
 					f.custom(22, func(r ui.Rect) {
-						w.p.text(w.t(i18n.SettingsRipgrepMissing), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+						w.p.text(w.t(i18n.SettingsRipgrepMissing), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 					})
 					f.custom(22, func(r ui.Rect) {
-						w.p.text(w.t(i18n.SettingsHintRipgrep), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+						w.p.text(w.t(i18n.SettingsHintRipgrep), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 					})
 				}
 				f.gap(2)
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsHintSearchTool), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+					w.p.text(w.t(i18n.SettingsHintSearchTool), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
 			}
 			// The behavior group comes last on purpose: the General page is a
@@ -1009,7 +1018,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 			if f.collapsibleGroup("behavior", w.t(i18n.SettingsGroupBehavior)) {
 				f.check(w.t(i18n.SettingsCheckDoubleClick), &doubleClickCheckout)
 				f.custom(22, func(r ui.Rect) {
-					w.p.text(w.t(i18n.SettingsHintDoubleClick), rect(r.X+170, r.Y, r.Width-170, 20), fontSmall, regular, w.pal.TextSecond)
+					w.p.text(w.t(i18n.SettingsHintDoubleClick), rect(r.X+170, r.Y, r.Width-170, 20), w.uiSmall, regular, w.pal.TextSecond)
 				})
 				f.combo(w.t(i18n.SettingsLabelTimeFormat), timeFormatTitle[timeFormat], func() []item {
 					var items []item
@@ -1026,6 +1035,10 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 			if err != nil || n < 8 || n > 32 {
 				return true
 			}
+			uiN, err := strconv.Atoi(strings.TrimSpace(uiSize.String()))
+			if err != nil || uiN < int(storage.MinUIFontSize) || uiN > int(storage.MaxUIFontSize) {
+				return true
+			}
 			if autoFetch {
 				m, err := strconv.Atoi(strings.TrimSpace(mins.String()))
 				return err != nil || m < 1
@@ -1034,9 +1047,11 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 		},
 		onOK: func() bool {
 			n, _ := strconv.Atoi(strings.TrimSpace(font.String()))
+			uiN, _ := strconv.Atoi(strings.TrimSpace(uiSize.String()))
 			m, _ := strconv.Atoi(strings.TrimSpace(mins.String()))
 			s.Theme = theme
 			s.FontSize = float32(n)
+			s.UIFontSize = float32(uiN)
 			s.GitPath = strings.TrimSpace(gitPath.String())
 			s.SVNPath = strings.TrimSpace(svnPath.String())
 			s.ExternalEditor = strings.TrimSpace(editor.String())
@@ -1083,8 +1098,10 @@ func (w *Window) applyPreferences(diffEdgeChanged bool) {
 	w.ws.SetSVNPath(s.SVNPath)
 	w.ws.ApplyGitSettings()
 	w.ws.SetLogLevel(s.LogLevel)
-	w.applyTheme()
+	// applyFont derives the interface text sizes, which viewTheme copies into
+	// the Viva theme, so it runs before the theme is rebuilt.
 	w.applyFont()
+	w.applyTheme()
 	w.applyLanguage()
 	if diffEdgeChanged {
 		w.rebuildDiffEdge()

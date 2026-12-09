@@ -531,7 +531,7 @@ func (w *Window) paintTerminalTabs(r ui.Rect) {
 	widths := make([]float32, len(w.terms))
 	for i, v := range w.terms {
 		name := w.terminalTabName(v)
-		tw := w.p.width(name, fontUI, regular)
+		tw := w.p.width(name, w.uiFont, regular)
 		names[i] = name
 		textWidths[i] = tw
 		widths[i] = 8 + 16 + 6 + tw + 6 + 18 + 6
@@ -556,7 +556,7 @@ func (w *Window) paintTerminalTabs(r ui.Rect) {
 		if !active {
 			fg = w.pal.TextMuted
 		}
-		w.p.text(name, rect(tr.X+30, tr.Y, min(tw+2, max(width-54, 0)), tr.Height), fontUI, regular, fg)
+		w.p.text(name, rect(tr.X+30, tr.Y, min(tw+2, max(width-54, 0)), tr.Height), w.uiFont, regular, fg)
 		w.c.HitWithOptions(id, tr, name, ui.HitOptions{Role: ui.RoleTab, Selected: active, SkipFocus: true})
 		w.tip(id, v.dir)
 		cr := rect(right(tr)-24, tr.Y+(tr.Height-18)/2, 18, 18)

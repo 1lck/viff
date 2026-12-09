@@ -158,7 +158,7 @@ func (w *Window) paintPicturePane(t *diffTab, r ui.Rect, old bool, res *vapp.Dif
 	dst := fitPicture(inset(area, 10, 10), b.Width, b.Height)
 	w.p.outline(dst, 4, 1, w.pal.ControlBorder, ui.Color{})
 	w.c.DrawBitmap(*b, dst)
-	w.p.textCenter(label, rect(r.X, bottom(dst)+6, r.Width, 18), fontSmall, regular, w.pal.TextMuted)
+	w.p.textCenter(label, rect(r.X, bottom(dst)+6, r.Width, 18), w.uiSmall, regular, w.pal.TextMuted)
 }
 
 // sizeLabel writes a byte count the way the rest of the diff views do.

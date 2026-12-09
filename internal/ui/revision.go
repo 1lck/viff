@@ -75,17 +75,17 @@ func (w *Window) openRevisionBrowser(c domain.Commit) {
 		body: func(f *form) {
 			f.custom(26, func(r ui.Rect) {
 				x := r.X
-				x += w.p.text(domain.ShortHash(rev), rect(x, r.Y, 90, r.Height), fontUI, semibold, w.pal.Text)
+				x += w.p.text(domain.ShortHash(rev), rect(x, r.Y, 90, r.Height), w.uiFont, semibold, w.pal.Text)
 				x += 8
 				aw := float32(0)
 				if c.Author != "" {
-					aw = w.p.width(c.Author, fontUI, regular)
+					aw = w.p.width(c.Author, w.uiFont, regular)
 				}
 				room := max(0, right(r)-x-aw-16)
-				subject := w.p.truncateMiddle(c.Subject, fontUI, regular, room)
-				w.p.text(subject, rect(x, r.Y, room, r.Height), fontUI, regular, w.pal.Text)
+				subject := w.p.truncateMiddle(c.Subject, w.uiFont, regular, room)
+				w.p.text(subject, rect(x, r.Y, room, r.Height), w.uiFont, regular, w.pal.Text)
 				if aw > 0 && x+room+8 < right(r) {
-					w.p.text(c.Author, rect(right(r)-aw, r.Y, aw, r.Height), fontUI, regular, w.pal.TextSecond)
+					w.p.text(c.Author, rect(right(r)-aw, r.Y, aw, r.Height), w.uiFont, regular, w.pal.TextSecond)
 				}
 			})
 			f.gap(10)
@@ -126,16 +126,16 @@ func (w *Window) openRevisionBrowser(c domain.Commit) {
 				}
 				switch {
 				case loading:
-					w.p.textCenter(w.t(i18n.RevisionLoading), inner, fontUI, regular, w.pal.TextSecond)
+					w.p.textCenter(w.t(i18n.RevisionLoading), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				case loadErr != nil:
-					w.p.textCenter(vapp.ErrorText(loadErr), inner, fontUI, regular, w.pal.Error)
+					w.p.textCenter(vapp.ErrorText(loadErr), inner, w.uiFont, regular, w.pal.Error)
 					return
 				case len(entries) == 0:
-					w.p.textCenter(w.t(i18n.RevisionEmpty), inner, fontUI, regular, w.pal.TextSecond)
+					w.p.textCenter(w.t(i18n.RevisionEmpty), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				case len(shown) == 0:
-					w.p.textCenter(w.t(i18n.RevisionNoMatch), inner, fontUI, regular, w.pal.TextSecond)
+					w.p.textCenter(w.t(i18n.RevisionNoMatch), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				}
 				n := len(shown)
@@ -170,10 +170,10 @@ func (w *Window) openRevisionBrowser(c domain.Commit) {
 					}
 					sw := float32(0)
 					if size != "" {
-						sw = w.p.width(size, fontSmall, regular) + 16
-						w.p.text(size, rect(right(row)-sw, y, sw-10, rowH), fontSmall, regular, w.pal.TextSecond)
+						sw = w.p.width(size, w.uiSmall, regular) + 16
+						w.p.text(size, rect(right(row)-sw, y, sw-10, rowH), w.uiSmall, regular, w.pal.TextSecond)
 					}
-					tw := w.p.text(domain.FileName(e.Path), rect(x, y, max(0, right(row)-x-sw-10), rowH), fontUI, regular, w.pal.Text)
+					tw := w.p.text(domain.FileName(e.Path), rect(x, y, max(0, right(row)-x-sw-10), rowH), w.uiFont, regular, w.pal.Text)
 					hint := domain.DirName(e.Path)
 					if e.Executable() {
 						if hint == "" {
@@ -184,7 +184,7 @@ func (w *Window) openRevisionBrowser(c domain.Commit) {
 					}
 					if hint != "" && x+tw+8 < right(row)-sw-10 {
 						hx := x + tw + 8
-						w.p.text(w.p.truncateMiddle(hint, fontUI, regular, max(0, right(row)-hx-sw-12)), rect(hx, y, right(row)-hx-sw-10, rowH), fontUI, regular, w.pal.TextSecond)
+						w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, right(row)-hx-sw-12)), rect(hx, y, right(row)-hx-sw-10, rowH), w.uiFont, regular, w.pal.TextSecond)
 					}
 					w.c.HitWithOptions(id, row, e.Path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: sel == k})
 					if w.c.Clicked(id) {

@@ -447,8 +447,8 @@ func (w *Window) paintOperationBanner(r ui.Rect) ui.Rect {
 		icon = icons.Warning
 	}
 	w.p.iconIn(icon, rect(br.X+8, br.Y+6, 20, 22))
-	w.p.text(title, rect(br.X+32, br.Y+6, br.Width-40, 22), fontUI, semibold, w.pal.Text)
-	w.p.text(detail, rect(br.X+32, br.Y+26, br.Width-40, 18), fontSmall, regular, w.pal.TextMuted)
+	w.p.text(title, rect(br.X+32, br.Y+6, br.Width-40, 22), w.uiFont, semibold, w.pal.Text)
+	w.p.text(detail, rect(br.X+32, br.Y+26, br.Width-40, 18), w.uiSmall, regular, w.pal.TextMuted)
 	bx, by := br.X+32, br.Y+h-34
 	if w.readOnly() {
 		return r
@@ -497,13 +497,13 @@ func (w *Window) paintChanges(r ui.Rect) {
 	w.onKeys(idChangesList, w.changesKey)
 
 	if !rs.StatusLoaded {
-		w.p.textCenter(w.t(i18n.WorkspaceStateLoading), r, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.WorkspaceStateLoading), r, w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	if rs.Status.Clean() && len(v.rows) <= 1 {
 		ec := rect(r.X, r.Y+r.Height*0.3, r.Width, 22)
-		w.p.textCenter(w.t(i18n.WorkspaceEmptyNoChanges), ec, fontUI, regular, w.pal.TextSecond)
-		w.p.textCenter(w.t(i18n.WorkspaceEmptyWorkingTreeClean), rect(ec.X, ec.Y+22, ec.Width, 20), fontSmall, regular, w.pal.TextDisable)
+		w.p.textCenter(w.t(i18n.WorkspaceEmptyNoChanges), ec, w.uiFont, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.WorkspaceEmptyWorkingTreeClean), rect(ec.X, ec.Y+22, ec.Width, 20), w.uiSmall, regular, w.pal.TextDisable)
 		return
 	}
 	w.c.Clip(r)
@@ -546,11 +546,11 @@ func (w *Window) paintChanges(r ui.Rect) {
 					title = row.dir
 				}
 			}
-			tw := w.p.text(title, rect(x, rr.Y, r.Width-x-40, rowH), fontUI, regular, w.pal.Text)
+			tw := w.p.text(title, rect(x, rr.Y, r.Width-x-40, rowH), w.uiFont, regular, w.pal.Text)
 			if row.kind == rowGroup {
-				w.p.text(w.pluralT(row.count, i18n.WorkspaceCountFilesOne, i18n.WorkspaceCountFilesMany), rect(x+tw+8, rr.Y, 120, rowH), fontUI, regular, w.pal.TextSecond)
+				w.p.text(w.pluralT(row.count, i18n.WorkspaceCountFilesOne, i18n.WorkspaceCountFilesMany), rect(x+tw+8, rr.Y, 120, rowH), w.uiFont, regular, w.pal.TextSecond)
 			} else {
-				w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 60, rowH), fontUI, regular, w.pal.TextSecond)
+				w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 60, rowH), w.uiFont, regular, w.pal.TextSecond)
 			}
 		default:
 			e := row.entry
@@ -559,7 +559,7 @@ func (w *Window) paintChanges(r ui.Rect) {
 			x += 22
 			name := domain.FileName(e.Path)
 			fg := w.statusColor(kind)
-			tw := w.p.text(name, rect(x, rr.Y, right(rr)-x-40, rowH), fontUI, regular, fg)
+			tw := w.p.text(name, rect(x, rr.Y, right(rr)-x-40, rowH), w.uiFont, regular, fg)
 			if kind == domain.ChangeDeleted {
 				w.p.hline(x, rr.Y+rowH/2, tw, fg)
 			}
@@ -575,7 +575,7 @@ func (w *Window) paintChanges(r ui.Rect) {
 			}
 			if hint != "" {
 				hx := x + tw + 8
-				w.p.text(w.p.truncateMiddle(hint, fontUI, regular, max(0, right(rr)-hx-40)), rect(hx, rr.Y, right(rr)-hx-36, rowH), fontUI, regular, w.pal.TextSecond)
+				w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, right(rr)-hx-40)), rect(hx, rr.Y, right(rr)-hx-36, rowH), w.uiFont, regular, w.pal.TextSecond)
 			}
 		}
 		w.c.HitWithOptions(id, hl, w.rowLabel(row), ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected, Expandable: row.kind != rowFile, Expanded: row.kind != rowFile && !v.collapsed[row.key]})
@@ -1195,7 +1195,7 @@ func (w *Window) openRollback() {
 				for i := 0; i < n; i++ {
 					rr := rect(r.X+8, r.Y+2+float32(i)*22, r.Width-16, 22)
 					w.p.iconIn(fileIcon(files[i]), rect(rr.X, rr.Y, 16, 22))
-					w.p.text(files[i], rect(rr.X+22, rr.Y, rr.Width-22, 22), fontUI, regular, w.pal.Text)
+					w.p.text(files[i], rect(rr.X+22, rr.Y, rr.Width-22, 22), w.uiFont, regular, w.pal.Text)
 				}
 			})
 			if len(files) > n {
@@ -1338,17 +1338,17 @@ func (w *Window) paintCommitScope(r ui.Rect, scope commitScope, stagePaths []str
 	const iconW = 20
 	w.p.iconIn(icons.Info, rect(r.X, r.Y+2, 14, 14))
 	hint := w.commitScopeText(scope)
-	w.p.text(w.p.truncateMiddle(hint, fontSmall, regular, max(0, r.Width-iconW)),
-		rect(r.X+iconW, r.Y, r.Width-iconW, commitScopeHintH), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(w.p.truncateMiddle(hint, w.uiSmall, regular, max(0, r.Width-iconW)),
+		rect(r.X+iconW, r.Y, r.Width-iconW, commitScopeHintH), w.uiSmall, regular, w.pal.TextSecond)
 
 	warning := w.commitScopeWarning(scope)
 	label := w.t(i18n.WorkspaceButtonStageSelected)
 	bw := w.buttonWidth(label)
 	rowY := r.Y + commitScopeHintH
 	drawWarning := func(x, y, width, height float32) {
-		text := w.p.truncateMiddle(warning, fontSmall, regular, max(0, width-iconW))
+		text := w.p.truncateMiddle(warning, w.uiSmall, regular, max(0, width-iconW))
 		w.p.iconIn(icons.Warning, rect(x, y, 14, height))
-		w.p.text(text, rect(x+iconW, y, max(0, width-iconW), height), fontSmall, regular, w.pal.Warning)
+		w.p.text(text, rect(x+iconW, y, max(0, width-iconW), height), w.uiSmall, regular, w.pal.Warning)
 	}
 	inline := len(stagePaths) > 0 && warning != "" && r.Width >= commitInlinePromptW
 	if warning != "" {
@@ -1801,9 +1801,9 @@ func (w *Window) paintRemoteBanner(r ui.Rect) ui.Rect {
 	br := rect(b.X+8, b.Y+4, b.Width-16, h)
 	w.p.outline(br, 8, 1, w.pal.BannerBorder, w.pal.Banner)
 	w.p.iconIn(icons.Vcs, rect(br.X+8, br.Y+6, 20, 22))
-	w.p.text(w.t(i18n.WorkspaceBannerRemoteTitle), rect(br.X+32, br.Y+6, br.Width-40, 20), fontUI, semibold, w.pal.Text)
-	w.p.text(w.t(i18n.WorkspaceBannerRemoteBody, host), rect(br.X+32, br.Y+26, br.Width-40, 18), fontSmall, regular, w.pal.TextMuted)
-	w.p.text(w.t(i18n.WorkspaceTipReadOnly), rect(br.X+32, br.Y+44, br.Width-40, 16), fontSmall, regular, w.pal.TextDisable)
+	w.p.text(w.t(i18n.WorkspaceBannerRemoteTitle), rect(br.X+32, br.Y+6, br.Width-40, 20), w.uiFont, semibold, w.pal.Text)
+	w.p.text(w.t(i18n.WorkspaceBannerRemoteBody, host), rect(br.X+32, br.Y+26, br.Width-40, 18), w.uiSmall, regular, w.pal.TextMuted)
+	w.p.text(w.t(i18n.WorkspaceTipReadOnly), rect(br.X+32, br.Y+44, br.Width-40, 16), w.uiSmall, regular, w.pal.TextDisable)
 	return r
 }
 
@@ -1812,6 +1812,6 @@ func (w *Window) paintRemoteBanner(r ui.Rect) ui.Rect {
 // change belongs instead.
 func (w *Window) paintReadOnlyCommitMessage(r ui.Rect) {
 	inner := rect(r.X+10, r.Y+6, r.Width-20, r.Height-12)
-	w.p.text(w.t(i18n.WorkspaceRemoteCommitHint), rect(inner.X, inner.Y, inner.Width, 20), fontUI, semibold, w.pal.Text)
-	w.p.text(w.t(i18n.WorkspaceRemoteCommitBody), rect(inner.X, inner.Y+22, inner.Width, 18), fontSmall, regular, w.pal.TextMuted)
+	w.p.text(w.t(i18n.WorkspaceRemoteCommitHint), rect(inner.X, inner.Y, inner.Width, 20), w.uiFont, semibold, w.pal.Text)
+	w.p.text(w.t(i18n.WorkspaceRemoteCommitBody), rect(inner.X, inner.Y+22, inner.Width, 18), w.uiSmall, regular, w.pal.TextMuted)
 }

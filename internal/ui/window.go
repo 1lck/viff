@@ -16,6 +16,7 @@ import (
 	"viff/internal/i18n"
 	"viff/internal/platform"
 	"viff/internal/sshpath"
+	"viff/internal/storage"
 )
 
 // Window is a repository window: it owns view state (selection, scroll,
@@ -32,10 +33,17 @@ type Window struct {
 	codemapSeq uint64
 	pal        *Palette
 	theme      ui.Theme
-	p          pen
-	c          *ui.Canvas
-	size       ui.Size
-	mono       ui.MonoFace
+	// Interface text sizes, derived from the UI font size setting by
+	// applyFont. Paint passes them to text calls instead of a fixed size, so
+	// the chrome follows the setting while the diff and the console keep the
+	// editor font size.
+	uiFont  float32
+	uiSmall float32
+	uiTiny  float32
+	p       pen
+	c       *ui.Canvas
+	size    ui.Size
+	mono    ui.MonoFace
 	// tr speaks the language the settings chose.
 	tr *i18n.Translator
 	// native is the window the application opened; nil in headless runs.
@@ -193,7 +201,7 @@ func (w *Window) applyTheme() {
 	} else {
 		w.pal = LightPalette()
 	}
-	w.theme = w.pal.viewTheme()
+	w.theme = w.pal.viewTheme(w.uiFont, w.uiSmall)
 }
 
 // windowControlsStyle is the look of the minimize, maximize and close buttons
@@ -220,14 +228,28 @@ func (w *Window) windowControlsStyle() app.WindowControlsStyle {
 	}
 }
 
-// applyFont gives the chosen family to every window's interface text through
-// Viva's process-wide interface font and, when the system also lists that
-// family as fixed-pitch, to the diffs and the console. An empty EditorFont
-// hands both back to their defaults.
+// applyFont gives the chosen family and size to every window's interface text
+// through Viva's process-wide interface font and, when the system also lists
+// that family as fixed-pitch, to the diffs and the console. An empty EditorFont
+// hands both back to their defaults. The size scales only the chrome text: the
+// diff and the console keep the editor font size, and the layout metrics (rows,
+// headers, icons) stay fixed, which is why the setting has a narrow range.
 //
 // SetInterfaceFontFamily only shapes text drawn after the call, so a caller
 // that changed the setting requests a repaint afterwards.
 func (w *Window) applyFont() {
+	size := w.ws.Settings.UIFontSize
+	if size < storage.MinUIFontSize || size > storage.MaxUIFontSize {
+		// A settings object built by hand can skip sanitize; painting a zero
+		// size would draw nothing at all.
+		size = storage.DefaultUIFontSize
+	}
+	w.uiFont = size
+	// The small and tiny sizes keep the gaps they had at the default body size,
+	// so headings, hints and badges stay a step below the body text.
+	w.uiSmall = size - (defaultFontUI - defaultFontSmall)
+	w.uiTiny = size - (defaultFontUI - defaultFontTiny)
+
 	name := strings.TrimSpace(w.ws.Settings.EditorFont)
 	app.SetInterfaceFontFamily(name)
 

@@ -59,7 +59,7 @@ const (
 )
 
 func (w *Window) buttonWidth(label string) float32 {
-	return max(72, w.p.width(label, fontUI, regular)+28)
+	return max(72, w.p.width(label, w.uiFont, regular)+28)
 }
 
 // button paints an IntelliJ push button. A default button is filled with the
@@ -106,7 +106,7 @@ func (w *Window) button(id ui.ID, r ui.Rect, label string, kind btnKind, disable
 	if w.focused(id) && !disabled {
 		w.focusRing(r, radiusCtl)
 	}
-	w.p.textCenter(label, r, fontUI, regular, fg)
+	w.p.textCenter(label, r, w.uiFont, regular, fg)
 	w.c.HitWithOptions(id, r, label, ui.HitOptions{Role: ui.RoleButton, Disabled: disabled, Cursor: ui.PointerCursorDefault})
 	return !disabled && w.c.Clicked(id)
 }
@@ -117,10 +117,10 @@ func (w *Window) focusRing(r ui.Rect, radius float32) {
 
 // link paints clickable link text and returns its width.
 func (w *Window) link(id ui.ID, x, y, h float32, label string) (bool, float32) {
-	tw := w.p.width(label, fontUI, regular)
+	tw := w.p.width(label, w.uiFont, regular)
 	r := rect(x, y, tw, h)
 	c := w.pal.Link
-	w.p.text(label, r, fontUI, regular, c)
+	w.p.text(label, r, w.uiFont, regular, c)
 	if w.hovered(id) {
 		w.p.hline(x, y+h/2+8, tw, c)
 	}
@@ -155,7 +155,7 @@ func (w *Window) checkbox(id ui.ID, x, y, h float32, label string, checked, disa
 	}
 	tw := float32(0)
 	if label != "" {
-		tw = w.p.text(label, rect(x+22, y, 2000, h), fontUI, regular, fg) + 8
+		tw = w.p.text(label, rect(x+22, y, 2000, h), w.uiFont, regular, fg) + 8
 	}
 	w.c.HitWithOptions(id, rect(x, y, 22+tw, h), label, ui.HitOptions{Role: ui.RoleCheckbox, Checked: checked, Disabled: disabled})
 	return !disabled && w.c.Clicked(id)
@@ -180,7 +180,7 @@ func (w *Window) radio(id ui.ID, x, y, h float32, label string, on bool) bool {
 	if w.focused(id) {
 		w.focusRing(box, 8)
 	}
-	tw := w.p.text(label, rect(x+22, y, 2000, h), fontUI, regular, w.pal.Text) + 8
+	tw := w.p.text(label, rect(x+22, y, 2000, h), w.uiFont, regular, w.pal.Text) + 8
 	w.c.HitWithOptions(id, rect(x, y, 22+tw, h), label, ui.HitOptions{Role: ui.RoleRadio, Checked: on})
 	return w.c.Clicked(id)
 }
@@ -245,9 +245,9 @@ func (w *Window) field(id ui.ID, ed *text.Editor, r ui.Rect, o fieldOpts) bool {
 	if !platform {
 		w.c.Clip(content)
 		if value == "" {
-			w.p.text(o.placeholder, content, fontUI, regular, w.pal.TextSecond)
+			w.p.text(o.placeholder, content, w.uiFont, regular, w.pal.TextSecond)
 		} else {
-			w.p.text(value, content, fontUI, regular, fg)
+			w.p.text(value, content, w.uiFont, regular, fg)
 		}
 		if focused {
 			w.p.fill(rect(content.X, r.Y+(r.Height-16)/2, 1, 16), w.pal.Text)
@@ -261,7 +261,7 @@ func (w *Window) field(id ui.ID, ed *text.Editor, r ui.Rect, o fieldOpts) bool {
 	}
 	w.c.HitWithOptions(id, r, label, ui.HitOptions{
 		Role: ui.RoleTextField, Cursor: ui.PointerCursorText, Value: value, Disabled: o.disabled,
-		NavigationKeys: o.nav, Secure: o.secure, TextBounds: content, TextSize: fontUI, TextColor: fg,
+		NavigationKeys: o.nav, Secure: o.secure, TextBounds: content, TextSize: w.uiFont, TextColor: fg,
 	})
 	return w.c.ClickedByKey(id)
 }
@@ -290,7 +290,7 @@ func (w *Window) combo(id ui.ID, r ui.Rect, value string, disabled bool) bool {
 	if disabled {
 		fg = w.pal.TextDisable
 	}
-	w.p.text(value, rect(r.X+8, r.Y, r.Width-34, r.Height), fontUI, regular, fg)
+	w.p.text(value, rect(r.X+8, r.Y, r.Width-34, r.Height), w.uiFont, regular, fg)
 	w.p.iconIn(icons.ChevronDown, rect(right(r)-26, r.Y, 22, r.Height))
 	w.c.HitWithOptions(id, r, value, ui.HitOptions{Role: ui.RoleCombobox, Disabled: disabled})
 	return !disabled && w.c.Clicked(id)
@@ -303,7 +303,7 @@ func (w *Window) filterChip(id ui.ID, x, y, h float32, label, value string) (boo
 	if value != "" {
 		s = label + ": " + value
 	}
-	tw := w.p.width(s, fontUI, regular)
+	tw := w.p.width(s, w.uiFont, regular)
 	r := rect(x, y, tw+30, h)
 	if w.pressed(id) {
 		w.p.round(r, 6, w.pal.ToolPressed)
@@ -314,7 +314,7 @@ func (w *Window) filterChip(id ui.ID, x, y, h float32, label, value string) (boo
 	if value != "" {
 		fg = w.pal.Text
 	}
-	w.p.text(s, rect(x+8, y, tw, h), fontUI, regular, fg)
+	w.p.text(s, rect(x+8, y, tw, h), w.uiFont, regular, fg)
 	w.p.iconIn(icons.ChevronDown, rect(x+tw+8, y, 18, h))
 	w.c.HitWithOptions(id, r, s, ui.HitOptions{Role: ui.RoleCombobox, SkipFocus: true})
 	return w.c.Clicked(id), r.Width
@@ -488,15 +488,15 @@ func (w *Window) paintTooltip(full ui.Rect) {
 	short = kbdHint(short)
 	sw := float32(0)
 	if short != "" {
-		sw = w.p.width(short, fontUI, regular) + 12
+		sw = w.p.width(short, w.uiFont, regular) + 12
 	}
 	const lineH = float32(20)
 	maxWidth := max(1, min(640, full.Width-32-sw))
 	maxLines := max(1, int((full.Height-22)/lineH))
-	lines := w.c.WrapLines(nil, main, fontUI, regular, maxWidth, maxLines)
+	lines := w.c.WrapLines(nil, main, w.uiFont, regular, maxWidth, maxLines)
 	tw := float32(0)
 	for _, line := range lines {
-		tw = max(tw, w.p.width(line, fontUI, regular))
+		tw = max(tw, w.p.width(line, w.uiFont, regular))
 	}
 	r := rect(w.tipAt.X+4, w.tipAt.Y+20, tw+sw+20, float32(len(lines))*lineH+10)
 	r.X = max(full.X+6, min(r.X, right(full)-6-r.Width))
@@ -508,10 +508,10 @@ func (w *Window) paintTooltip(full ui.Rect) {
 	w.c.Shadow(r, 6, ui.ShadowStyle{OffsetY: 2, Blur: 8}, ui.Color{Alpha: 0.25})
 	w.p.outline(r, 6, 1, w.pal.PopupBorder, w.pal.Tooltip)
 	for i, line := range lines {
-		w.p.text(line, rect(r.X+10, r.Y+5+float32(i)*lineH, tw, lineH), fontUI, regular, w.pal.TooltipText)
+		w.p.text(line, rect(r.X+10, r.Y+5+float32(i)*lineH, tw, lineH), w.uiFont, regular, w.pal.TooltipText)
 	}
 	if short != "" {
-		w.p.text(short, rect(r.X+10+tw+12, r.Y+5, sw, lineH), fontUI, regular, w.pal.TextSecond)
+		w.p.text(short, rect(r.X+10+tw+12, r.Y+5, sw, lineH), w.uiFont, regular, w.pal.TextSecond)
 	}
 	w.c.PopLayer()
 }
@@ -531,10 +531,10 @@ func splitShortcut(s string) (string, string) {
 // counter paints a rounded count badge and returns its width.
 func (w *Window) counter(x, y float32, n int, bg, fg ui.Color) float32 {
 	s := itoa(n)
-	tw := w.p.width(s, fontTiny, semibold)
+	tw := w.p.width(s, w.uiTiny, semibold)
 	r := rect(x, y, max(16, tw+8), 16)
 	w.p.round(r, 8, bg)
-	w.p.textCenter(s, r, fontTiny, semibold, fg)
+	w.p.textCenter(s, r, w.uiTiny, semibold, fg)
 	return r.Width
 }
 

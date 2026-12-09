@@ -182,7 +182,7 @@ func (w *Window) paintRebaseToolbar(v *rebaseView, r ui.Rect) {
 		cur = v.rows[v.sel].action
 	}
 	for i, a := range rebaseActions {
-		bw := w.p.width(a.title, fontUI, regular) + 20
+		bw := w.p.width(a.title, w.uiFont, regular) + 20
 		id := scRebaseActions.At(i)
 		disabled := v.sel < 0 || ((a.action == gitcli.RebaseSquash || a.action == gitcli.RebaseFixup) && v.sel <= v.firstKept())
 		br := rect(x, r.Y+3, bw, 26)
@@ -208,7 +208,7 @@ func (w *Window) paintRebaseToolbar(v *rebaseView, r ui.Rect) {
 		w.after(func() { v.move(1) })
 	}
 	x += actionSize + 10
-	if w.button(scRebaseActions.At(12), rect(x, r.Y+3, w.p.width("Reset", fontUI, regular)+20, 26), "Reset", btnBorderless, !v.changed()) {
+	if w.button(scRebaseActions.At(12), rect(x, r.Y+3, w.p.width("Reset", w.uiFont, regular)+20, 26), "Reset", btnBorderless, !v.changed()) {
 		w.after(v.reset)
 	}
 }
@@ -281,20 +281,20 @@ func (w *Window) paintRebaseList(v *rebaseView, r ui.Rect) {
 		case gitcli.RebaseDrop:
 			ac, fg = w.pal.TextDisable, w.pal.TextDisable
 		}
-		w.p.text(title, rect(rr.X+10, y, actW, rebaseRowH), fontUI, semibold, ac)
+		w.p.text(title, rect(rr.X+10, y, actW, rebaseRowH), w.uiFont, semibold, ac)
 		hx := rr.X + 10 + actW
-		w.p.monoText(domain.ShortHash(row.c.Hash), rect(hx, y, 80, rebaseRowH), fontSmall+0.5, w.pal.TextSecond)
+		w.p.monoText(domain.ShortHash(row.c.Hash), rect(hx, y, 80, rebaseRowH), w.uiSmall+0.5, w.pal.TextSecond)
 		subject := row.c.Subject
 		if row.action == gitcli.RebaseReword {
 			subject, _, _ = strings.Cut(row.msg.String(), "\n")
 		}
 		sx := hx + 80
-		aw := w.p.width(row.c.Author, fontSmall, regular)
-		tw := w.p.text(subject, rect(sx, y, right(rr)-sx-aw-20, rebaseRowH), fontUI, regular, fg)
+		aw := w.p.width(row.c.Author, w.uiSmall, regular)
+		tw := w.p.text(subject, rect(sx, y, right(rr)-sx-aw-20, rebaseRowH), w.uiFont, regular, fg)
 		if row.action == gitcli.RebaseDrop {
 			w.p.hline(sx, y+rebaseRowH/2, tw, w.pal.TextDisable)
 		}
-		w.p.text(row.c.Author, rect(right(rr)-aw-10, y, aw+2, rebaseRowH), fontSmall, regular, w.pal.TextSecond)
+		w.p.text(row.c.Author, rect(right(rr)-aw-10, y, aw+2, rebaseRowH), w.uiSmall, regular, w.pal.TextSecond)
 		w.c.HitWithOptions(id, rr, subject, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: v.sel == i})
 		if w.c.Clicked(id) {
 			i := i
@@ -331,7 +331,7 @@ func (w *Window) paintRebaseMessage(v *rebaseView, r ui.Rect) {
 	if row.action != gitcli.RebaseReword {
 		label += " (choose Reword to edit)"
 	}
-	w.p.text(label, rect(r.X, r.Y, r.Width, 18), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(label, rect(r.X, r.Y, r.Width, 18), w.uiSmall, regular, w.pal.TextSecond)
 	mr := rect(r.X, r.Y+22, r.Width, r.Height-22)
 	if row.action != gitcli.RebaseReword {
 		w.p.outline(mr, radiusCtl, 1, w.pal.ControlBorder, w.pal.IslandAlt)
@@ -340,7 +340,7 @@ func (w *Window) paintRebaseMessage(v *rebaseView, r ui.Rect) {
 			if y+18 > bottom(mr) {
 				break
 			}
-			w.p.text(l, rect(mr.X+8, y, mr.Width-16, 18), fontUI, regular, w.pal.TextMuted)
+			w.p.text(l, rect(mr.X+8, y, mr.Width-16, 18), w.uiFont, regular, w.pal.TextMuted)
 			y += 18
 		}
 		return

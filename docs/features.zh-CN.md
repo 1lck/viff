@@ -59,7 +59,7 @@
 - **推送和更新**：推送对话框列出待推送的提交，可选推送标签和 force-with-lease；更新支持 merge、rebase 或只允许快进，Update Project 对话框里的“不再询问”勾选后，⌘T 直接用记住的方式更新并以通知反馈（设置 Git 页的“询问更新方式”可改回，恢复每次询问）；也支持 Fetch、后台定时 Fetch 和管理远程仓库。
 - **推送变体**：日志右键“Push Up to Commit…”把某个历史提交及其之前的提交推到远端分支；分支弹窗“Push to Another Remote…”把 HEAD 推到别的远端或分支名；标签菜单可以只删除远端标签（本地标签保留）。非 fast-forward 默认被 Git 拒绝并显示原文，强制推送需显式勾选 force-with-lease。
 - **更新未检出的分支**：分支弹窗里非当前分支的本地分支有“Update from Remote”，快进到远端同名分支并说明前进了几个提交；分叉时拒绝且分支不变。浅克隆时 Git 工具窗口的 ⋯ 菜单会多出“Fetch Full History (Unshallow)”。
-- **设置对话框**：分组标题（外观、行为、Git 可执行文件、Subversion 可执行文件、工具、诊断、更新、字体、搜索）可点击折叠；内容比窗口高时正文自动改为可滚动的区域并显示滚动条，OK / Cancel 固定在窗口内始终可点，滚轮与 PageUp / PageDown 都能滚动，Tab 到视野外的字段时正文会跟随滚动。分组标题前的展开/收起指示使用与项目树一致的矢量箭头。行为分组的「时间格式」在 24 小时制（默认）与 12 小时制（带 AM/PM）之间切换，作用于提交列表、提交详情、blame 提示、通知与命令控制台；时间一律按本机时区显示，见 [0041](decisions/0041-commit-time-and-clock-format.md)。
+- **设置对话框**：分组标题（外观、行为、Git 可执行文件、Subversion 可执行文件、工具、诊断、更新、字体、搜索）可点击折叠；内容比窗口高时正文自动改为可滚动的区域并显示滚动条，OK / Cancel 固定在窗口内始终可点，滚轮与 PageUp / PageDown 都能滚动，Tab 到视野外的字段时正文会跟随滚动。分组标题前的展开/收起指示使用与项目树一致的矢量箭头。行为分组的「时间格式」在 24 小时制（默认）与 12 小时制（带 AM/PM）之间切换，作用于提交列表、提交详情、blame 提示、通知与命令控制台；时间一律按本机时区显示，见 [0041](decisions/0041-commit-time-and-clock-format.md)。外观分组的「编辑器字号」控制 diff、文件查看器与控制台；字体分组在「界面字体」下方的「界面字号」（10–18，默认 13）只缩放窗口文字，保存后立即生效，见 [0058](decisions/0058-ui-font-size.md)。
 - **Git 设置**：设置对话框的 Git 页可以指定 SSH 命令、GPG 程序、签名格式（Git 默认 / OpenPGP / SSH）、签名密钥、默认签名提交与 credential helper，也可以关掉“询问更新方式”让更新不再逐次询问；保存后对下一次 Git 调用立即生效，不改写仓库或全局 Git 配置。
 - **终端工具窗**：左侧 stripe 的终端图标或 ⌥F12 在底部打开，当前目录是打开的仓库。支持多标签页（标题栏 `+` 或 ⇧⌘T / Ctrl+Shift+T 新建，最多 12 个标签；点击标签或 ⇧⌘[ / ⇧⌘]、Ctrl+Shift+[ / Ctrl+Shift+] 切换；标签上的 `×` 或 macOS `⌘W` 关闭当前标签，只剩一个标签时 `⌘W` 改为隐藏面板；标签栏溢出时始终保持当前标签可见）、5000 行回看、滚轮与滚动条、拖选复制、粘贴（含 bracketed paste）、清屏、重启与拖动高度；隐藏工具窗或切换仓库不结束 shell；重启、关闭项目（有运行中的 shell 时先确认）或关闭窗口才结束进程。实现与边界见 [0028](decisions/0028-integrated-terminal.md) 与 [0053](decisions/0053-terminal-tabs.md)。
 - **通知**：右下角气泡（成功消息 10 秒后自动隐藏），以及通知工具窗口。对话框打开期间不画气泡：气泡绘制在窗口内容之上，会盖住并吞掉对话框按钮的点击；通知不会丢，关掉对话框后按完整时长重新显示。
@@ -114,7 +114,7 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
 
 - 多仓库写入操作只针对当前仓库；非活动仓库在打开总览或手动刷新时更新。Project 面板的 Workspace 分组只做导航与切换，非活动仓库不加载文件树，也不提供跨仓库提交/推送，见 [0046](decisions/0046-multi-repository-projects.md)。ChangeList 是文件分组，不提供独立索引或跨仓库提交，见 [0020](decisions/0020-repositories-changelists.md)。从父目录发现仓库按名称跳过依赖/构建目录，默认深度 4、目录 2000、仓库 200；超出或跳过时对话框会提示，见 [0036](decisions/0036-repository-discovery.md)。
 - 已在 macOS，以及 Windows Server 2022 x64（Git 2.56.0.windows.4）上验证 Git 功能和 Viva 无头界面；Windows 10/11 的实际桌面交互、输入法及安装分发尚未验收。Linux 和 Windows 的文件监听仍是轮询，见 [0003](decisions/0003-file-watching.md)。
-- 界面字体默认为系统字体（SF Pro），没有使用 Inter；设置里可分别选择「界面字体」（全部已安装族）与「diff 字体」（仅等宽族，用于 diff、控制台与哈希），见 [0002](decisions/0002-fonts.md)。
+- 界面字体默认为系统字体（SF Pro），没有使用 Inter；设置里可分别选择「界面字体」（全部已安装族）与「diff 字体」（仅等宽族，用于 diff、控制台与哈希），见 [0002](decisions/0002-fonts.md)。界面字号只能单独调整文字大小（10–18，默认 13），不缩放行高、图标与面板：整体 UI 缩放（`UIScale`）尚未接入真实布局，见 [0058](decisions/0058-ui-font-size.md)。
 - 冲突结果栏可编辑，但只覆盖 UTF-8、1 MiB 以内、标记完整可解析的文本冲突；二进制、过大、子模块、符号链接、远端/只读仓库、Subversion 以及不可靠标记仍只读，需要外部编辑器。逐块接受只改缓冲区，保存前不会写盘；结果栏的撤销历史在保存或重新加载后清空。不做 Base 共同祖先栏、一键应用非冲突改动和四栏布局（issue #89 仍开放），见 [0051](decisions/0051-editable-conflict-result.md)。Copy for AI 只写系统剪贴板，不调用模型、不发网络请求；单块 200 行 / 20 KB、全文 200 KB 截断，见 [0032](decisions/0032-ai-conflict-context.md)。
 - 撤销只在当前会话、当前仓库生效，保留最近 20 条；首次提交、reword/squash/drop、冲突后 continue、reset --soft/--mixed 的撤销不支持，也没有 redo，见 [0030](decisions/0030-undo.md)。
 - 网页链接不做 OAuth/API：未知主机的页面布局按 GitHub 猜测，Bitbucket 不生成比较与创建 PR 页面，未推送的分支由服务端提示不存在，见 [0029](decisions/0029-pr-links.md)。

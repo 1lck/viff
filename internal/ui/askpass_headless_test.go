@@ -49,7 +49,7 @@ func TestAskpassSecretDialogDarkAndLight(t *testing.T) {
 				f.ws.Settings.Theme = "light"
 				f.win.pal = LightPalette()
 			}
-			f.win.theme = f.win.pal.viewTheme()
+			f.win.applyTheme()
 			f.start(1000, 680)
 			f.win.openRepo(f.dir)
 			f.settle()
