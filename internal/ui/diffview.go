@@ -434,11 +434,7 @@ func (w *Window) paintPane(t *diffTab, r ui.Rect, old bool, top float32, gutter 
 			if i < len(syn) {
 				spans = syn[i]
 			}
-			runs = w.runsFor(s, spans, runs, w.pal.EditorText)
-			cells := float32(displayCells(s))
-			w.c.Clip(tr)
-			w.c.LabelRuns(s, rect(tr.X+6-t.x, y, cells*cellW+cellW, lineH), style, cellW, runs)
-			w.c.Unclip()
+			runs = w.paintCodeLine(s, spans, runs, style, tr, y, t.x, cellW, lineH)
 		}
 		if selecting {
 			w.paintTextCaret(t, textID, i, disp[i], tr, y, cellW, lineH)
@@ -832,10 +828,7 @@ func (w *Window) paintUnified(t *diffTab, r ui.Rect) {
 			w.paintTextSelection(t, idDiffText, i, disp, tr, y, cellW, lineH)
 		}
 		if disp != "" {
-			runs = w.runsFor(disp, spans, runs, w.pal.EditorText)
-			w.c.Clip(tr)
-			w.c.LabelRuns(disp, rect(tr.X+6-t.x, y, float32(displayCells(disp)+1)*cellW, lineH), style, cellW, runs)
-			w.c.Unclip()
+			runs = w.paintCodeLine(disp, spans, runs, style, tr, y, t.x, cellW, lineH)
 			if t.textSel.kind == selUnified {
 				w.paintTextCaret(t, idDiffText, i, disp, tr, y, cellW, lineH)
 			}

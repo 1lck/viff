@@ -347,7 +347,38 @@ func (w *Window) tokColor(k tokKind) ui.Color {
 	return p.EditorText
 }
 
-// runsFor converts spans of an expanded line into grid runs covering it. Runs
+// paintCodeLine splits long lines at whole characters. Viva's Windows backend
+// rasterizes a grid label at its full width even when the canvas clips it.
+func (w *Window) paintCodeLine(s string, spans []span, runs []ui.TextRun, style ui.TextStyle, tr ui.Rect, y, scrollX, cellW, lineH float32) []ui.TextRun {
+	// Reserve one cell for overhang and one for rounding to logical pixels.
+	const maxTexturePixels = 16384
+	cols := max(2, int(maxTexturePixels/(cellW*w.c.PixelScale()))-2)
+	origin := tr.X + 6 - scrollX
+	w.c.Clip(tr)
+	for start, col := 0, 0; start < len(s); {
+		x := origin + float32(col)*cellW
+		if x >= right(tr) {
+			break
+		}
+		end := len(s)
+		if end-start > cols { // a display cell takes at least one byte
+			end = start + cellOffset(s[start:], cols)
+		}
+		part := s[start:end]
+		cells := displayCells(part)
+		width := float32(cells+1) * cellW
+		if x+width > tr.X {
+			runs = w.runsFor(s, start, end, spans, runs, style.Color)
+			w.c.LabelRuns(part, rect(x, y, width, lineH), style, cellW, runs)
+		}
+		col += cells
+		start = end
+	}
+	w.c.Unclip()
+	return runs
+}
+
+// runsFor converts spans of an expanded line into grid runs for s[start:end]. Runs
 // split at every non-ASCII character as well as at colour changes: Viva puts a
 // run's glyphs on the fixed-pitch cell grid only when the run is all printable
 // ASCII or a single character (see ui.TextRun), and every other run follows the
@@ -355,11 +386,12 @@ func (w *Window) tokColor(k tokKind) ui.Color {
 // copy all count display cells, a run that mixed ASCII and wide text would draw
 // glyphs the selection no longer lines up with (#126). Control characters were
 // already expanded to printable text (expandLine).
-func (w *Window) runsFor(s string, spans []span, dst []ui.TextRun, base ui.Color) []ui.TextRun {
+func (w *Window) runsFor(s string, start, end int, spans []span, dst []ui.TextRun, base ui.Color) []ui.TextRun {
 	dst = dst[:0]
 	col := int32(0)
 	emit := func(a, b int, c ui.Color, italic bool) {
-		for i := a; i < b; {
+		b = min(b, end)
+		for i := max(a, start); i < b; {
 			r, size := utf8.DecodeRuneInString(s[i:b])
 			if r >= 0x20 && r < 0x7f {
 				// Coalesce printable ASCII: each byte is one character on one cell,

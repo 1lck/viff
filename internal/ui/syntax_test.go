@@ -11,7 +11,7 @@ func TestRunsForSplitsNonASCIIAndPreservesCommentItalics(t *testing.T) {
 	line := `// note: “，逐项绑定该版” ok`
 	spans := []span{{start: 0, end: len(line), kind: tkComment}}
 
-	runs := w.runsFor(line, spans, nil, w.pal.EditorText)
+	runs := w.runsFor(line, 0, len(line), spans, nil, w.pal.EditorText)
 	if len(runs) == 0 {
 		t.Fatal("runsFor returned no runs")
 	}
@@ -58,13 +58,24 @@ func TestRunsForSplitsNonASCIIAndPreservesCommentItalics(t *testing.T) {
 	}
 }
 
+func TestRunsForSliceInsideComment(t *testing.T) {
+	w := &Window{pal: DarkPalette()}
+	line := "// a界b tail"
+	spans := []span{{start: 0, end: len(line), kind: tkComment}}
+	runs := w.runsFor(line, len("// a"), len("// a界b"), spans, nil, w.pal.EditorText)
+	if len(runs) != 2 || runs[0].Column != 0 || runs[0].Bytes != 3 || runs[0].Cells != 2 ||
+		runs[1].Column != 2 || runs[1].Bytes != 1 || !runs[0].Italic || !runs[1].Italic {
+		t.Fatalf("comment slice lost its grid position or style: %+v", runs)
+	}
+}
+
 func TestRunsForCapsLongASCIIRunsAndIgnoresMalformedSpans(t *testing.T) {
 	w := &Window{pal: DarkPalette()}
 	line := strings.Repeat("a", 300) + "世界"
 	// Include an inverted span (start > end) to verify runsFor ignores it cleanly.
 	spans := []span{{start: 10, end: 5, kind: tkKeyword}, {start: 2, end: 6, kind: tkKeyword}}
 
-	runs := w.runsFor(line, spans, nil, w.pal.EditorText)
+	runs := w.runsFor(line, 0, len(line), spans, nil, w.pal.EditorText)
 	off, col := 0, int32(0)
 	for _, run := range runs {
 		if run.Bytes > 256 {

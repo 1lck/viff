@@ -109,6 +109,46 @@ func dragDiffHScrollBar(t *testing.T, f *uiFixture, bar ui.Rect, dx float32) {
 	}
 }
 
+// A canvas clip alone leaves Viva rasterizing the full grid line on Windows.
+func TestCommitDiffLongLineTexture(t *testing.T) {
+	f := newUIFixture(t)
+	f.write("Wide.cs", "// short\n")
+	f.commit("Add example", "2026-10-14T09:00:00")
+	f.write("Wide.cs", "// BEGIN-"+strings.Repeat("abc界", 1200)+"-END\n")
+	f.commit("Expand example", "2026-10-14T10:00:00")
+	f.start(1280, 800)
+	f.win.openRepo(f.dir)
+	f.settle()
+	if err := f.s.ClickLabel("Expand example"); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if err := f.s.ClickLabel("Wide.cs"); err != nil {
+		t.Fatal(err)
+	}
+	f.settleTab()
+
+	tab := f.win.ed.cur()
+	check := func(marker, offscreen string) {
+		t.Helper()
+		if _, err := f.s.Image(); err != nil {
+			t.Fatalf("render %s: %v", marker, err)
+		}
+		if !f.s.HasText(marker) || f.s.HasText(offscreen) {
+			t.Fatalf("expected only the %s end at offset %v", marker, tab.x)
+		}
+	}
+	for _, unified := range []bool{false, true} {
+		f.win.ws.Settings.DiffUnified = unified
+		tab.x = 0
+		diffHScrollPaint(t, f)
+		check("BEGIN-", "-END")
+		tab.x = 1e9 // let the diff clamp to its right edge
+		diffHScrollPaint(t, f)
+		check("-END", "BEGIN-")
+	}
+}
+
 func TestDiffHorizontalScrollBarSideBySide(t *testing.T) {
 	f := newUIFixture(t)
 	f.start(1440, 900)
