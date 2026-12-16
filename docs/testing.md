@@ -23,6 +23,13 @@ remotes; they do not authenticate to public Git hosting.
 不会启动应用窗口，但仍需要平台渲染后端。测试使用临时仓库、隔离配置和本地临时远端，
 不测试公网 Git 托管服务的登录过程。
 
+`TestCommitDiffLongLineTexture` opens a long line from the commit log and renders
+both ends in split and unified diffs. The editor splits the line into labels at
+character boundaries to stay within the Windows texture limit.
+
+`TestCommitDiffLongLineTexture` 从提交日志打开包含超长行的文件，在并排和统一差异视图中
+分别渲染行首与行尾。编辑器按完整字符分段绘制，避免超出 Windows 的纹理尺寸上限。
+
 The Subversion adapter's tests need an `svn` client on `PATH`, plus `svnadmin` for
 the `file://` fixtures they create; `VIFF_SVN` and `VIFF_SVNADMIN` override the
 lookup, which is what a Windows install outside `PATH` needs. Without a client
