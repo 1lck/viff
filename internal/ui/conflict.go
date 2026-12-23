@@ -11,17 +11,18 @@ import (
 
 // conflictPane is one column of the conflict viewer.
 type conflictPane struct {
-	title string
-	disp  []string
-	syn   [][]span
-	mark  []uint8 // per line: 0 plain, 1 changed vs base, 2 conflict body, 3 marker line
+	title    string
+	disp     []string
+	syn      [][]span
+	mark     []uint8 // per line: 0 plain, 1 changed vs base, 2 conflict body, 3 marker line
+	maxCells int
 }
 
-// The per-block resolve controls, the Result editor and the copy actions for an
-// external AI tool have an identity scope of their own, made in init so the
-// shared tree (ids.go) already has its features, and declared in this file
-// rather than in ids.go: the conflict viewer's read-only identities stay
-// unchanged.
+// The per-block resolve controls, the Result editor, the copy actions for an
+// external AI tool and the Base pane toggle/splitter have an identity scope of
+// their own, made in init so the shared tree (ids.go) already has its features,
+// and declared in this file rather than in ids.go: the conflict viewer's
+// read-only identities stay unchanged.
 var (
 	scConflictResolve   ui.Scope
 	idResolveOurs       ui.ID
@@ -32,6 +33,8 @@ var (
 	idConflictText      ui.ID
 	idConflictSave      ui.ID
 	idConflictRevert    ui.ID
+	idConflictBase      ui.ID
+	idConflictBaseSplit ui.ID
 )
 
 func init() {
@@ -44,6 +47,26 @@ func init() {
 	idConflictText = scConflictResolve.ID(tree.Name("result"))
 	idConflictSave = scConflictResolve.ID(tree.Name("save"))
 	idConflictRevert = scConflictResolve.ID(tree.Name("revert"))
+	idConflictBase = scConflictResolve.ID(tree.Name("base-toggle"))
+	idConflictBaseSplit = scConflictResolve.ID(tree.Name("base-split"))
+}
+
+// conflictHasBase reports whether cv carries a displayable text stage-1
+// (common ancestor) file.
+func conflictHasBase(cv *vapp.ConflictView) bool {
+	if cv == nil {
+		return false
+	}
+	c := cv.Base.Content
+	return c.Exists && cv.Base.Text && !c.Binary && !c.TooLarge && !c.Symlink && !c.Submodule
+}
+
+func paneMaxCells(disp []string) int {
+	m := 0
+	for _, l := range disp {
+		m = max(m, displayCells(l))
+	}
+	return m
 }
 
 func (w *Window) conflictPanes(t *diffTab) []conflictPane {
@@ -52,6 +75,7 @@ func (w *Window) conflictPanes(t *diffTab) []conflictPane {
 		p := conflictPane{title: title, disp: expandAll(s)}
 		p.syn = highlight(t.src.Path, p.disp)
 		p.mark = make([]uint8, len(p.disp))
+		p.maxCells = paneMaxCells(p.disp)
 		if base != nil {
 			for _, b := range domain.DiffLines(base, s, domain.WhitespaceExact, 0) {
 				for k := b.NewStart; k < min(b.NewEnd, len(s)); k++ {
@@ -72,14 +96,34 @@ func (w *Window) conflictPanes(t *diffTab) []conflictPane {
 		// While the Result pane edits, its buffer is the truth: markers,
 		// highlighting and line numbers move with what the user typed.
 		e.refresh()
-		cur = conflictPane{title: w.t(i18n.ConflictLabelResult), disp: expandAll(e.lines)}
-		cur.syn = highlight(t.src.Path, cur.disp)
-		cur.mark = conflictMarks(len(cur.disp), e.markers)
+		disp := expandAll(e.lines)
+		cur = conflictPane{
+			title:    w.t(i18n.ConflictLabelResult),
+			disp:     disp,
+			syn:      highlight(t.src.Path, disp),
+			mark:     conflictMarks(len(disp), e.markers),
+			maxCells: e.maxCells,
+		}
 	} else {
 		cur = mk(w.t(i18n.ConflictLabelResult), cv.Current.Lines, nil)
 		cur.mark = conflictMarks(len(cur.disp), cv.Markers)
 	}
 	return []conflictPane{ours, cur, theirs}
+}
+
+func (w *Window) conflictBasePane(t *diffTab) (conflictPane, bool) {
+	cv := t.res.Conflict
+	if !conflictHasBase(cv) {
+		return conflictPane{}, false
+	}
+	disp := expandAll(cv.Base.Lines)
+	return conflictPane{
+		title:    w.t(i18n.ConflictLabelBase),
+		disp:     disp,
+		syn:      highlight(t.src.Path, disp),
+		mark:     make([]uint8, len(disp)),
+		maxCells: paneMaxCells(disp),
+	}, true
 }
 
 // conflictMarks shades conflict bodies and marker lines. The same function
@@ -138,13 +182,55 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 	} else {
 		t.conflictBlock = 0
 	}
+	hasBase := conflictHasBase(cv)
 	dirty := t.cedit != nil && t.cedit.dirty
 	diskResolved := cv.Resolved || (cv.Conflict.Kind.Textual() && len(cv.Markers.Blocks) == 0 && cv.Current.Content.Exists)
 	resolved := diskResolved && !dirty
+	// Measure the action row before sizing the banner so the Base toggle can
+	// wrap cleanly instead of colliding with the right-hand navigation on
+	// narrow windows.
+	label := w.t(i18n.ConflictActionMarkAsResolved)
+	bw := w.buttonWidth(label)
+	var saveLabel, revertLabel string
+	var sw, rw float32
+	if resolvable {
+		saveLabel = w.t(i18n.ConflictActionSave)
+		sw = w.buttonWidth(saveLabel)
+		revertLabel = w.t(i18n.ConflictActionRevert)
+		rw = w.buttonWidth(revertLabel)
+	}
+	ow := w.buttonWidth(w.t(i18n.ConflictActionOpenEditor))
+	cw := w.buttonWidth(w.t(i18n.ConflictActionCopyPath))
+	aiLabel := w.t(i18n.ConflictActionCopyForAI)
+	aiw := w.buttonWidth(aiLabel)
+	baseLabel := w.t(i18n.ConflictActionShowBase)
+	if t.showBase && hasBase {
+		baseLabel = w.t(i18n.ConflictActionHideBase)
+	}
+	baseW := w.buttonWidth(baseLabel)
+	innerW := r.Width - 20
+	navLeft := r.X + 10 + innerW - 8
+	var navCount string
+	var navCountW float32
+	if n > 0 {
+		navCount = w.t(i18n.ConflictCount, itoa(t.conflictBlock+1), itoa(n))
+		navCountW = w.p.width(navCount, w.uiFont, regular)
+		navLeft = r.X + 10 + innerW - 8 - actionSize - (actionSize + 2) - navCountW - 10
+	}
+	row1BeforeAI := r.X + 10 + 34 + bw + 8
+	if resolvable {
+		row1BeforeAI += sw + 8 + rw + 8
+	}
+	row1BeforeAI += ow + 8 + cw + 8
+	aiWrap := row1BeforeAI+aiw > navLeft-8
+	baseWrap := aiWrap || row1BeforeAI+aiw+8+baseW > navLeft-8
 	// Banner.
 	bh := float32(88)
+	if baseWrap {
+		bh += 32
+	}
 	if resolvable {
-		bh = 122 // room for the per-block accept row
+		bh += 34 // room for the per-block accept row
 	}
 	br := splitTop(&r, bh)
 	inner := rect(br.X+10, br.Y+8, br.Width-20, bh-16)
@@ -191,8 +277,6 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		w.p.text(sub, rect(sx, inner.Y+8, right(inner)-sx-12, 22), w.uiFont, regular, w.pal.TextMuted)
 	}
 	bx, by := inner.X+34, inner.Y+38
-	label := w.t(i18n.ConflictActionMarkAsResolved)
-	bw := w.buttonWidth(label)
 	stageDisabled := w.readOnly() || dirty || !resolved && cv.Conflict.Kind.Textual()
 	if w.button(idConflictStage, rect(bx, by, bw, 26), label, btnDefault, stageDisabled) {
 		p := t.src.Path
@@ -206,22 +290,17 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 	}
 	bx += bw + 8
 	if resolvable {
-		saveLabel := w.t(i18n.ConflictActionSave)
-		sw := w.buttonWidth(saveLabel)
 		if w.button(idConflictSave, rect(bx, by, sw, 26), saveLabel, btnNormal, !dirty || t.cedit.saving || t.busy || t.loading) {
 			w.after(func() { w.saveConflict(t) })
 		}
 		w.tip(idConflictSave, w.t(i18n.ConflictTipSave))
 		bx += sw + 8
-		revertLabel := w.t(i18n.ConflictActionRevert)
-		rw := w.buttonWidth(revertLabel)
 		if w.button(idConflictRevert, rect(bx, by, rw, 26), revertLabel, btnBorderless, !dirty || t.cedit.saving || t.busy || t.loading) {
 			w.after(func() { w.revertConflict(t) })
 		}
 		w.tip(idConflictRevert, w.t(i18n.ConflictTipRevert))
 		bx += rw + 8
 	}
-	ow := w.buttonWidth(w.t(i18n.ConflictActionOpenEditor))
 	if w.button(idConflictOpen, rect(bx, by, ow, 26), w.t(i18n.ConflictActionOpenEditor), btnNormal, w.readOnly() || !cv.Current.Content.Exists) {
 		p := t.src.Path
 		line := 0
@@ -231,7 +310,6 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		w.after(func() { w.openExternal(p, line) })
 	}
 	bx += ow + 8
-	cw := w.buttonWidth(w.t(i18n.ConflictActionCopyPath))
 	if w.button(idConflictCopy, rect(bx, by, cw, 26), w.t(i18n.ConflictActionCopyPath), btnBorderless, false) {
 		full := w.repoPath(t.src.Path)
 		w.after(func() { w.copyText(full) })
@@ -240,15 +318,33 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 	// The conflict context goes to the user's own assistant through the
 	// clipboard: Viff starts no request and calls no model. It is offered
 	// exactly when the text behind the accept controls can be trusted.
-	aiLabel := w.t(i18n.ConflictActionCopyForAI)
-	aiw := w.buttonWidth(aiLabel)
-	if w.button(idConflictCopyAI, rect(bx, by, aiw, 26), aiLabel, btnNormal, !canCopy || t.busy || t.loading) {
+	aiX, aiY := bx, by
+	if aiWrap {
+		aiX, aiY = inner.X+34, by+32
+	}
+	if w.button(idConflictCopyAI, rect(aiX, aiY, aiw, 26), aiLabel, btnNormal, !canCopy || t.busy || t.loading) {
 		w.after(func() { w.copyConflictForAI(t, vapp.ConflictContextAll) })
 	}
 	if canCopy {
 		w.tip(idConflictCopyAI, w.t(i18n.ConflictTipCopyForAI))
 	} else {
 		w.tip(idConflictCopyAI, w.t(i18n.ConflictTipCopyNothing))
+	}
+	baseX, baseY := aiX+aiw+8, aiY
+	if baseWrap && !aiWrap {
+		baseX, baseY = inner.X+34, by+32
+	}
+	baseKind := btnNormal
+	if t.showBase && hasBase {
+		baseKind = btnDefault
+	}
+	if w.button(idConflictBase, rect(baseX, baseY, baseW, 26), baseLabel, baseKind, !hasBase) {
+		w.after(func() { t.showBase = !t.showBase })
+	}
+	if hasBase {
+		w.tip(idConflictBase, w.t(i18n.ConflictTipShowBase))
+	} else {
+		w.tip(idConflictBase, w.t(i18n.ConflictTipNoBase))
 	}
 	// Conflict navigation.
 	if n > 0 {
@@ -260,16 +356,18 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		if w.action(scConflictNav.At(0), nx, by, icons.Up, w.t(i18n.ConflictActionPrevious), actOpts{disabled: t.conflictBlock == 0}) {
 			w.after(func() { t.conflictBlock--; w.scrollToConflict(t) })
 		}
-		s := w.t(i18n.ConflictCount, itoa(t.conflictBlock+1), itoa(n))
-		sw := w.p.width(s, w.uiFont, regular)
-		w.p.text(s, rect(nx-sw-10, by, sw+2, 26), w.uiFont, regular, w.pal.TextMuted)
+		w.p.text(navCount, rect(nx-navCountW-10, by, navCountW+2, 26), w.uiFont, regular, w.pal.TextMuted)
 	}
 	// Per-block resolution: accepting a side edits the Result buffer, not the
 	// file on disk. Save is the only write path and the only stale check.
 	if resolvable && n > 0 {
 		rx := inner.X + 34
+		acceptY := inner.Y + 72
+		if baseWrap {
+			acceptY += 32
+		}
 		label := w.t(i18n.ConflictAcceptTitle, itoa(t.conflictBlock+1), itoa(n))
-		w.p.text(label, rect(rx, inner.Y+72, 230, 26), w.uiFont, regular, w.pal.TextMuted)
+		w.p.text(label, rect(rx, acceptY, 230, 26), w.uiFont, regular, w.pal.TextMuted)
 		rx += 240
 		disabled := t.busy || t.loading || w.readOnly() || !t.cedit.markers.Reliable
 		choices := []struct {
@@ -284,7 +382,7 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		}
 		for _, c := range choices {
 			cw := w.buttonWidth(c.label)
-			if w.button(c.id, rect(rx, inner.Y+72, cw, 26), c.label, btnNormal, disabled) {
+			if w.button(c.id, rect(rx, acceptY, cw, 26), c.label, btnNormal, disabled) {
 				choice := c.choice
 				w.after(func() { w.acceptConflictBlock(t, choice) })
 			}
@@ -296,7 +394,7 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		cbLabel := w.t(i18n.ConflictActionCopyBlock)
 		cbw := w.buttonWidth(cbLabel)
 		if cx := right(inner) - 8 - cbw; cx > rx+8 {
-			if w.button(idConflictCopyBlock, rect(cx, inner.Y+72, cbw, 26), cbLabel, btnBorderless, disabled) {
+			if w.button(idConflictCopyBlock, rect(cx, acceptY, cbw, 26), cbLabel, btnBorderless, disabled) {
 				w.after(func() { w.copyConflictForAI(t, t.conflictBlock) })
 			}
 			w.tip(idConflictCopyBlock, w.t(i18n.ConflictTipCopyBlock))
@@ -309,8 +407,27 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 	if t.unified == nil {
 		t.unified = []uline{} // marks the panes as prepared
 	}
-	panes := w.conflictPanesCached(t)
-	titles := splitTop(&r, 28)
+	panes, basePane, hasBase := w.conflictPanesCached(t)
+	showBase := t.showBase && hasBase
+	fullBody := r
+	var baseRect, baseTitles, baseBody ui.Rect
+	var baseRatio, baseH float32
+	if showBase {
+		baseRatio = t.baseRatio
+		if baseRatio <= 0 {
+			baseRatio = 0.30
+		}
+		if r.Height >= 220 {
+			baseH = clampF(r.Height*baseRatio, 100, max(100, r.Height*0.5))
+		} else {
+			baseH = clampF(r.Height*baseRatio, 0, r.Height*0.5)
+		}
+		baseRect = splitBottom(&r, baseH)
+		r.Height = max(0, r.Height-1)
+		baseBody = baseRect
+		baseTitles = splitTop(&baseBody, min(28, baseBody.Height))
+	}
+	titles := splitTop(&r, min(28, r.Height))
 	w.p.fill(titles, w.pal.IslandAlt)
 	w.p.hline(titles.X, bottom(titles)-1, titles.Width, w.pal.Border)
 	gap := float32(1)
@@ -321,16 +438,42 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		maxLines = max(maxLines, len(p.disp))
 	}
 	content := float32(maxLines+3) * lineH
+	if showBase {
+		maxLines = max(maxLines, len(basePane.disp))
+		baseContent := float32(len(basePane.disp)+3) * lineH
+		if baseBody.Height > 0 {
+			// Ensure the bottom of a long Base pane stays reachable via the shared scrollbar.
+			if baseContent-baseBody.Height > content-r.Height {
+				content = baseContent - baseBody.Height + r.Height
+			}
+		} else {
+			content = max(content, baseContent)
+		}
+	}
+	maxX := float32(0)
 	if t.cedit != nil {
 		gutter := w.gutterWidth(len(t.cedit.lines), cellW)
-		if w.focused(idConflictText) {
+		caret := t.cedit.ed.Caret()
+		// Only follow the caret when it actually moved or the text changed;
+		// otherwise scrolling the panes with the wheel or scrollbar snaps back
+		// to line 0 while Result keeps keyboard focus.
+		if w.focused(idConflictText) && (!t.cedit.caretValid || caret != t.cedit.lastCaret || t.cedit.built != t.cedit.lastBuilt) {
 			t.y, t.x = w.followBufferCaret(&t.cedit.textBuffer, t.y, t.x, pw-gutter, r.Height, cellW, lineH)
 		}
-		maxX := max(0, float32(t.cedit.maxCells)*cellW+40-(pw-gutter))
-		t.x = clampF(t.x, 0, maxX)
+		t.cedit.lastCaret, t.cedit.lastBuilt, t.cedit.caretValid = caret, t.cedit.built, true
+		maxX = max(maxX, float32(t.cedit.maxCells)*cellW+40-(pw-gutter))
 	}
+	for _, p := range panes {
+		gutter := w.gutterWidth(len(p.disp), cellW)
+		maxX = max(maxX, float32(p.maxCells)*cellW+40-(pw-gutter))
+	}
+	if showBase {
+		baseGutter := w.gutterWidth(len(basePane.disp), cellW)
+		maxX = max(maxX, float32(basePane.maxCells)*cellW+40-(baseBody.Width-baseGutter))
+	}
+	t.x = clampF(t.x, 0, maxX)
 	t.y = clampF(t.y, 0, max(0, content-r.Height))
-	w.onScrollIn(r, func(dx, dy float32) { t.y += dy; t.x = max(0, t.x+dx) })
+	w.onScrollIn(fullBody, func(dx, dy float32) { t.y += dy; t.x = max(0, t.x+dx) })
 	w.diffKeys(t, idDiffRight, lineH, r.Height)
 	for i, p := range panes {
 		pr := rect(r.X+float32(i)*(pw+gap), r.Y, pw, r.Height)
@@ -348,6 +491,22 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 			w.p.vline(pr.X-1, titles.Y, r.Height+titles.Height, w.pal.Border)
 		}
 	}
+	if showBase && baseRect.Height > 0 {
+		w.p.hline(fullBody.X, bottom(r), fullBody.Width, w.pal.Border)
+		startRatio := baseRatio
+		totalH := fullBody.Height
+		w.splitter(idConflictBaseSplit, rect(fullBody.X, bottom(r)-3, fullBody.Width, 6), false,
+			func() { startRatio = baseRatio },
+			func(d float32) {
+				if totalH > 0 {
+					t.baseRatio = clampF(startRatio-d/totalH, 0.18, 0.50)
+				}
+			}, nil)
+		w.p.fill(baseTitles, w.pal.IslandAlt)
+		w.p.hline(baseTitles.X, bottom(baseTitles)-1, baseTitles.Width, w.pal.Border)
+		w.paintTitle(rect(baseTitles.X+10, baseTitles.Y, baseTitles.Width-16, baseTitles.Height), basePane.title, w.t(i18n.ConflictLabelReadOnly))
+		w.paintConflictPane(basePane, baseBody, t, cellW, lineH, nil)
+	}
 	sc := scroller{Y: t.y}
 	w.vbar(idDiffScrollR, r, &sc, content)
 	w.wrapBarDrag(idDiffScrollR, func(y float32) { t.y = y }, func() float32 { return t.y }, content, r.Height)
@@ -356,25 +515,38 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 // conflictPanesCached keeps the panes with the tab between paints. While the
 // Result pane edits, the buffer text is part of the key: a repaint with the
 // same text reuses the display rows, an accept or a keystroke rebuilds them.
-func (w *Window) conflictPanesCached(t *diffTab) []conflictPane {
+// The immutable Base pane is keyed only by the loaded result and translator so
+// typing in Result does not re-highlight it.
+func (w *Window) conflictPanesCached(t *diffTab) ([]conflictPane, conflictPane, bool) {
 	built := ""
 	if t.cedit != nil {
 		t.cedit.refresh()
 		built = t.cedit.built
 	}
-	if c, ok := conflictCache[t]; ok && c.res == t.res && c.tr == w.tr && c.built == built {
-		return c.panes
+	c, ok := conflictCache[t]
+	sameBase := ok && c.res == t.res && c.tr == w.tr
+	if sameBase && c.built == built {
+		return c.panes, c.base, c.hasBase
 	}
 	panes := w.conflictPanes(t)
-	conflictCache[t] = conflictEntry{res: t.res, tr: w.tr, panes: panes, built: built}
-	return panes
+	var base conflictPane
+	var hasBase bool
+	if sameBase {
+		base, hasBase = c.base, c.hasBase
+	} else {
+		base, hasBase = w.conflictBasePane(t)
+	}
+	conflictCache[t] = conflictEntry{res: t.res, tr: w.tr, panes: panes, base: base, hasBase: hasBase, built: built}
+	return panes, base, hasBase
 }
 
 type conflictEntry struct {
-	res   any
-	tr    *i18n.Translator
-	panes []conflictPane
-	built string
+	res     any
+	tr      *i18n.Translator
+	panes   []conflictPane
+	base    conflictPane
+	hasBase bool
+	built   string
 }
 
 var conflictCache = map[*diffTab]conflictEntry{}

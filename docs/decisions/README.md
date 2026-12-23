@@ -63,3 +63,4 @@
 | [0057](0057-git-askpass-https.md) | 应用内 HTTPS 认证弹窗（GIT_ASKPASS）与凭据引导 |
 | [0058](0058-ui-font-size.md) | 界面字号设置 |
 | [0059](0059-project-commit-split-view.md) | Project 与 Commit 左侧并排双栏视图 |
+| [0062](0062-conflict-base-pane.md) | 冲突查看器中的可折叠 Base 共同祖先栏 |
