@@ -41,14 +41,14 @@
 - **在文件中查找**（⇧⌘F）：与 ⇧⌘O 的 Open File 共用一个双页签对话框；Contents 页搜索工作树里的文件内容，列出相对路径、行号与该行文本，回车以只读方式打开命中行。每次查询直接读取工作树，不建索引，结果最多 300 条；遵守 Git 跟踪与 `.gitignore`，跳过二进制。默认后端为 `auto`（已安装 ripgrep 时优先，否则 Git grep）；ripgrep 不随应用打包，可在 设置 → General → Search 填路径，或从 <https://github.com/BurntSushi/ripgrep/releases> 下载，见 [0037](decisions/0037-content-search.md)。
 - **子模块**：Git 工具窗口的 ⋯ 菜单列出子模块的状态（未初始化 / 已修改 / 冲突）、当前提交和 describe，可 Update、Sync 或打开子模块；变更列表里子模块条目的右键菜单也有 Update Submodule 与 Open Submodule。递归子模块一并列出；可以添加子模块，或确认后移除、停用（deinit）当前仓库的直接子模块，脏内容需要明确确认强制操作。
 - **Git 工具窗口**
-  - 日志：分支树；提交图；引用标签（本地分支为实心标签、远端分支为描边标签、标签用书签图标，形状与图标即可区分，不依赖颜色）；按文本或哈希、分支、作者、日期、路径过滤；懒加载。点开「分支」后可直接输入名称搜索本地分支、远端分支和标签，用 ↑/↓ 选择、Enter 应用，或按 Esc 取消。
+  - 日志：分支树（工具条支持「按目录分组」切换并在 `branchesTree` 中持久化，按 `/` 折叠本地与远端分支目录；内联搜索框按大小写不敏感子串过滤分支与标签，自动展开匹配路径，`Esc` 清空，`↓` 进入列表）；提交图；引用标签（本地分支为实心标签、远端分支为描边标签、标签用书签图标，形状与图标即可区分，不依赖颜色）；按文本或哈希、分支、作者、日期、路径过滤；懒加载。点开「分支」后可直接输入名称搜索本地分支、远端分支和标签，用 ↑/↓ 选择、Enter 应用，或按 Esc 取消。
   - 引用名称提示：悬停在提交的分支/标签区域或 `+N` 数字上，显示完整名称（包括折叠项）；长名称自动换行，列表保持紧凑。单击、右键和键盘选择仍按提交行处理。
   - 提交详情：文件列表和可滚动的完整提交信息，支持拖选、双击选词、`⌘A` 全选、`⌘C` 复制选区，右上角一键复制完整提交信息与右键复制；多选提交显示受影响文件的去重并集，点击文件可查看来源提交的 diff。
   - stash 行：未过滤的日志里，每条 stash 画在它所基于的提交正上方，带 `stash@{n}` 标签与方形节点；选中后详情显示 stash 相对 base 的改动，右键可 Apply、Apply with Index、Pop、转为分支、复制 stash 名称或修订号、Drop，与 Stash 页签一致，见 [0056](decisions/0056-log-stash-rows.md)。
   - 提交右键菜单：复制修订号、复制提交信息、cherry-pick、revert、reset（Soft/Mixed/Hard/Keep）、将当前分支变基到此提交、交互式变基、撤销提交、检出、新建分支或标签、与工作树比较；选中两个提交可比较它们之间的文件。
   - 直接编辑历史：修改提交信息、把提交 squash 进父提交、删除提交（drop），冲突时自动 abort 并保持分支不变。
   - 控制台显示所有执行过的 Git 命令及其输出，支持长行横向滚动；引用日志页签可以查看 reflog。
-- **分支弹窗**（⌥⇧`）：速搜、收藏、本地和远程分支的子菜单，可执行检出、新建、重命名、合并、rebase、比较、设置上游、推送、删除；“Show Changed Files”列出两个分支 tip 之间的文件，双击打开 diff。
+- **分支弹窗**（⌥⇧`）：速搜、收藏、本地和远程分支的子菜单，可执行检出、新建、重命名、合并、rebase、比较、设置上游、推送、删除；“Show Changed Files”列出两个分支 tip 之间的文件，双击打开 diff。删除本地分支后，若存在对应的远端追踪分支（或同名 `origin` / 唯一同名远端分支），成功通知会同时提供「恢复」与「删除远程分支」动作，后者先打开确认对话框再执行远端删除，见 [0060](decisions/0060-branch-tree-search-remote-delete.md)。
 - **复制分支名**：在日志分支树右键单击分支，或在分支弹窗打开该分支的子菜单，选择“Copy Branch Name”。远端分支会带上远端名，例如 `origin/feature/search`。
 - **双击分支检出的开关**：日志左侧分支树里双击分支默认只选中该分支并筛选日志，不改动工作区；设置 → General → 行为的「双击分支时检出该分支」打开后才检出，走与右键 Checkout 相同的入口（已被其他工作树检出的分支会改打开那个工作树）。关闭状态下右键菜单仍可检出。工作区有未提交改动时照旧按 Smart Checkout 先确认，不自动 stash、不丢弃改动，见 [0040](decisions/0040-branch-double-click.md)。
 - **网页入口**：Log 单提交右键“Open Commit on GitHub/GitLab/…”，分支弹窗里本地分支可打开分支页、与基准分支比较、打开创建 PR / 合并请求的页面。只生成服务地址并用系统浏览器打开，不登录、不调用 API；Bitbucket 不生成比较与创建 PR 页面，改为打开分支页并提示。
@@ -120,7 +120,7 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
 - 网页链接不做 OAuth/API：未知主机的页面布局按 GitHub 猜测，Bitbucket 不生成比较与创建 PR 页面，未推送的分支由服务端提示不存在，见 [0029](decisions/0029-pr-links.md)。
 - LFS 只检测不管理：不安装 git-lfs、不执行 git lfs install/track/pull/push；未暂存的 LFS 指针文件不计入列表，见 [0031](decisions/0031-lfs.md)。
 - 已有分支创建工作树见 [0018](decisions/0018-existing-branch-worktree.md)；prunable 工作树只能查看、不能删除。嵌套子模块的移除和 deinit 需要先打开其所属仓库，见 [0019](decisions/0019-git-issue-gaps.md)。
-- Commit 面板与 Log 详情（单提交与多提交已更改文件）均支持切换「按目录分组」：使用紧凑前缀聚合的多层目录树展示，默认保持关闭（平铺列表）并在设置中分别记住 `commitTree` 与 `detailsTree`，见 [0055](decisions/0055-directory-tree-changes.md)。
+- Commit 面板与 Log 详情（单提交与多提交已更改文件）均支持切换「按目录分组」：使用紧凑前缀聚合的多层目录树展示，默认保持关闭（平铺列表）并在设置中分别记住 `commitTree` 与 `detailsTree`，见 [0055](decisions/0055-directory-tree-changes.md)。日志左侧分支栏同样提供独立的 `branchesTree` 目录树开关与内联搜索框（标签保持平铺），见 [0060](decisions/0060-branch-tree-search-remote-delete.md)。
 - Project 面板与 Commit 默认共用左侧停靠区（默认显示 Commit，按 ⌘1 打开 Project），两者使用同一个宽度（`leftPanelWidth`），切换页签不会移动分隔线，拖动任一侧的分隔条另一侧同步；旧设置里的 `projectPanelWidth` / `commitPanelWidth` 在加载时迁移，优先保留用户调过的宽度，无法判断时取原 Commit 宽度，见 [0049](decisions/0049-left-dock-width.md)。如需在多仓库切换时直接联动查看 Commit 面板，可在 Project/Commit 标题栏、Project 工具窗 ⋯ 菜单或「设置 → General → 行为」中开启「并排显示项目与提交」（`projectCommitSplit`），在窗口宽度足够时于左侧分两栏并排展示并分别记忆 Project 列宽（`projectSplitWidth`）与 Commit 列宽，窗口过窄时自动回退单栏以免挤压编辑器，见 [0059](decisions/0059-project-commit-split-view.md)。ignored 文件默认不显示，折叠状态不持久化，可在 Project 工具窗 ⋯ 菜单或「设置 → General → 行为」中启用「默认折叠子文件夹」（`projectCollapseFolders`），在打开或切换项目时默认收起子目录以避免大仓库展开卡顿；Project 中打开的图片仍只显示二进制说明（diff 的图片预览不适用于单版本查看）；文本支持鼠标拖选、Shift+方向键与 ⌘A/⌘C 复制（制表符按显示展开为空格），但不支持拖选自动滚动。工作树文本文件可显式进入编辑模式，但只支持 UTF-8，原始文件和保存后的内容都不超过 1 MiB；行尾只按第一处换行判断，混合行尾或只有 `\r` 的文件会归一化为检测到的类型，BOM 与末尾换行保留；没有补全、跳转、多光标或自动保存，编辑模式内外部修改只能用保存失败通知里的 Reload 放弃本地缓冲，或点 Done 退出后重新读取；通知里的 Reload 只覆盖内容被改动或文件消失。冲突文件不使用文件查看器的编辑模式，而是在冲突页签的 Result 栏中编辑，见 [0051](decisions/0051-editable-conflict-result.md)。关闭窗口、从菜单退出、移除当前仓库和切换仓库前都会确认未保存的修改；退出应用或安装更新并重启前，确认涵盖所有窗口的未保存编辑。见 [0024](decisions/0024-file-browser.md) 与 [0042](decisions/0042-in-app-editing.md)。
 - 日志里的 stash 行只在没有过滤条件时显示，base 不在已加载日志里的 stash 不画（仍可在 Stash 页签操作）；stash 行只画到 base 的一条边，索引与未跟踪部分要在 Stash 页签查看，见 [0056](decisions/0056-log-stash-rows.md)。
 - 界面语言覆盖主要窗口；少量相对时间提示（如“Moments ago”“Today 14:30”）与诊断 issue 模板仍是英文。

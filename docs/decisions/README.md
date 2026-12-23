@@ -63,3 +63,4 @@
 | [0057](0057-git-askpass-https.md) | 应用内 HTTPS 认证弹窗（GIT_ASKPASS）与凭据引导 |
 | [0058](0058-ui-font-size.md) | 界面字号设置 |
 | [0059](0059-project-commit-split-view.md) | Project 与 Commit 左侧并排双栏视图 |
+| [0060](0060-branch-tree-search-remote-delete.md) | 日志分支目录树、内联搜索与删除远端分支提示 |
