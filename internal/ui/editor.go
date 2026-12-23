@@ -62,6 +62,8 @@ type diffTab struct {
 
 	conflictBlock int
 	busy          bool
+	showBase      bool
+	baseRatio     float32 // fraction of the conflict body height for Base; zero defaults to 0.30
 
 	// Decoded pictures of an image diff, kept per tab so a repaint does not
 	// decode again.

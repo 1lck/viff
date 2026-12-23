@@ -23,7 +23,10 @@ import (
 // conflictEdit is the editable Result pane of one conflict tab.
 type conflictEdit struct {
 	textBuffer
-	markers domain.MarkerParse
+	markers    domain.MarkerParse
+	lastCaret  int
+	lastBuilt  string
+	caretValid bool
 }
 
 func newConflictEdit(data []byte) (*conflictEdit, error) {
