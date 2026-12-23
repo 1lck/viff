@@ -50,7 +50,7 @@ func ImageFormat(data []byte) string {
 
 // imageSide describes one side, or the zero value when it is not a picture.
 func imageSide(c gitcli.Content) ImageSide {
-	if !c.Exists || len(c.Data) == 0 {
+	if !c.Exists || c.TooLarge || c.Submodule || c.Symlink || len(c.Data) == 0 {
 		return ImageSide{}
 	}
 	format := ImageFormat(c.Data)

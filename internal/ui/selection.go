@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -266,7 +267,13 @@ func moveCaret(lines []string, p selPoint, key ui.Key) selPoint {
 // ---- tab state -------------------------------------------------------------
 
 // clearTextSel drops the view's selection and caret.
-func (t *diffTab) clearTextSel() { t.textSel = textSel{} }
+func (t *diffTab) clearTextSel() {
+	t.textSel = textSel{}
+	if p := t.filePreview; p != nil {
+		p.selection = components.MarkdownSelection{}
+		p.selecting, p.cellSelected, p.all = false, false, false
+	}
+}
 
 // selLines returns the line list a selection kind indexes.
 func (t *diffTab) selLines(kind selKind) []string {
@@ -530,6 +537,9 @@ func (w *Window) copyViewSelection() bool {
 	}
 	t := w.ed.cur()
 	if t == nil {
+		return false
+	}
+	if t.filePreviewActive() {
 		return false
 	}
 	text := t.selectionText()

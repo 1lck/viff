@@ -27,6 +27,7 @@ type logView struct {
 	brScroll    scroller
 	brSel       string
 	brClosed    map[string]bool
+	brSearch    *text.Editor
 	dtScroll    scroller
 	dtSel       int
 	dtHash      string
@@ -71,6 +72,7 @@ type reflogView struct {
 
 func (v *logView) init() {
 	v.search = text.NewEditor("")
+	v.brSearch = text.NewEditor("")
 	v.sel = map[string]bool{}
 	v.brClosed = map[string]bool{}
 	v.dtCollapsed = map[string]bool{}
@@ -80,6 +82,9 @@ func (v *logView) init() {
 
 func (v *logView) reset() {
 	setText(v.search, "")
+	if v.brSearch != nil {
+		setText(v.brSearch, "")
+	}
 	clear(v.sel)
 	v.cursor, v.anchor, v.brSel = "", "", ""
 	v.scroll, v.brScroll, v.dtScroll = scroller{}, scroller{}, scroller{}
@@ -895,48 +900,134 @@ func (w *Window) compareWithWorking(hash string) {
 
 // ---- branches tree ----------------------------------------------------------
 
+func (v *logView) branchSearchQuery() string {
+	if v.brSearch == nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(v.brSearch.String()))
+}
+
+func (w *Window) appendBranchRefRows(items []domain.Ref, pathOf func(domain.Ref) string, baseDepth int, keyPrefix string, searching bool) {
+	v := &w.lg
+	if w.ws.Settings.BranchesTree {
+		closed := v.brClosed
+		if searching {
+			closed = nil
+		}
+		for _, tr := range buildCompactFileTree(items, pathOf, baseDepth, keyPrefix, closed) {
+			if tr.dir {
+				v.brRows = append(v.brRows, brRow{
+					key:   tr.key,
+					title: tr.label,
+					group: true,
+					depth: tr.depth,
+					count: tr.count,
+				})
+				continue
+			}
+			refCopy := tr.item
+			v.brRows = append(v.brRows, brRow{
+				key:   refCopy.Name,
+				title: tr.label,
+				ref:   &refCopy,
+				depth: tr.depth,
+			})
+		}
+		return
+	}
+	for i := range items {
+		refCopy := items[i]
+		v.brRows = append(v.brRows, brRow{
+			key:   refCopy.Name,
+			title: pathOf(refCopy),
+			ref:   &refCopy,
+			depth: baseDepth,
+		})
+	}
+}
+
 func (w *Window) buildBranchRows() {
 	rs := w.repo()
 	v := &w.lg
 	v.brRows = v.brRows[:0]
-	if cur, ok := rs.CurrentRef(); ok {
-		v.brRows = append(v.brRows, brRow{key: "HEAD", title: w.t(i18n.ChromeRefsHeadCurrent), ref: &cur})
-	} else if rs.HasHead() {
-		v.brRows = append(v.brRows, brRow{key: "HEAD", title: w.t(i18n.ChromeRefsHeadHash, domain.ShortHash(rs.Status.Branch.Head))})
+	q := v.branchSearchQuery()
+	searching := q != ""
+	matchRef := func(r domain.Ref) bool {
+		if !searching {
+			return true
+		}
+		return strings.Contains(strings.ToLower(r.Short), q) || strings.Contains(strings.ToLower(r.BranchName()), q)
 	}
-	locals := rs.RefsOf(domain.RefLocal)
-	v.brRows = append(v.brRows, brRow{key: "g:local", title: w.t(i18n.ChromeRefsLocal), group: true, count: len(locals)})
-	if !v.brClosed["g:local"] {
-		for i := range locals {
-			v.brRows = append(v.brRows, brRow{key: locals[i].Name, title: locals[i].Short, ref: &locals[i], depth: 1})
+	if cur, ok := rs.CurrentRef(); ok {
+		if !searching || strings.Contains("head", q) || matchRef(cur) {
+			curCopy := cur
+			v.brRows = append(v.brRows, brRow{key: "HEAD", title: w.t(i18n.ChromeRefsHeadCurrent), ref: &curCopy})
+		}
+	} else if rs.HasHead() {
+		if !searching || strings.Contains("head", q) {
+			v.brRows = append(v.brRows, brRow{key: "HEAD", title: w.t(i18n.ChromeRefsHeadHash, domain.ShortHash(rs.Status.Branch.Head))})
 		}
 	}
-	remotes := rs.RefsOf(domain.RefRemote)
+	allLocals := rs.RefsOf(domain.RefLocal)
+	locals := allLocals
+	if searching {
+		locals = make([]domain.Ref, 0, len(allLocals))
+		for _, r := range allLocals {
+			if matchRef(r) {
+				locals = append(locals, r)
+			}
+		}
+	}
+	if !searching || len(locals) > 0 {
+		v.brRows = append(v.brRows, brRow{key: "g:local", title: w.t(i18n.ChromeRefsLocal), group: true, count: len(locals)})
+		if searching || !v.brClosed["g:local"] {
+			w.appendBranchRefRows(locals, func(r domain.Ref) string { return r.Short }, 1, "g:local:dir:", searching)
+		}
+	}
+	allRemotes := rs.RefsOf(domain.RefRemote)
+	remotes := allRemotes
+	if searching {
+		remotes = make([]domain.Ref, 0, len(allRemotes))
+		for _, r := range allRemotes {
+			if matchRef(r) {
+				remotes = append(remotes, r)
+			}
+		}
+	}
 	if len(remotes) > 0 {
 		v.brRows = append(v.brRows, brRow{key: "g:remote", title: w.t(i18n.ChromeRefsRemote), group: true, count: len(remotes)})
-		if !v.brClosed["g:remote"] {
-			byRemote := map[string][]int{}
-			for i, r := range remotes {
-				byRemote[r.Remote()] = append(byRemote[r.Remote()], i)
+		if searching || !v.brClosed["g:remote"] {
+			byRemote := map[string][]domain.Ref{}
+			for _, r := range remotes {
+				byRemote[r.Remote()] = append(byRemote[r.Remote()], r)
 			}
 			for _, name := range sortedKeys(byRemote) {
+				group := byRemote[name]
 				key := "g:remote:" + name
-				v.brRows = append(v.brRows, brRow{key: key, title: name, group: true, depth: 1, count: len(byRemote[name]), remote: name})
-				if v.brClosed[key] {
+				v.brRows = append(v.brRows, brRow{key: key, title: name, group: true, depth: 1, count: len(group), remote: name})
+				if !searching && v.brClosed[key] {
 					continue
 				}
-				for _, i := range byRemote[name] {
-					v.brRows = append(v.brRows, brRow{key: remotes[i].Name, title: remotes[i].BranchName(), ref: &remotes[i], depth: 2})
-				}
+				w.appendBranchRefRows(group, func(r domain.Ref) string { return r.BranchName() }, 2, "g:remote:"+name+":dir:", searching)
 			}
 		}
 	}
-	tags := rs.RefsOf(domain.RefTag)
+	allTags := rs.RefsOf(domain.RefTag)
+	tags := allTags
+	if searching {
+		tags = make([]domain.Ref, 0, len(allTags))
+		for _, r := range allTags {
+			if matchRef(r) {
+				tags = append(tags, r)
+			}
+		}
+	}
 	if len(tags) > 0 {
 		v.brRows = append(v.brRows, brRow{key: "g:tags", title: w.t(i18n.ChromeRefsTags), group: true, count: len(tags)})
-		if !v.brClosed["g:tags"] {
+		if searching || !v.brClosed["g:tags"] {
 			for i := range tags {
-				v.brRows = append(v.brRows, brRow{key: tags[i].Name, title: tags[i].Short, ref: &tags[i], depth: 1})
+				tagCopy := tags[i]
+				v.brRows = append(v.brRows, brRow{key: tagCopy.Name, title: tagCopy.Short, ref: &tagCopy, depth: 1})
 			}
 		}
 	}
@@ -955,15 +1046,44 @@ func (w *Window) paintBranches(r ui.Rect) {
 		if w.action(idBrFetch, x, y, icons.Fetch, w.t(i18n.ChromeTbFetch), actOpts{disabled: w.readOnly() || len(rs.Remotes) == 0}) {
 			w.after(func() { w.ws.Fetch(false) })
 		}
+		x += actionSize + 2
+	}
+	if w.action(idBrTree, x, y, icons.ShowAsTree, w.t(i18n.WorkspaceActionGroupByDirectory), actOpts{toggled: w.ws.Settings.BranchesTree}) {
+		w.after(func() {
+			w.ws.Settings.BranchesTree = !w.ws.Settings.BranchesTree
+			w.saveSettings()
+		})
 	}
 	w.p.hline(r.X, r.Y, r.Width, w.pal.Border)
 	r.Y++
 	r.Height--
+	sb := splitTop(&r, 34)
+	w.field(idBrSearch, v.brSearch, rect(sb.X+6, sb.Y+3, max(0, sb.Width-12), 28), fieldOpts{icon: icons.Search, placeholder: w.t(i18n.BranchSearchPlaceholder), nav: true})
+	w.onKeys(idBrSearch, func(e ui.KeyEvent) bool {
+		if e.Key == ui.KeyEscape && v.brSearch != nil && v.brSearch.String() != "" {
+			setText(v.brSearch, "")
+			return true
+		}
+		if e.Key == ui.KeyDown {
+			w.focusNext = idBranchesTree
+			return true
+		}
+		return false
+	})
+	w.p.hline(r.X, r.Y, r.Width, w.pal.Border)
+	r.Y++
+	r.Height--
 	w.buildBranchRows()
+	searching := v.branchSearchQuery() != ""
 	w.list(idBranchesTree, scBranchRows, r, w.t(i18n.ChromeListBranches))
+	w.onKeys(idBranchesTree, w.branchTreeKey)
 	content := float32(len(v.brRows))*rowH + 8
 	v.brScroll.clamp(content, r.Height)
 	w.onScrollIn(r, func(dx, dy float32) { v.brScroll.Y += dy; v.brScroll.clamp(content, r.Height) })
+	if searching && len(v.brRows) == 0 {
+		w.p.textCenter(w.t(i18n.BranchSearchEmpty), rect(r.X, r.Y+r.Height*0.35, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
+		return
+	}
 	focused := w.focused(idBranchesTree)
 	w.c.Clip(r)
 	yy := r.Y + 4 - v.brScroll.Y
@@ -988,7 +1108,7 @@ func (w *Window) paintBranches(r ui.Rect) {
 		ix := rr.X + 10 + float32(row.depth)*16
 		if row.group {
 			chev := icons.ChevronDown
-			if v.brClosed[row.key] {
+			if !searching && v.brClosed[row.key] {
 				chev = icons.ChevronRight
 			}
 			w.p.iconIn(chev, rect(ix, rr.Y, 16, rowH))
@@ -1038,6 +1158,9 @@ func (w *Window) paintBranches(r ui.Rect) {
 			}
 		}
 		w.c.HitWithOptions(id, hl, row.title, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected})
+		if row.ref != nil && row.key != "HEAD" && row.ref.Kind != domain.RefTag && row.title != row.ref.Short && row.title != row.ref.BranchName() {
+			w.tip(id, row.ref.Short)
+		}
 		if w.c.Clicked(id) {
 			row := row
 			w.after(func() { w.clickBranchRow(row) })
@@ -1063,9 +1186,83 @@ func (w *Window) paintBranches(r ui.Rect) {
 	w.vbar(scLogScrollbars.At(3), r, &v.brScroll, content)
 }
 
+func (w *Window) branchTreeKey(e ui.KeyEvent) bool {
+	v := &w.lg
+	if len(v.brRows) == 0 {
+		return false
+	}
+	cur := -1
+	for i, row := range v.brRows {
+		if row.key == v.brSel && v.brSel != "" {
+			cur = i
+			break
+		}
+	}
+	move := func(to int) {
+		to = max(0, min(len(v.brRows)-1, to))
+		v.brSel = v.brRows[to].key
+		v.brScroll.reveal(float32(to)*rowH, rowH+4, w.areas[idBranchesTree].Height)
+	}
+	searching := v.branchSearchQuery() != ""
+	switch e.Key {
+	case ui.KeyDown:
+		move(cur + 1)
+	case ui.KeyUp:
+		if cur < 0 {
+			move(0)
+		} else {
+			move(cur - 1)
+		}
+	case ui.KeyLeft:
+		if cur < 0 {
+			return false
+		}
+		row := v.brRows[cur]
+		if row.group && !searching && !v.brClosed[row.key] {
+			v.brClosed[row.key] = true
+			return true
+		}
+		for i := cur - 1; i >= 0; i-- {
+			if v.brRows[i].group && v.brRows[i].depth < row.depth {
+				move(i)
+				return true
+			}
+		}
+		return false
+	case ui.KeyRight:
+		if cur < 0 {
+			return false
+		}
+		row := v.brRows[cur]
+		if !row.group {
+			return false
+		}
+		if !searching && v.brClosed[row.key] {
+			v.brClosed[row.key] = false
+			return true
+		}
+		if cur+1 < len(v.brRows) && v.brRows[cur+1].depth > row.depth {
+			move(cur + 1)
+			return true
+		}
+		return false
+	case ui.KeyEnter, ui.KeySpace:
+		if cur < 0 {
+			return false
+		}
+		w.clickBranchRow(v.brRows[cur])
+	default:
+		return false
+	}
+	return true
+}
+
 func (w *Window) clickBranchRow(row brRow) {
 	v := &w.lg
 	if row.group {
+		if v.branchSearchQuery() != "" {
+			return
+		}
 		v.brClosed[row.key] = !v.brClosed[row.key]
 		return
 	}

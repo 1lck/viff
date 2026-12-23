@@ -6,6 +6,9 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/vivaui/viva/app"
 
 	vapp "viff/internal/app"
 	"viff/internal/domain"
@@ -42,6 +45,30 @@ func TestImageDiffShowsPicture(t *testing.T) {
 	}
 	if !strings.Contains(texts, "PNG 6×5") {
 		t.Errorf("new pane label missing: %s", texts)
+	}
+	f.assertIdle()
+}
+
+func TestProjectImagePreview(t *testing.T) {
+	f := newUIFixture(t)
+	f.write("logo.png", string(testPicture(t, 6, 5, color.RGBA{G: 160, A: 255})))
+	f.start(1440, 900)
+	f.win.openRepo(f.dir)
+	f.settle()
+	if err := f.s.Keys("cmd+1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.WaitFor(func(app.Snapshot) bool { return f.win.fm.loaded && f.win.projectOpen }, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	f.click("logo.png")
+	f.settleTab()
+	texts := strings.Join(f.s.Texts(), " | ")
+	if strings.Contains(texts, "Binary file") || !strings.Contains(texts, "PNG 6×5") {
+		t.Fatalf("single-version picture not previewed: %s", texts)
+	}
+	if f.win.ed.cur().picNew == nil {
+		t.Fatal("preview did not paint a bitmap")
 	}
 	f.assertIdle()
 }

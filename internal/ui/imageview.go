@@ -19,6 +19,7 @@ import (
 // larger than this is sampled down: the panes never show it bigger than a
 // screenful, and a 12-megapixel texture would cost tens of megabytes.
 const maxPictureSide = 2048
+const maxPicturePixels = 16 << 20
 
 // picture returns the decoded picture of one side, decoding a tab's side once.
 func (t *diffTab) picture(old bool, res *vapp.DiffResult) (*ui.Bitmap, string) {
@@ -53,6 +54,13 @@ func decodePicture(data []byte) (*ui.Bitmap, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPicturePixels/cfg.Height {
+		return nil, fmt.Errorf("the picture exceeds the %d-pixel decoding limit", maxPicturePixels)
+	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -66,10 +74,7 @@ func decodePicture(data []byte) (*ui.Bitmap, error) {
 	for max(sw, sh)/step > maxPictureSide {
 		step++
 	}
-	dw, dh := sw/step, sh/step
-	if dw <= 0 || dh <= 0 {
-		return nil, fmt.Errorf("the picture has no pixels")
-	}
+	dw, dh := max(1, sw/step), max(1, sh/step)
 	pix := make([]byte, dw*dh*4)
 	for y := 0; y < dh; y++ {
 		for x := 0; x < dw; x++ {

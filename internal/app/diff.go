@@ -66,6 +66,8 @@ type DiffResult struct {
 	// Image is set when the sides are pictures; the interface draws them
 	// instead of the text panes, so Notice stays empty then.
 	Image *ImageDiff
+	// Table errors are nonfatal; New retains the original single-version source.
+	Table *TablePreview
 	// ModeChange is "100644 → 100755" when only the mode changed.
 	ModeChange string
 	Loaded     time.Time
@@ -73,8 +75,16 @@ type DiffResult struct {
 	Conflict *ConflictView
 }
 
-// Identical reports a diff without changed blocks.
-func (d *DiffResult) Identical() bool { return len(d.Blocks) == 0 && d.Notice == "" }
+// Identical reports a diff without changed text or image content.
+func (d *DiffResult) Identical() bool {
+	if len(d.Blocks) != 0 || d.Notice != "" {
+		return false
+	}
+	if d.Image != nil {
+		return d.Old.Content.Exists == d.New.Content.Exists && bytes.Equal(d.Old.Content.Data, d.New.Content.Data)
+	}
+	return true
+}
 
 // ConflictView is the read-only three-way view of an unmerged path.
 type ConflictView struct {
@@ -182,12 +192,18 @@ func loadView(ctx context.Context, git Git, repo domain.Repo, src DiffSource, tr
 	switch {
 	case !c.Exists:
 		res.Notice = "The file does not exist in this revision."
-	case c.Binary:
-		res.Notice = fmt.Sprintf("Binary file (%s)", sizeText(c.Size))
 	case c.TooLarge:
 		res.Notice = fmt.Sprintf("File is too large to show (%s). Open it in an external tool.", sizeText(c.Size))
 	case c.Submodule:
 		res.Notice = "Submodule. Open the submodule to see its files."
+	default:
+		if img := imageDiffInfo(gitcli.Content{}, c); img != nil {
+			res.Image = img
+		} else if c.Binary {
+			res.Notice = fmt.Sprintf("Binary file (%s)", sizeText(c.Size))
+		} else {
+			res.Table = tablePreview(src.Path, res.New)
+		}
 	}
 	return res, nil
 }
@@ -272,18 +288,19 @@ func finishDiff(res *DiffResult) {
 	o, n := res.Old.Content, res.New.Content
 	res.ModeChange = modeChange(o, n)
 	switch {
-	case o.Binary || n.Binary:
-		if img := imageDiffInfo(o, n); img != nil {
-			res.Image = img
-			return
-		}
-		res.Notice = binaryNotice(o, n)
-		return
 	case o.TooLarge || n.TooLarge:
 		res.Notice = fmt.Sprintf("File is too large to compare (%s). Open it in an external tool.", sizeText(max(o.Size, n.Size)))
 		return
 	case o.Submodule || n.Submodule:
 		res.Notice = "Submodule change. Open the submodule to see its history."
+		return
+	}
+	if img := imageDiffInfo(o, n); img != nil {
+		res.Image = img
+		return
+	}
+	if o.Binary || n.Binary {
+		res.Notice = binaryNotice(o, n)
 		return
 	}
 	res.Blocks = domain.DiffSides(domain.PatchSide{Lines: res.Old.Lines, NoFinalNewline: res.Old.NoEOL},

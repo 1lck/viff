@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 )
@@ -92,6 +93,24 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 		return false
 	}
 	rs := w.repo()
+	if t := w.ed.cur(); t != nil && t.filePreviewActive() && w.focused(idPreviewBody) && !shift && !alt {
+		switch ch {
+		case "a":
+			p := t.filePreview
+			if p.doc != nil {
+				p.selection = components.MarkdownSelection{Focus: p.view.TextLen()}
+			} else if t.res.Table != nil && t.res.Table.Err == nil && len(t.res.Table.Rows) > 0 {
+				p.all = true
+			}
+			return true
+		case "c":
+			if value := t.previewSelectionText(); value != "" {
+				w.copyText(value)
+				return true
+			}
+			return false
+		}
+	}
 	switch {
 	case ch == "k" && shift:
 		w.openPush()
