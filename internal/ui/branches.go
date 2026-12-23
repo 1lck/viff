@@ -242,12 +242,17 @@ func (w *Window) refActions(r domain.Ref) []item {
 		}
 	} else {
 		items = append(items, copyName, item{title: w.t(i18n.ChromeActionDelete), icon: icons.Delete, run: func() {
-			w.confirm(w.t(i18n.ChromeDialogDeleteRemoteBranch), w.t(i18n.ChromeDialogDeleteRemoteBranchMsg, q, r.Remote()), w.t(i18n.ChromeActionDelete), func() {
-				w.ws.DeleteBranch(r, false)
-			})
+			w.confirmDeleteRemoteBranch(r)
 		}})
 	}
 	return w.withBranchLinks(items, r)
+}
+
+func (w *Window) confirmDeleteRemoteBranch(r domain.Ref) {
+	q := "'" + r.Short + "'"
+	w.confirm(w.t(i18n.ChromeDialogDeleteRemoteBranch), w.t(i18n.ChromeDialogDeleteRemoteBranchMsg, q, r.Remote()), w.t(i18n.ChromeActionDelete), func() {
+		w.ws.DeleteBranch(r, false)
+	})
 }
 
 // checkoutBranch checks a branch out here. A branch can be checked out in one

@@ -173,6 +173,7 @@ var (
 	scBranchRows      = tree.Sub(fLog, tree.Name("branch-rows"))
 	idBrNew           = tree.ID(fLog, "branch-new")
 	idBrFetch         = tree.ID(fLog, "branch-fetch")
+	idBrTree          = tree.ID(fLog, "branch-tree")
 	idBrSearch        = tree.ID(fLog, "branch-search")
 	idDetailsFiles    = tree.ID(fLog, "details-files")
 	idDetailsGroup    = tree.ID(fLog, "details-group")

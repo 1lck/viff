@@ -176,6 +176,7 @@ func New(ws *vapp.Workspace) *Window {
 	split := ws != nil && ws.Settings != nil && ws.Settings.ProjectCommitSplit
 	w := &Window{ws: ws, commitOpen: true, projectOpen: split, gitOpen: true, openURL: platform.OpenURL, openDirectory: app.OpenDirectory}
 	ws.ConfirmCheckout = w.confirmStashCheckout
+	ws.ConfirmDeleteRemoteBranch = w.confirmDeleteRemoteBranch
 	ws.OpenGitSettings = func() { w.openSettingsAt(1) }
 	w.applyFont()
 	w.applyLanguage()

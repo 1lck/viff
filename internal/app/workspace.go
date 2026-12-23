@@ -188,6 +188,10 @@ type Workspace struct {
 	// user accepted; nil reports the failure instead of offering the choice.
 	// Changes are never stashed without this confirmation.
 	ConfirmCheckout func(CheckoutBlocked) bool
+	// ConfirmDeleteRemoteBranch asks the UI to confirm deleting a remote
+	// branch when the user accepts the follow-up notice after deleting a local
+	// branch. Nil calls DeleteBranch directly.
+	ConfirmDeleteRemoteBranch func(domain.Ref)
 	// OpenGitSettings opens the Settings dialog on the Git page when wired by
 	// the UI; nil in headless app-only tests.
 	OpenGitSettings func()
