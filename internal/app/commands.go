@@ -510,6 +510,37 @@ func (w *Workspace) RenameBranch(old, name string) {
 	}, RunOptions{Success: w.tr(i18n.AppNoticeRenamedBranch, old, name)})
 }
 
+// matchingRemoteBranch finds the remote-tracking branch that corresponds to a
+// local branch. A live upstream wins; otherwise a same-named branch on origin
+// is preferred, or the sole matching remote branch when there is only one.
+// Ambiguous matches return false instead of guessing.
+func matchingRemoteBranch(refs []domain.Ref, local domain.Ref) (domain.Ref, bool) {
+	if local.Kind != domain.RefLocal {
+		return domain.Ref{}, false
+	}
+	if local.Upstream != "" && !local.Gone {
+		want := "refs/remotes/" + local.Upstream
+		for _, r := range refs {
+			if r.Kind == domain.RefRemote && (r.Short == local.Upstream || r.Name == want) {
+				return r, true
+			}
+		}
+	}
+	var matches []domain.Ref
+	for _, r := range refs {
+		if r.Kind == domain.RefRemote && r.BranchName() == local.Short {
+			if r.Remote() == "origin" {
+				return r, true
+			}
+			matches = append(matches, r)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], true
+	}
+	return domain.Ref{}, false
+}
+
 // DeleteBranch deletes a branch. An unmerged branch is not deleted; the
 // notification offers to force it, naming the consequence.
 func (w *Workspace) DeleteBranch(ref domain.Ref, force bool) {
@@ -524,6 +555,11 @@ func (w *Workspace) DeleteBranch(ref domain.Ref, force bool) {
 		return
 	}
 	target := ref.Target
+	var remoteRef domain.Ref
+	hasRemote := false
+	if ref.Kind == domain.RefLocal && w.Repo != nil && !w.ReadOnly() && w.Caps.SeparatePush && w.Caps.References != nil {
+		remoteRef, hasRemote = matchingRemoteBranch(w.Repo.Refs, ref)
+	}
 	spec := &undoSpec{kind: undoDeleteBranch, name: ref.Short}
 	w.run("Delete "+ref.Short, spec, func(ctx context.Context, repo domain.Repo, _ func(string)) error {
 		branches, err := w.branches()
@@ -549,8 +585,23 @@ func (w *Workspace) DeleteBranch(ref domain.Ref, force bool) {
 			return false
 		},
 		After: func() {
-			w.Notify(NoticeSuccess, w.tr(i18n.AppNoticeDeletedBranch, ref.Short), w.tr(i18n.AppNoticeDeletedBranchBody, domain.ShortHash(target)),
-				NoticeAction{Title: w.tr(i18n.AppActionRestore), Run: func() { w.NewBranch(ref.Short, target, false, false) }})
+			actions := []NoticeAction{
+				{Title: w.tr(i18n.AppActionRestore), Run: func() { w.NewBranch(ref.Short, target, false, false) }},
+			}
+			if hasRemote {
+				rr := remoteRef
+				actions = append(actions, NoticeAction{
+					Title: w.tr(i18n.AppActionDeleteRemoteBranch),
+					Run: func() {
+						if w.ConfirmDeleteRemoteBranch != nil {
+							w.ConfirmDeleteRemoteBranch(rr)
+							return
+						}
+						w.DeleteBranch(rr, false)
+					},
+				})
+			}
+			w.Notify(NoticeSuccess, w.tr(i18n.AppNoticeDeletedBranch, ref.Short), w.tr(i18n.AppNoticeDeletedBranchBody, domain.ShortHash(target)), actions...)
 		},
 	})
 }

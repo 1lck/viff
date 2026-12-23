@@ -309,6 +309,7 @@ func (w *Workspace) SettingsSummary() diagnostics.SettingsSummary {
 	summary["diff_highlight_words"] = s.DiffHighlightWords
 	summary["commit_tree"] = s.CommitTree
 	summary["details_tree"] = s.DetailsTree
+	summary["branches_tree"] = s.BranchesTree
 	summary["project_collapse_folders"] = s.ProjectCollapseFolders
 	summary["project_commit_split"] = s.ProjectCommitSplit
 	summary["project_split_width"] = s.ProjectSplitWidth

@@ -130,6 +130,7 @@ func TestSettingsSummaryExcludesSecrets(t *testing.T) {
 	s.DiffHighlightWords = false
 	s.CommitTree = true
 	s.DetailsTree = true
+	s.BranchesTree = true
 	s.SSHCommand = "ssh -i /secret/id_rsa"
 	s.GPGProgram = "/secret/gpg"
 	s.SigningKey = "SIGNING-KEY-SECRET"
@@ -150,7 +151,7 @@ func TestSettingsSummaryExcludesSecrets(t *testing.T) {
 	for _, key := range []string{
 		"theme", "ui_scale", "font_size", "ui_font_size", "pull_mode", "auto_fetch",
 		"auto_fetch_minutes", "fetch_prune", "diff_unified", "diff_whitespace",
-		"diff_sync_scroll", "diff_highlight_words", "commit_tree", "details_tree",
+		"diff_sync_scroll", "diff_highlight_words", "commit_tree", "details_tree", "branches_tree",
 		"project_collapse_folders", "project_commit_split", "project_split_width",
 	} {
 		if _, ok := summary[key]; !ok {
