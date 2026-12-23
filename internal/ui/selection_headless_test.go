@@ -366,6 +366,35 @@ func cjkFoldFile(changed bool) string {
 	return b.String()
 }
 
+// paintedLineSlice returns the viewport-sliced text that paintCodeLine drew for
+// full inside pane at tab's current horizontal scroll offset, along with the
+// display cell where that slice begins.
+func paintedLineSlice(f *uiFixture, texts []ui.Text, full string, pane ui.Rect) (ui.Text, int, bool) {
+	tab := f.win.ed.cur()
+	if tab == nil {
+		return ui.Text{}, 0, false
+	}
+	cellW, _, _ := f.win.metrics()
+	fromCell := max(0, int((tab.x-codeLinePadX)/cellW))
+	bs, _, sc, _, ok := sliceCells(full, fromCell, displayCells(full))
+	if !ok {
+		return ui.Text{}, 0, false
+	}
+	tail := full[bs:]
+	for _, txt := range texts {
+		if txt.RunCount == 0 || len(txt.Value) < 16 {
+			continue
+		}
+		if txt.Bounds.X < pane.X || txt.Bounds.X >= pane.X+pane.Width {
+			continue
+		}
+		if strings.HasPrefix(tail, txt.Value) {
+			return txt, sc, true
+		}
+	}
+	return ui.Text{}, 0, false
+}
+
 // TestDiffSelectionRunsThroughFoldAndScroll paints the same wide line in a
 // side-by-side diff: the folded projection maps rows to source lines, the pane
 // scrolls horizontally, and a drag over the CJK still has to copy exactly the
@@ -415,18 +444,21 @@ func TestDiffSelectionRunsThroughFoldAndScroll(t *testing.T) {
 
 	wide := tab.newDisp[changed]
 	snap := f.s.Snapshot()
-	txt, ok := paintedLine(t, snap.Texts, wide)
+	r := diffHScrollHit(t, f, idDiffRight)
+	txt, sc, ok := paintedLineSlice(f, snap.Texts, wide, r)
 	if !ok {
 		t.Fatalf("the changed line %q was not painted: %s", wide, strings.Join(f.s.Texts(), " | "))
+	}
+	if !strings.Contains(txt.Value, "世界线") {
+		t.Fatalf("visible slice %q omitted 世界线 at x=0", txt.Value)
 	}
 	gridRuns(t, txt.Value, snap.TextRuns(txt))
 
 	// A drag over the function name 世界线 on the new pane must copy it: the
 	// row is a folded projection, so this exercises row -> source line -> cell.
-	r := diffHScrollHit(t, f, idDiffRight)
 	cellW, lineH, _ := f.win.metrics()
 	gutter := f.win.gutterWidth(max(len(tab.oldDisp), len(tab.newDisp)), cellW)
-	originX := r.X + gutter + 6 - tab.x
+	originX := r.X + gutter + codeLinePadX - tab.x
 	y := r.Y + float32(tab.foldNew.row(changed))*lineH - tab.y + lineH/2
 	if err := f.s.Press(originX+5*cellW, y); err != nil {
 		t.Fatal(err)
@@ -444,29 +476,33 @@ func TestDiffSelectionRunsThroughFoldAndScroll(t *testing.T) {
 		t.Fatalf("drag over the CJK name copied %q, want %q", got, "世界线")
 	}
 
-	// Scrolling horizontally must move the painted line without breaking the
-	// runs: the glyphs and the cells the selection counts travel together.
-	before, ok := paintedLine(t, f.s.Snapshot().Texts, wide)
+	// Scrolling horizontally must move the painted slice's virtual column 0 left
+	// without breaking the runs: the glyphs and the cells the selection counts
+	// travel together even when a wide rune straddles the left viewport edge.
+	before, beforeSC, ok := paintedLineSlice(f, f.s.Snapshot().Texts, wide, r)
 	if !ok {
 		t.Fatalf("the changed line vanished before scrolling")
 	}
 	tab.x = 60
 	diffHScrollPaint(t, f)
 	snap = f.s.Snapshot()
-	txt, ok = paintedLine(t, snap.Texts, wide)
+	txt, sc, ok = paintedLineSlice(f, snap.Texts, wide, r)
 	if !ok {
 		t.Fatalf("the changed line vanished after scrolling: %s", strings.Join(f.s.Texts(), " | "))
 	}
 	gridRuns(t, txt.Value, snap.TextRuns(txt))
-	if txt.Bounds.X >= before.Bounds.X {
-		t.Fatalf("the scrolled line did not move left: %v -> %v", before.Bounds.X, txt.Bounds.X)
+	beforeOrigin := before.Bounds.X - float32(beforeSC)*cellW
+	afterOrigin := txt.Bounds.X - float32(sc)*cellW
+	if afterOrigin >= beforeOrigin {
+		t.Fatalf("the scrolled line did not move left: %v (cell %d) -> %v (cell %d)", beforeOrigin, beforeSC, afterOrigin, sc)
 	}
 
 	// The unified viewer paints the same wide line through its own row list.
 	f.win.ws.Settings.DiffUnified = true
 	diffHScrollPaint(t, f)
 	snap = f.s.Snapshot()
-	txt, ok = paintedLine(t, snap.Texts, wide)
+	r = diffHScrollHit(t, f, idDiffRight)
+	txt, _, ok = paintedLineSlice(f, snap.Texts, wide, r)
 	if !ok {
 		t.Fatalf("the changed line %q was not painted in unified mode: %s", wide, strings.Join(f.s.Texts(), " | "))
 	}

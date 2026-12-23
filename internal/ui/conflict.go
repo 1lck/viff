@@ -417,10 +417,7 @@ func (w *Window) paintConflictPane(p conflictPane, r ui.Rect, t *diffTab, cellW,
 			if p.mark[i] == 3 {
 				base = w.pal.TextMuted
 			}
-			runs = w.runsFor(s, spans, runs, base)
-			w.c.Clip(tr)
-			w.c.LabelRuns(s, rect(tr.X+6-t.x, y, float32(displayCells(s)+1)*cellW, lineH), style, cellW, runs)
-			w.c.Unclip()
+			runs = w.paintCodeLine(s, spans, tr, y, t.x, cellW, lineH, style, base, runs)
 		}
 		if edit != nil {
 			w.paintBufferComposition(&edit.textBuffer, i, displayCells(p.disp[i]), tr, y, t.x, cellW, lineH)
