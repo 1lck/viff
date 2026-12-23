@@ -131,7 +131,7 @@ func (w *Window) paintMultiCommitDetails(r ui.Rect, commits []domain.Commit) {
 func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 	if v.summary == nil {
 		w.list(idMultiCommitFiles, scMultiCommitRows, r, "Changed files")
-		w.p.textCenter(w.t(i18n.CompareLoading), rect(r.X, r.Y+r.Height*0.28, r.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.CompareLoading), rect(r.X, r.Y+r.Height*0.28, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	if v.collapsed == nil {
@@ -223,8 +223,8 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 	// Show the failure reason above the rows. The selection panel also keeps
 	// a fixed partial-results label visible while this list scrolls.
 	if err := v.summary.Err; err != nil {
-		msg := w.p.truncateMiddle("Partial results: "+w.multiCommitErrorLine(err), fontSmall, regular, max(0, r.Width-24))
-		w.p.text(msg, rect(r.X+12, y, r.Width-24, 20), fontSmall, regular, w.pal.Error)
+		msg := w.p.truncateMiddle("Partial results: "+w.multiCommitErrorLine(err), w.uiSmall, regular, max(0, r.Width-24))
+		w.p.text(msg, rect(r.X+12, y, r.Width-24, 20), w.uiSmall, regular, w.pal.Error)
 		y += 20
 	}
 	focused := w.focused(idMultiCommitFiles)
@@ -255,8 +255,8 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 			x += 18
 			w.p.iconIn(icons.Folder, rect(x, rr.Y, 16, rowH))
 			x += 22
-			tw := w.p.text(row.label, rect(x, rr.Y, right(rr)-x-36, rowH), fontUI, regular, w.pal.Text)
-			w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 40, rowH), fontSmall, regular, w.pal.TextSecond)
+			tw := w.p.text(row.label, rect(x, rr.Y, right(rr)-x-36, rowH), w.uiFont, regular, w.pal.Text)
+			w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 40, rowH), w.uiSmall, regular, w.pal.TextSecond)
 			w.c.HitWithOptions(id, hl, row.label, ui.HitOptions{
 				Role: ui.RoleOption, SkipFocus: true, Selected: v.sel == i,
 				Expandable: true, Expanded: !v.collapsed[row.key],
@@ -290,7 +290,7 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 		if tree {
 			x += 14
 		}
-		lw := w.p.text(f.Kind.Letter(), rect(x, rr.Y, 16, rowH), fontUI, semibold, w.statusColor(f.Kind))
+		lw := w.p.text(f.Kind.Letter(), rect(x, rr.Y, 16, rowH), w.uiFont, semibold, w.statusColor(f.Kind))
 		x += max(lw, 14) + 6
 		w.p.iconIn(fileIcon(f.Path), rect(x, rr.Y, 16, rowH))
 		x += 22
@@ -299,15 +299,15 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 		// says that its sources were merged instead of duplicated.
 		if n := len(f.Sources); n > 1 {
 			badge := plural(n, "commit", "commits")
-			bw := w.p.width(badge, fontSmall, regular) + 12
-			w.p.text(badge, rect(rightLimit-bw+8, rr.Y, bw-8, rowH), fontSmall, regular, w.pal.TextMuted)
+			bw := w.p.width(badge, w.uiSmall, regular) + 12
+			w.p.text(badge, rect(rightLimit-bw+8, rr.Y, bw-8, rowH), w.uiSmall, regular, w.pal.TextMuted)
 			rightLimit -= bw
 		}
-		tw := w.p.text(domain.FileName(f.Path), rect(x, rr.Y, rightLimit-x-10, rowH), fontUI, regular, w.pal.Text)
+		tw := w.p.text(domain.FileName(f.Path), rect(x, rr.Y, rightLimit-x-10, rowH), w.uiFont, regular, w.pal.Text)
 		if hint := multiCommitFileHint(f, tree); hint != "" {
 			hx := x + tw + 8
 			if hx < rightLimit-16 {
-				w.p.text(w.p.truncateMiddle(hint, fontUI, regular, max(0, rightLimit-hx-12)), rect(hx, rr.Y, rightLimit-hx-10, rowH), fontUI, regular, w.pal.TextSecond)
+				w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, rightLimit-hx-12)), rect(hx, rr.Y, rightLimit-hx-10, rowH), w.uiFont, regular, w.pal.TextSecond)
 			}
 		}
 		w.c.HitWithOptions(id, hl, f.Path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: v.sel == i})
@@ -323,7 +323,7 @@ func (w *Window) paintMultiCommitFiles(r ui.Rect, v *multiCommitView) {
 		})
 	}
 	if len(files) == 0 {
-		w.p.textCenter(w.t(i18n.MultiNoFileChanges), rect(r.X, r.Y+r.Height*0.3, r.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.MultiNoFileChanges), rect(r.X, r.Y+r.Height*0.3, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 	}
 	w.c.Unclip()
 	w.vbar(idMultiCommitScroll, r, &v.scroll, content)
@@ -358,21 +358,21 @@ func (w *Window) paintMultiCommitSelection(r ui.Rect, commits []domain.Commit) {
 	if sum := w.lg.multi.summary; sum != nil && sum.Err != nil {
 		caption, color = "Partial results · "+plural(len(commits), "commit", "commits"), w.pal.Error
 	}
-	w.p.text(caption, rect(r.X+14, y, r.Width-28, 18), fontSmall, regular, color)
+	w.p.text(caption, rect(r.X+14, y, r.Width-28, 18), w.uiSmall, regular, color)
 	y += 20
 	_, _, fs := w.metrics()
 	lineH := float32(20)
 	hintY := bottom(r) - 22
 	for i, c := range commits {
 		if y+lineH > hintY-2 {
-			w.p.text("+"+itoa(len(commits)-i)+" more", rect(r.X+14, y, r.Width-28, lineH), fontSmall, regular, w.pal.TextSecond)
+			w.p.text("+"+itoa(len(commits)-i)+" more", rect(r.X+14, y, r.Width-28, lineH), w.uiSmall, regular, w.pal.TextSecond)
 			break
 		}
 		w.c.Label(domain.ShortHash(c.Hash), rect(r.X+14, y, 76, lineH), ui.TextStyle{Size: fs - 1, Color: w.pal.Link, Mono: true, MonoFace: w.mono})
-		w.p.text(c.Subject, rect(r.X+96, y, r.Width-112, lineH), fontUI, regular, w.pal.Text)
+		w.p.text(c.Subject, rect(r.X+96, y, r.Width-112, lineH), w.uiFont, regular, w.pal.Text)
 		y += lineH
 	}
-	w.p.text(w.t(i18n.MultiChooseFile), rect(r.X+14, hintY, r.Width-28, 18), fontSmall, regular, w.pal.TextMuted)
+	w.p.text(w.t(i18n.MultiChooseFile), rect(r.X+14, hintY, r.Width-28, 18), w.uiSmall, regular, w.pal.TextMuted)
 	w.c.Unclip()
 }
 

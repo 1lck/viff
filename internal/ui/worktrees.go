@@ -58,8 +58,8 @@ func (w *Window) showWorktrees() {
 				}
 				if rs := w.repo(); rs != nil {
 					info := plural(len(rs.Worktrees), "worktree", "worktrees")
-					iw := w.p.width(info, fontUI, regular)
-					w.p.text(info, rect(right(r)-iw, r.Y, iw, 28), fontUI, regular, w.pal.TextSecond)
+					iw := w.p.width(info, w.uiFont, regular)
+					w.p.text(info, rect(right(r)-iw, r.Y, iw, 28), w.uiFont, regular, w.pal.TextSecond)
 				}
 			})
 			f.gap(8)
@@ -132,7 +132,7 @@ func (w *Window) showWorktrees() {
 					}
 					x -= 8
 				}
-				w.p.text(w.t(i18n.WorktreeDoubleClickHint), rect(r.X, r.Y, x-r.X-8, 30), fontSmall, regular, w.pal.TextSecond)
+				w.p.text(w.t(i18n.WorktreeDoubleClickHint), rect(r.X, r.Y, x-r.X-8, 30), w.uiSmall, regular, w.pal.TextSecond)
 			})
 		},
 	})
@@ -189,25 +189,25 @@ func (w *Window) paintWorktreeRow(wt domain.Worktree, i, sel int, row ui.Rect) b
 
 	tx := x + 24
 	name := worktreeName(wt)
-	nameW := min(w.p.width(name, fontUI, semibold), 300)
-	w.p.text(name, rect(tx, row.Y+6, nameW, 20), fontUI, semibold, w.pal.Text)
+	nameW := min(w.p.width(name, w.uiFont, semibold), 300)
+	w.p.text(name, rect(tx, row.Y+6, nameW, 20), w.uiFont, semibold, w.pal.Text)
 	if wt.Head != "" {
-		w.p.text(domain.ShortHash(wt.Head), rect(tx+nameW+10, row.Y+6, 90, 20), fontUI, regular, w.pal.TextMuted)
+		w.p.text(domain.ShortHash(wt.Head), rect(tx+nameW+10, row.Y+6, 90, 20), w.uiFont, regular, w.pal.TextMuted)
 	}
 
 	pathW := right(row) - tx - 100
-	path := w.fitPathLeft(repoRootLabel(wt.Path), fontSmall, regular, pathW)
-	pw := w.p.text(path, rect(tx, row.Y+27, pathW, 16), fontSmall, regular, w.pal.TextSecond)
+	path := w.fitPathLeft(repoRootLabel(wt.Path), w.uiSmall, regular, pathW)
+	pw := w.p.text(path, rect(tx, row.Y+27, pathW, 16), w.uiSmall, regular, w.pal.TextSecond)
 	if note := worktreeNote(wt); note != "" {
-		w.p.text("  ·  "+note, rect(tx+pw, row.Y+27, max(0, right(row)-tx-pw-100), 16), fontSmall, regular, w.pal.Warning)
+		w.p.text("  ·  "+note, rect(tx+pw, row.Y+27, max(0, right(row)-tx-pw-100), 16), w.uiSmall, regular, w.pal.Warning)
 	}
 
 	if current {
 		label := "current"
-		bw := w.p.width(label, fontSmall, regular) + 14
+		bw := w.p.width(label, w.uiSmall, regular) + 14
 		br := rect(right(row)-bw-10, row.Y+(worktreeRowH-18)/2, bw, 18)
 		w.p.round(br, 9, w.pal.Brand.WithAlpha(0.18))
-		w.p.textCenter(label, br, fontSmall, regular, w.pal.Brand)
+		w.p.textCenter(label, br, w.uiSmall, regular, w.pal.Brand)
 	}
 
 	w.c.HitWithOptions(id, row, worktreeLabel(wt), ui.HitOptions{Role: ui.RoleOption, SkipFocus: true})
@@ -343,11 +343,11 @@ func (w *Window) paintWorktreeBranches(area ui.Rect, choices []worktreeChoice, c
 		if !c.free() {
 			fg = w.pal.TextDisable
 		}
-		nameW := min(w.p.width(c.name, fontUI, regular), max(0, row.Width-140))
-		w.p.text(c.name, rect(ix+22, row.Y, nameW, worktreeBranchRowH), fontUI, regular, fg)
+		nameW := min(w.p.width(c.name, w.uiFont, regular), max(0, row.Width-140))
+		w.p.text(c.name, rect(ix+22, row.Y, nameW, worktreeBranchRowH), w.uiFont, regular, fg)
 		if where := c.heldLabel(current); where != "" {
 			hintW := max(0, right(row)-ix-22-nameW-18)
-			w.p.text("checked out "+where, rect(ix+22+nameW+10, row.Y, hintW, worktreeBranchRowH), fontSmall, regular, w.pal.TextSecond)
+			w.p.text("checked out "+where, rect(ix+22+nameW+10, row.Y, hintW, worktreeBranchRowH), w.uiSmall, regular, w.pal.TextSecond)
 		}
 		w.c.HitWithOptions(id, row, c.name, ui.HitOptions{Role: ui.RoleOption, Checked: selected, Disabled: !c.free(), SkipFocus: true})
 		if c.free() && w.c.Clicked(id) {
@@ -608,7 +608,7 @@ func (w *Window) openNewWorktree() {
 				// dialog is painted but cannot be clicked through its focus
 				// trap (0012).
 				f.custom(float32(visible)*worktreeBranchRowH+2, func(r ui.Rect) {
-					w.p.text(w.t(i18n.WorktreeBranch), rect(r.X, r.Y+4, f.labelW, 20), fontUI, regular, w.pal.Text)
+					w.p.text(w.t(i18n.WorktreeBranch), rect(r.X, r.Y+4, f.labelW, 20), w.uiFont, regular, w.pal.Text)
 					w.paintWorktreeBranches(rect(r.X+f.labelW, r.Y, r.Width-f.labelW, float32(visible)*worktreeBranchRowH+2), choices, &existing, branchScroll)
 				})
 				// Switching to this mode hands the keyboard to the list, so a

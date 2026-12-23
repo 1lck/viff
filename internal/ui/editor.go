@@ -514,11 +514,11 @@ func (w *Window) paintEditor(r ui.Rect) {
 
 func (w *Window) paintCentered(r ui.Rect, title, body string, c ui.Color) {
 	y := r.Y + r.Height*0.4
-	w.p.textCenter(title, rect(r.X, y, r.Width, 22), fontUI, semibold, c)
+	w.p.textCenter(title, rect(r.X, y, r.Width, 22), w.uiFont, semibold, c)
 	if body != "" {
-		lines := w.c.WrapLines(nil, body, fontUI, regular, min(r.Width-40, 560), 6)
+		lines := w.c.WrapLines(nil, body, w.uiFont, regular, min(r.Width-40, 560), 6)
 		for i, l := range lines {
-			w.p.textCenter(l, rect(r.X, y+26+float32(i)*20, r.Width, 20), fontUI, regular, w.pal.TextSecond)
+			w.p.textCenter(l, rect(r.X, y+26+float32(i)*20, r.Width, 20), w.uiFont, regular, w.pal.TextSecond)
 		}
 	}
 }
@@ -538,7 +538,7 @@ func (w *Window) paintTabs(r ui.Rect) {
 			t.cedit.refresh()
 		}
 		name := t.title()
-		tw := w.p.width(name, fontUI, regular)
+		tw := w.p.width(name, w.uiFont, regular)
 		width := 8 + 16 + 6 + tw + 6 + 18 + 6
 		tr := rect(x, r.Y+(r.Height-30)/2, width, 30)
 		if right(tr) > right(r)-8 {
@@ -556,7 +556,7 @@ func (w *Window) paintTabs(r ui.Rect) {
 		if !t.src.Working {
 			fg = w.pal.Text
 		}
-		w.p.text(name, rect(tr.X+30, tr.Y, tw+2, tr.Height), fontUI, regular, fg)
+		w.p.text(name, rect(tr.X+30, tr.Y, tw+2, tr.Height), w.uiFont, regular, fg)
 		if t.preview {
 			// IntelliJ shows the preview tab in italics; Viff underlines the
 			// name faintly instead (the UI font has no italic face here).
@@ -652,12 +652,12 @@ func (w *Window) paintEditorEmpty(r ui.Rect) {
 	y := r.Y + (r.Height-total)/2 - 20
 	cx := r.X + r.Width/2
 	for _, h := range hints {
-		lw := w.p.width(h[0], fontUI, regular)
-		w.p.text(h[0], rect(cx-lw-6, y, lw+2, lineH), fontUI, regular, w.pal.TextSecond)
-		w.p.text(kbdHint(h[1]), rect(cx+6, y, 200, lineH), fontUI, regular, w.pal.Link)
+		lw := w.p.width(h[0], w.uiFont, regular)
+		w.p.text(h[0], rect(cx-lw-6, y, lw+2, lineH), w.uiFont, regular, w.pal.TextSecond)
+		w.p.text(kbdHint(h[1]), rect(cx+6, y, 200, lineH), w.uiFont, regular, w.pal.Link)
 		y += lineH
 	}
-	w.p.textCenter(w.t(i18n.WorkspaceEmptyEditorHint), rect(r.X, y+14, r.Width, 22), fontSmall, regular, w.pal.TextDisable)
+	w.p.textCenter(w.t(i18n.WorkspaceEmptyEditorHint), rect(r.X, y+14, r.Width, 22), w.uiSmall, regular, w.pal.TextDisable)
 }
 
 // ---- file icons ----------------------------------------------------------------

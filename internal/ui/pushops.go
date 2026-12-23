@@ -39,8 +39,8 @@ func (w *Window) openPushUpToCommit(c domain.Commit) {
 			f.custom(50, func(rr ui.Rect) {
 				w.p.round(rr, 6, w.pal.ControlBg)
 				w.p.iconIn(icons.Commit, rect(rr.X+10, rr.Y+7, 16, 16))
-				w.p.text(c.Subject, rect(rr.X+32, rr.Y+5, rr.Width-42, 20), fontUI, semibold, w.pal.Text)
-				w.p.text(short+" · "+c.Author, rect(rr.X+32, rr.Y+25, rr.Width-42, 18), fontSmall, regular, w.pal.TextMuted)
+				w.p.text(c.Subject, rect(rr.X+32, rr.Y+5, rr.Width-42, 20), w.uiFont, semibold, w.pal.Text)
+				w.p.text(short+" · "+c.Author, rect(rr.X+32, rr.Y+25, rr.Width-42, 18), w.uiSmall, regular, w.pal.TextMuted)
 			})
 			f.gap(10)
 			f.combo(w.t(i18n.PushRemote), remote, func() []item {

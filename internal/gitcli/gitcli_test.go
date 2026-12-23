@@ -606,6 +606,10 @@ func TestStashAndReflog(t *testing.T) {
 	if err != nil || len(list) != 1 || !strings.Contains(list[0].Message, "wip stuff") || list[0].Ref != "stash@{0}" {
 		t.Fatalf("stashes = %+v %v", list, err)
 	}
+	// The log draws the stash off its base, so the base is the first parent.
+	if head := strings.TrimSpace(tr.git("rev-parse", "HEAD")); list[0].Base != head || list[0].Author != "Viff Test" {
+		t.Fatalf("stash base = %q author = %q, want %q", list[0].Base, list[0].Author, head)
+	}
 	if st := tr.status(); st.Branch.Stashes != 1 {
 		t.Fatalf("stash count = %d", st.Branch.Stashes)
 	}

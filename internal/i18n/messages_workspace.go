@@ -77,9 +77,11 @@ const (
 	WorkspaceActionStageAllIn = Key("workspace.action.stageAllIn")
 	WorkspaceActionUnstageAll = Key("workspace.action.unstageAll")
 
-	WorkspaceActionGroupByDirectory = Key("workspace.action.groupByDirectory")
-	WorkspaceActionExpandAll        = Key("workspace.action.expandAll")
-	WorkspaceActionCollapseAll      = Key("workspace.action.collapseAll")
+	WorkspaceActionGroupByDirectory   = Key("workspace.action.groupByDirectory")
+	WorkspaceActionExpandAll          = Key("workspace.action.expandAll")
+	WorkspaceActionCollapseAll        = Key("workspace.action.collapseAll")
+	WorkspaceActionCollapseDefault    = Key("workspace.action.collapseDefault")
+	WorkspaceActionSplitProjectCommit = Key("workspace.action.splitProjectCommit")
 
 	WorkspaceActionStashChanges = Key("workspace.action.stashChanges")
 
@@ -304,9 +306,11 @@ func init() {
 		WorkspaceActionStageAllIn: "Stage All in %s",
 		WorkspaceActionUnstageAll: "Unstage All",
 
-		WorkspaceActionGroupByDirectory: "Group by Directory",
-		WorkspaceActionExpandAll:        "Expand All",
-		WorkspaceActionCollapseAll:      "Collapse All",
+		WorkspaceActionGroupByDirectory:   "Group by Directory",
+		WorkspaceActionExpandAll:          "Expand All",
+		WorkspaceActionCollapseAll:        "Collapse All",
+		WorkspaceActionCollapseDefault:    "Collapse Folders by Default",
+		WorkspaceActionSplitProjectCommit: "Show Project & Commit Side by Side",
 
 		WorkspaceActionStashChanges: "Stash Changes…",
 
@@ -516,9 +520,11 @@ func init() {
 		WorkspaceActionStageAllIn: "在 %s 中全部暂存",
 		WorkspaceActionUnstageAll: "全部取消暂存",
 
-		WorkspaceActionGroupByDirectory: "按目录分组",
-		WorkspaceActionExpandAll:        "全部展开",
-		WorkspaceActionCollapseAll:      "全部折叠",
+		WorkspaceActionGroupByDirectory:   "按目录分组",
+		WorkspaceActionExpandAll:          "全部展开",
+		WorkspaceActionCollapseAll:        "全部折叠",
+		WorkspaceActionCollapseDefault:    "默认折叠子文件夹",
+		WorkspaceActionSplitProjectCommit: "并排显示项目与提交",
 
 		WorkspaceActionStashChanges: "储藏更改…",
 

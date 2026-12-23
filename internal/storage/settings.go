@@ -41,9 +41,23 @@ func NormalizeTimeFormat(value string) string {
 // legacyProjectPanelWidth is the old Project default; migration compares it
 // with the stored keys to tell which page the user resized.
 const (
-	DefaultLeftPanelWidth   float32 = 340
-	MinLeftPanelWidth       float32 = 200
-	legacyProjectPanelWidth float32 = 300
+	DefaultLeftPanelWidth    float32 = 340
+	DefaultProjectSplitWidth float32 = 240
+	MinLeftPanelWidth        float32 = 200
+	legacyProjectPanelWidth  float32 = 300
+)
+
+// The interface font size of the window chrome in logical pixels. The default
+// is IntelliJ's 13 px; a smaller size is unreadable as body text, and a larger
+// one cannot sit on the fixed chrome metrics (24 px rows, 28 px status bar,
+// 40 px headers) without clipping. The interface derives its small and tiny
+// sizes from this one, so they stay two and three pixels below the body size.
+// Scaling the whole interface is a separate setting (UIScale) that is not
+// applied yet; this size only changes the type, not the layout.
+const (
+	DefaultUIFontSize float32 = 13
+	MinUIFontSize     float32 = 10
+	MaxUIFontSize     float32 = 18
 )
 
 // MaxRecentProjects caps the Recent projects list. It is a convenience list,
@@ -57,9 +71,13 @@ const MaxRecentProjects = 50
 type Settings struct {
 	Version int `json:"version"`
 
-	Theme      string  `json:"theme"`    // "dark", "light" or "system"
-	UIScale    float32 `json:"uiScale"`  // 1 = 100%
-	FontSize   float32 `json:"fontSize"` // editor font size
+	Theme    string  `json:"theme"`    // "dark", "light" or "system"
+	UIScale  float32 `json:"uiScale"`  // 1 = 100%
+	FontSize float32 `json:"fontSize"` // editor font size
+	// UIFontSize is the interface font size of the window chrome. The diff and
+	// the console keep FontSize; an older settings file has no field, and Load
+	// unmarshals into Defaults, so upgrading keeps the old 13 px interface.
+	UIFontSize float32 `json:"uiFontSize"`
 	EditorFont string  `json:"editorFont"`
 	// DiffFont is the fixed-pitch family for diffs and the console. Empty keeps
 	// the bundled face on macOS and the platform's monospace default elsewhere.
@@ -172,11 +190,14 @@ type Settings struct {
 	// diff down to a few context lines. Older files omit these fields, and Load
 	// unmarshals into Defaults, so an absent value keeps its default: marks on,
 	// codemap off, unchanged stretches folded.
-	DiffMarks    bool `json:"diffMarks"`
-	DiffCodemap  bool `json:"diffCodemap"`
-	DiffCollapse bool `json:"diffCollapse"`
-	CommitTree   bool `json:"commitTree"`
-	DetailsTree  bool `json:"detailsTree"`
+	DiffMarks              bool    `json:"diffMarks"`
+	DiffCodemap            bool    `json:"diffCodemap"`
+	DiffCollapse           bool    `json:"diffCollapse"`
+	CommitTree             bool    `json:"commitTree"`
+	DetailsTree            bool    `json:"detailsTree"`
+	ProjectCollapseFolders bool    `json:"projectCollapseFolders,omitempty"`
+	ProjectCommitSplit     bool    `json:"projectCommitSplit,omitempty"`
+	ProjectSplitWidth      float32 `json:"projectSplitWidth,omitempty"`
 
 	path     string
 	readOnly bool
@@ -209,13 +230,13 @@ type Window struct {
 // Defaults returns the settings of a first start.
 func Defaults() *Settings {
 	return &Settings{
-		Version: SchemaVersion, Theme: "dark", UIScale: 1, FontSize: 13,
+		Version: SchemaVersion, Theme: "dark", UIScale: 1, FontSize: 13, UIFontSize: DefaultUIFontSize,
 		AutoFetch: false, AutoFetchMins: 10, FetchPrune: true, PullMode: "merge",
 		AutoUpdateCheck:   true,
 		AIConfirmGenerate: true,
 		SearchTool:        "auto",
 		Window:            Window{Width: 1440, Height: 900},
-		LeftPanelWidth:    DefaultLeftPanelWidth, GitPanelHeight: 330, TerminalHeight: 300, BranchesWidth: 220, DetailsWidth: 360,
+		LeftPanelWidth:    DefaultLeftPanelWidth, ProjectSplitWidth: DefaultProjectSplitWidth, GitPanelHeight: 330, TerminalHeight: 300, BranchesWidth: 220, DetailsWidth: 360,
 		DiffSyncScroll: true, DiffHighlightWords: true, DiffMarks: true, DiffCollapse: true, CommitTree: false, DetailsTree: false,
 	}
 }
@@ -350,6 +371,12 @@ func (s *Settings) sanitize() {
 	if s.FontSize < 9 || s.FontSize > 28 {
 		s.FontSize = d.FontSize
 	}
+	// An absent or implausible interface size keeps the default; the setting
+	// only rescales the type, so a value outside the range would clip the fixed
+	// chrome metrics instead of enlarging them.
+	if s.UIFontSize < MinUIFontSize || s.UIFontSize > MaxUIFontSize {
+		s.UIFontSize = d.UIFontSize
+	}
 	// Family names come from the settings page's two lists: every installed
 	// family for the interface, the fixed-pitch ones for diffs. Trim them, and
 	// refuse an implausible name instead of handing the renderer something it
@@ -373,6 +400,9 @@ func (s *Settings) sanitize() {
 	}
 	if s.LeftPanelWidth < MinLeftPanelWidth {
 		s.LeftPanelWidth = d.LeftPanelWidth
+	}
+	if !(s.ProjectSplitWidth >= MinLeftPanelWidth) {
+		s.ProjectSplitWidth = d.ProjectSplitWidth
 	}
 	if s.GitPanelHeight < 120 {
 		s.GitPanelHeight = d.GitPanelHeight

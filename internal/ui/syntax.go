@@ -351,9 +351,10 @@ func (w *Window) tokColor(k tokKind) ui.Color {
 const (
 	// codeLinePadX is the left inset between a code pane's text rect and column 0.
 	codeLinePadX float32 = 6
-	// maxCodeLabelW bounds each Viva text label's logical width so that even at
+	// maxCodeLabelW bounds each Viva text label's logical width so that at up to
 	// 3x HiDPI scaling (4096 * 3 = 12,288 px) a rasterized texture stays well
-	// below Metal's 16,384 px 2D texture limit.
+	// below Metal's 16,384 px 2D texture limit. paintCodeLine also caps against
+	// 12,288 / PixelScale() for higher scales such as 4x.
 	maxCodeLabelW float32 = 4096
 )
 
@@ -389,32 +390,68 @@ func sliceCells(s string, fromCell, toCell int) (byteStart, byteEnd, startCell, 
 	return byteStart, byteEnd, startCell, endCell, ok
 }
 
+// runsFor converts spans of an expanded line into grid runs covering it. Runs
+// split at every non-ASCII character as well as at colour changes: Viva puts a
+// run's glyphs on the fixed-pitch cell grid only when the run is all printable
+// ASCII or a single character (see ui.TextRun), and every other run follows the
+// font's own advances. Since the pointer hit test, the painted highlight and
+// copy all count display cells, a run that mixed ASCII and wide text would draw
+// glyphs the selection no longer lines up with (#126). Control characters were
+// already expanded to printable text (expandLine).
+func (w *Window) runsFor(s string, spans []span, dst []ui.TextRun, base ui.Color) []ui.TextRun {
+	return w.runsForSlice(s, spans, 0, len(s), dst, base)
+}
+
 // runsForSlice converts s[byteStart:byteEnd] and any syntax spans overlapping
-// it into fixed-pitch grid runs whose Column offsets start at 0.
+// it into fixed-pitch grid runs whose Column offsets start at 0, preserving the
+// non-ASCII single-rune split and 256-byte ASCII run cap from runsFor.
 func (w *Window) runsForSlice(s string, spans []span, byteStart, byteEnd int, dst []ui.TextRun, base ui.Color) []ui.TextRun {
 	dst = dst[:0]
+	byteStart = max(0, min(byteStart, len(s)))
+	byteEnd = max(byteStart, min(byteEnd, len(s)))
+	if byteStart == byteEnd {
+		return dst
+	}
 	col := int32(0)
 	emit := func(a, b int, c ui.Color, italic bool) {
-		if b <= a {
-			return
+		for i := a; i < b; {
+			r, size := utf8.DecodeRuneInString(s[i:b])
+			if r >= 0x20 && r < 0x7f {
+				// Coalesce printable ASCII: each byte is one character on one cell,
+				// which the renderer advances by the grid pitch. Cap runs at 256
+				// bytes so macOS stays under Viva's kMaxGlyphRun grid threshold.
+				j := i + size
+				for j < b && j-i < 256 {
+					r2, size2 := utf8.DecodeRuneInString(s[j:b])
+					if r2 < 0x20 || r2 >= 0x7f {
+						break
+					}
+					j += size2
+				}
+				cells := int32(j - i)
+				dst = append(dst, ui.TextRun{Column: col, Bytes: cells, Cells: cells, Color: c, Italic: italic})
+				col += cells
+				i = j
+				continue
+			}
+			// A non-ASCII character stands alone so its glyph is centered within its
+			// cells instead of drifting with the font's advance.
+			cells := int32(cellWidthOf(r))
+			dst = append(dst, ui.TextRun{Column: col, Bytes: int32(size), Cells: cells, Color: c, Italic: italic})
+			col += cells
+			i += size
 		}
-		cells := int32(0)
-		for _, r := range s[a:b] {
-			cells += int32(cellWidthOf(r))
-		}
-		dst = append(dst, ui.TextRun{Column: col, Bytes: int32(b - a), Cells: cells, Color: c, Italic: italic})
-		col += cells
 	}
 	pos := byteStart
 	idx := sort.Search(len(spans), func(i int) bool {
 		return spans[i].end > byteStart
 	})
 	for _, sp := range spans[idx:] {
+		if sp.start < 0 || sp.start >= sp.end || sp.end > len(s) || sp.end <= pos {
+			continue
+		}
 		if sp.start >= byteEnd {
 			break
-		}
-		if sp.end <= pos || sp.start < 0 || sp.end > len(s) || sp.start >= sp.end {
-			continue
 		}
 		a := max(sp.start, pos)
 		b := min(sp.end, byteEnd)
@@ -445,7 +482,11 @@ func (w *Window) paintCodeLine(s string, spans []span, tr ui.Rect, y, scrollX, c
 	if fromCell >= toCell {
 		return runs
 	}
-	maxChunkCells := max(1, int(maxCodeLabelW/cellW)-1)
+	scale := max(float32(1), w.c.PixelScale())
+	maxLabelW := min(maxCodeLabelW, float32(12288)/scale)
+	// Reserve 3 cells: up to +2 for wide runes straddling both chunk edges plus
+	// the +1 spare cell added to width below, guaranteeing width <= maxLabelW.
+	maxChunkCells := max(2, int(maxLabelW/cellW)-3)
 	clipped := false
 	for chunkFrom := fromCell; chunkFrom < toCell; {
 		chunkTo := min(toCell, chunkFrom+maxChunkCells)

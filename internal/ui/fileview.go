@@ -85,7 +85,7 @@ func (w *Window) paintFileView(t *diffTab, r ui.Rect) {
 	if t.annotate && t.blameErr != nil {
 		br := splitTop(&r, 30)
 		w.p.fill(br, w.pal.Banner)
-		w.p.text(w.t(i18n.FileviewCannotAnnotate, w.ws.ErrorText(t.blameErr)), rect(br.X+12, br.Y, br.Width-24, br.Height), fontUI, regular, w.pal.Error)
+		w.p.text(w.t(i18n.FileviewCannotAnnotate, w.ws.ErrorText(t.blameErr)), rect(br.X+12, br.Y, br.Width-24, br.Height), w.uiFont, regular, w.pal.Error)
 	}
 
 	cellW, lineH, _ := w.metrics()
@@ -140,7 +140,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 	}
 	x := r.X + 8
 	if w.canEdit(t) {
-		bw := w.p.width(w.t(i18n.FileviewEdit), fontUI, regular) + 20
+		bw := w.p.width(w.t(i18n.FileviewEdit), w.uiFont, regular) + 20
 		if w.button(idFileEdit, rect(x, r.Y+(r.Height-26)/2, bw, 26), w.t(i18n.FileviewEdit)+"\t⌘E", btnBorderless, false) {
 			w.after(func() { w.enterEdit(t) })
 		}
@@ -150,13 +150,13 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 	if t.annotate {
 		label = "Close Annotations"
 	}
-	bw := w.p.width(label, fontUI, regular) + 20
+	bw := w.p.width(label, w.uiFont, regular) + 20
 	disabled := t.res.Notice != ""
 	if w.button(idFileAnnotate, rect(x, r.Y+(r.Height-26)/2, bw, 26), label, btnBorderless, disabled) {
 		w.after(func() { w.toggleAnnotate(t) })
 	}
 	x += bw + 4
-	hw := w.p.width(w.t(i18n.FileviewShowHistory), fontUI, regular) + 20
+	hw := w.p.width(w.t(i18n.FileviewShowHistory), w.uiFont, regular) + 20
 	if w.button(idFileHistory, rect(x, r.Y+(r.Height-26)/2, hw, 26), w.t(i18n.FileviewShowHistory), btnBorderless, false) {
 		p := t.src.Path
 		w.after(func() { w.showPathHistory(p) })
@@ -198,9 +198,9 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 	if t.annotate && t.blame == nil && t.blameErr == nil {
 		info = "Annotating…"
 	}
-	iw := w.p.width(info, fontUI, regular)
+	iw := w.p.width(info, w.uiFont, regular)
 	if rx-iw > x+10 {
-		w.p.text(info, rect(rx-iw, r.Y, iw+2, r.Height), fontUI, regular, w.pal.TextSecond)
+		w.p.text(info, rect(rx-iw, r.Y, iw+2, r.Height), w.uiFont, regular, w.pal.TextSecond)
 	}
 }
 
@@ -211,17 +211,17 @@ func (w *Window) paintEditToolbar(t *diffTab, r ui.Rect) {
 	e := t.edit
 	x := r.X + 8
 	y := r.Y + (r.Height-26)/2
-	bw := w.p.width(w.t(i18n.FileviewSave), fontUI, regular) + 20
+	bw := w.p.width(w.t(i18n.FileviewSave), w.uiFont, regular) + 20
 	if w.button(idFileSave, rect(x, y, bw, 26), w.t(i18n.FileviewSave)+"\t⌘S", btnBorderless, !e.dirty || e.saving) {
 		w.after(func() { w.saveEdit(t) })
 	}
 	x += bw + 4
-	bw = w.p.width(w.t(i18n.FileviewRevert), fontUI, regular) + 20
+	bw = w.p.width(w.t(i18n.FileviewRevert), w.uiFont, regular) + 20
 	if w.button(idFileRevert, rect(x, y, bw, 26), w.t(i18n.FileviewRevert), btnBorderless, !e.dirty || e.saving) {
 		w.after(func() { w.revertEdit(t) })
 	}
 	x += bw + 4
-	bw = w.p.width(w.t(i18n.FileviewDone), fontUI, regular) + 20
+	bw = w.p.width(w.t(i18n.FileviewDone), w.uiFont, regular) + 20
 	if w.button(idFileDone, rect(x, y, bw, 26), w.t(i18n.FileviewDone), btnBorderless, false) {
 		w.after(func() { w.requestExitEdit(t) })
 	}
@@ -241,9 +241,9 @@ func (w *Window) paintEditToolbar(t *diffTab, r ui.Rect) {
 	if e.lineEnd != "" {
 		info += "  ·  " + e.lineEnd
 	}
-	iw := w.p.width(info, fontUI, regular)
+	iw := w.p.width(info, w.uiFont, regular)
 	if rx-iw > x+10 {
-		w.p.text(info, rect(rx-iw, r.Y, iw+2, r.Height), fontUI, regular, w.pal.TextSecond)
+		w.p.text(info, rect(rx-iw, r.Y, iw+2, r.Height), w.uiFont, regular, w.pal.TextSecond)
 	}
 }
 
@@ -251,7 +251,7 @@ func (w *Window) paintEditToolbar(t *diffTab, r ui.Rect) {
 func (w *Window) annotationWidth(t *diffTab) float32 {
 	widest := float32(0)
 	for _, c := range t.blame.Commits {
-		widest = max(widest, w.p.width(annotationText(c), fontSmall, regular))
+		widest = max(widest, w.p.width(annotationText(c), w.uiSmall, regular))
 	}
 	return min(max(widest+24, 120), 300)
 }
@@ -302,7 +302,7 @@ func (w *Window) paintAnnotations(t *diffTab, r ui.Rect, top, lineH float32) {
 		if i > 0 && b.Lines[i-1] == b.Lines[i] && i != first {
 			continue
 		}
-		w.p.text(annotationText(c), rect(r.X+12, y, r.Width-18, lineH), fontSmall, regular, col)
+		w.p.text(annotationText(c), rect(r.X+12, y, r.Width-18, lineH), w.uiSmall, regular, col)
 	}
 	w.c.Unclip()
 	w.p.vline(right(r)-1, r.Y, r.Height, w.pal.Border)

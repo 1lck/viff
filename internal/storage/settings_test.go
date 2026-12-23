@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -417,5 +418,125 @@ func TestRecentProjectsCapKeepsTheNewest(t *testing.T) {
 	reloaded := Load(path)
 	if got := len(reloaded.Recent); got != MaxRecentProjects {
 		t.Errorf("reloaded recent list = %d entries, want %d", got, MaxRecentProjects)
+	}
+}
+
+// The interface font size is independent of the editor font size: an older
+// settings file without the key keeps the 13 px default, the two sizes round
+// trip separately, and a value outside the range falls back to the default
+// instead of handing the fixed chrome metrics a size they cannot hold.
+func TestUIFontSizeDefaultsPersistsAndSanitizes(t *testing.T) {
+	write := func(t *testing.T, body string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "settings.json")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	t.Run("old file keeps the default", func(t *testing.T) {
+		s := Load(write(t, `{"version":1,"theme":"dark","fontSize":16}`))
+		if s.UIFontSize != DefaultUIFontSize {
+			t.Fatalf("UIFontSize = %v, want the default %v", s.UIFontSize, DefaultUIFontSize)
+		}
+		if s.FontSize != 16 {
+			t.Fatalf("FontSize = %v, want the stored 16", s.FontSize)
+		}
+	})
+
+	t.Run("round trip keeps the two sizes apart", func(t *testing.T) {
+		path := write(t, `{"version":1,"fontSize":11,"uiFontSize":17}`)
+		s := Load(path)
+		if s.UIFontSize != 17 || s.FontSize != 11 {
+			t.Fatalf("loaded sizes = ui %v, editor %v, want 17 and 11", s.UIFontSize, s.FontSize)
+		}
+		if err := s.Save(); err != nil {
+			t.Fatal(err)
+		}
+		back := Load(path)
+		if back.UIFontSize != 17 || back.FontSize != 11 {
+			t.Fatalf("round trip = ui %v, editor %v, want 17 and 11", back.UIFontSize, back.FontSize)
+		}
+	})
+
+	t.Run("out of range falls back to the default", func(t *testing.T) {
+		for _, size := range []float32{0, MinUIFontSize - 1, MaxUIFontSize + 1, 40} {
+			body := `{"version":1,"uiFontSize":` + strconv.FormatFloat(float64(size), 'f', -1, 32) + `}`
+			if got := Load(write(t, body)).UIFontSize; got != DefaultUIFontSize {
+				t.Errorf("uiFontSize %v loaded as %v, want the default %v", size, got, DefaultUIFontSize)
+			}
+		}
+	})
+
+	t.Run("the range ends are kept", func(t *testing.T) {
+		for _, size := range []float32{MinUIFontSize, MaxUIFontSize} {
+			s := Defaults()
+			s.UIFontSize = size
+			s.sanitize()
+			if s.UIFontSize != size {
+				t.Errorf("uiFontSize %v was reset to %v", size, s.UIFontSize)
+			}
+		}
+	})
+}
+
+func TestProjectCollapseFoldersSettingDefaultsAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "legacy.json")
+	if err := os.WriteFile(legacy, []byte(`{"version":1,"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Load(legacy).ProjectCollapseFolders {
+		t.Fatal("legacy settings without projectCollapseFolders should default to false")
+	}
+
+	path := filepath.Join(dir, "settings.json")
+	s := Load(path)
+	s.ProjectCollapseFolders = true
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if !Load(path).ProjectCollapseFolders {
+		t.Fatal("projectCollapseFolders = true was not persisted")
+	}
+}
+
+func TestProjectCommitSplitSettingsDefaultsAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "legacy.json")
+	if err := os.WriteFile(legacy, []byte(`{"version":1,"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gotLegacy := Load(legacy)
+	if gotLegacy.ProjectCommitSplit {
+		t.Fatal("legacy settings without projectCommitSplit should default to false")
+	}
+	if gotLegacy.ProjectSplitWidth != DefaultProjectSplitWidth {
+		t.Fatalf("legacy ProjectSplitWidth = %v, want %v", gotLegacy.ProjectSplitWidth, DefaultProjectSplitWidth)
+	}
+
+	s := Defaults()
+	s.ProjectSplitWidth = MinLeftPanelWidth - 1
+	s.sanitize()
+	if s.ProjectSplitWidth != DefaultProjectSplitWidth {
+		t.Fatalf("below-minimum ProjectSplitWidth = %v, want %v", s.ProjectSplitWidth, DefaultProjectSplitWidth)
+	}
+	s.ProjectSplitWidth = MinLeftPanelWidth
+	s.sanitize()
+	if s.ProjectSplitWidth != MinLeftPanelWidth {
+		t.Fatalf("minimum ProjectSplitWidth = %v, want %v", s.ProjectSplitWidth, MinLeftPanelWidth)
+	}
+
+	path := filepath.Join(dir, "settings.json")
+	s = Load(path)
+	s.ProjectCommitSplit = true
+	s.ProjectSplitWidth = 260
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := Load(path)
+	if !reloaded.ProjectCommitSplit || reloaded.ProjectSplitWidth != 260 {
+		t.Fatalf("reloaded split settings = (%v, %v), want (true, 260)", reloaded.ProjectCommitSplit, reloaded.ProjectSplitWidth)
 	}
 }

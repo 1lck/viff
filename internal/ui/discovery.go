@@ -149,7 +149,7 @@ func (w *Window) paintDiscovery(f *form, v *discoveryView) {
 		default:
 			msg = w.t(i18n.DiscoverFoundMany, len(v.repos), shortenHome(v.root))
 		}
-		w.p.text(w.p.truncateMiddle(msg, fontUI, regular, r.Width), rect(r.X, r.Y, r.Width, 20), fontUI, regular, col)
+		w.p.text(w.p.truncateMiddle(msg, w.uiFont, regular, r.Width), rect(r.X, r.Y, r.Width, 20), w.uiFont, regular, col)
 	})
 	f.custom(fieldH, func(r ui.Rect) {
 		disabled := v.loading || len(v.repos) == 0
@@ -175,9 +175,9 @@ func (w *Window) paintDiscovery(f *form, v *discoveryView) {
 	f.custom(20, func(r ui.Rect) {
 		switch {
 		case v.truncated:
-			w.p.text(w.t(i18n.DiscoverTruncated), rect(r.X, r.Y, r.Width, 18), fontSmall, regular, w.pal.TextSecond)
+			w.p.text(w.t(i18n.DiscoverTruncated), rect(r.X, r.Y, r.Width, 18), w.uiSmall, regular, w.pal.TextSecond)
 		case v.inaccessible > 0:
-			w.p.text(w.t(i18n.DiscoverInaccessible, v.inaccessible), rect(r.X, r.Y, r.Width, 18), fontSmall, regular, w.pal.TextSecond)
+			w.p.text(w.t(i18n.DiscoverInaccessible, v.inaccessible), rect(r.X, r.Y, r.Width, 18), w.uiSmall, regular, w.pal.TextSecond)
 		}
 	})
 }
@@ -221,11 +221,11 @@ func (w *Window) paintDiscoveryList(v *discoveryView, r ui.Rect) {
 		return true
 	})
 	if v.loading {
-		w.p.textCenter(w.t(i18n.DiscoverScanningShort), inner, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.DiscoverScanningShort), inner, w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	if len(v.repos) == 0 {
-		w.p.textCenter(w.t(i18n.DiscoverEmptyList), inner, fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.DiscoverEmptyList), inner, w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	w.c.Clip(inner)
@@ -260,12 +260,12 @@ func (w *Window) paintDiscoveryList(v *discoveryView, r ui.Rect) {
 			w.after(func() { v.toggle(i) })
 		}
 		tx := row.X + 34
-		nw := w.p.text(name, rect(tx, row.Y, row.Width-42, row.Height), fontUI, regular, w.pal.Text)
+		nw := w.p.text(name, rect(tx, row.Y, row.Width-42, row.Height), w.uiFont, regular, w.pal.Text)
 		if hint != "" {
 			hx := tx + nw + 10
 			if hx < right(row)-8 {
-				w.p.text(w.p.truncateMiddle(hint, fontSmall, regular, right(row)-hx-8),
-					rect(hx, row.Y, right(row)-hx-8, row.Height), fontSmall, regular, w.pal.TextSecond)
+				w.p.text(w.p.truncateMiddle(hint, w.uiSmall, regular, right(row)-hx-8),
+					rect(hx, row.Y, right(row)-hx-8, row.Height), w.uiSmall, regular, w.pal.TextSecond)
 			}
 		}
 		if w.c.Clicked(id) {

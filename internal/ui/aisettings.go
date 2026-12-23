@@ -184,8 +184,8 @@ func (d *aiSettingsDraft) form(f *form) {
 	if !d.custom {
 		f.custom(22, func(r ui.Rect) {
 			text := w.t(i18n.GitAIBaseURL) + " " + d.endpoint.String()
-			lw := w.p.width(text, fontSmall, regular)
-			w.p.text(text, rect(right(r)-lw, r.Y, lw+2, 20), fontSmall, regular, w.pal.TextSecond)
+			lw := w.p.width(text, w.uiSmall, regular)
+			w.p.text(text, rect(right(r)-lw, r.Y, lw+2, 20), w.uiSmall, regular, w.pal.TextSecond)
 		})
 	}
 	f.secretField(w.t(i18n.GitAIKey), d.key, &d.showKey, "sk-…")
@@ -196,12 +196,12 @@ func (d *aiSettingsDraft) form(f *form) {
 			w.after(func() { d.fetchModels(w) })
 		}
 		if d.fetching {
-			w.p.text(w.t(i18n.GitAIFetching), rect(r.X+f.labelW+118, r.Y+4, r.Width-f.labelW-118, 20), fontSmall, regular, w.pal.TextSecond)
+			w.p.text(w.t(i18n.GitAIFetching), rect(r.X+f.labelW+118, r.Y+4, r.Width-f.labelW-118, 20), w.uiSmall, regular, w.pal.TextSecond)
 		}
 	})
 	if d.fetchErr != "" {
 		f.custom(20, func(r ui.Rect) {
-			w.p.text(d.fetchErr, rect(r.X, r.Y, r.Width, 18), fontSmall, regular, w.pal.Error)
+			w.p.text(d.fetchErr, rect(r.X, r.Y, r.Width, 18), w.uiSmall, regular, w.pal.Error)
 		})
 	}
 }

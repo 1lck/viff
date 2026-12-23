@@ -199,6 +199,7 @@ const (
 	AppActionRestore                   = Key("app.action.restore")
 	AppActionUpdate                    = Key("app.action.update")
 	AppActionCreateBranchAtOldPosition = Key("app.action.createBranchAtOldPosition")
+	AppActionGitSettings               = Key("app.action.gitSettings")
 
 	AppErrorRepositoryOpenInAnotherWindow = Key("app.error.repositoryOpenInAnotherWindow")
 
@@ -420,6 +421,7 @@ func init() {
 		AppActionRestore:                   "Restore",
 		AppActionUpdate:                    "Update",
 		AppActionCreateBranchAtOldPosition: "Create branch at old position",
+		AppActionGitSettings:               "Git Settings…",
 
 		AppErrorRepositoryOpenInAnotherWindow: "Close the repository in the other window before removing it.",
 
@@ -438,7 +440,7 @@ func init() {
 
 		AppErrorToolMissingGit: "Git was not found. Install Git or set its path in Settings.",
 		AppErrorToolMissingSVN: "Subversion (svn) was not found. Install Subversion or set its path in Settings.",
-		AppErrorAuthHintGit:    "Authentication failed. Viff uses your Git credential helper and SSH agent; configure them in a terminal and try again.",
+		AppErrorAuthHintGit:    "Authentication failed. Check your username, password or token, SSH agent, or configure a credential helper in Settings → Git and try again.",
 		AppErrorAuthHintSVN:    "Authentication failed. Subversion keeps its credentials in its own cache; run an svn command in a terminal to sign in, then try again.",
 		AppErrorLockedHintGit:  "Another Git process is using this repository. Wait for it to finish; remove the .lock file only if no Git process is running.",
 		AppErrorLockedHintSVN:  "The working copy is locked by another Subversion operation. Wait for it to finish, or run \"svn cleanup\" in the working copy.",
@@ -635,6 +637,7 @@ func init() {
 		AppActionRestore:                   "恢复",
 		AppActionUpdate:                    "更新",
 		AppActionCreateBranchAtOldPosition: "在原位置创建分支",
+		AppActionGitSettings:               "Git 设置…",
 
 		AppErrorRepositoryOpenInAnotherWindow: "请先在另一个窗口中关闭该仓库，再移除它。",
 
@@ -653,7 +656,7 @@ func init() {
 
 		AppErrorToolMissingGit: "未找到 Git。请安装 Git，或在设置中填写它的路径。",
 		AppErrorToolMissingSVN: "未找到 Subversion（svn）。请安装 Subversion，或在设置中填写它的路径。",
-		AppErrorAuthHintGit:    "认证失败。Viff 使用你的 Git 凭据助手与 SSH agent；请在终端里配置好再重试。",
+		AppErrorAuthHintGit:    "认证失败。请检查用户名、密码或令牌与 SSH agent，或在「设置 → Git」中配置凭据助手（credential.helper）后重试。",
 		AppErrorAuthHintSVN:    "认证失败。Subversion 使用自己的凭据缓存；请在终端里执行一次 svn 命令完成登录后重试。",
 		AppErrorLockedHintGit:  "另一个 Git 进程正在使用此仓库。请等它结束；只有确认没有 Git 进程运行时才删除 .lock 文件。",
 		AppErrorLockedHintSVN:  "工作副本被另一个 Subversion 操作锁定。请等它结束，或在工作副本中执行 \"svn cleanup\"。",

@@ -213,16 +213,16 @@ func (w *Window) openSearchDialog(page int) {
 					}
 					switch {
 					case !v.loaded:
-						w.p.textCenter(w.t(i18n.WorkspaceStateLoading), inner, fontUI, regular, w.pal.TextSecond)
+						w.p.textCenter(w.t(i18n.WorkspaceStateLoading), inner, w.uiFont, regular, w.pal.TextSecond)
 						return
 					case v.err != nil:
-						w.p.textCenter(w.ws.ErrorText(v.err), inner, fontUI, regular, w.pal.Error)
+						w.p.textCenter(w.ws.ErrorText(v.err), inner, w.uiFont, regular, w.pal.Error)
 						return
 					case len(v.entries) == 0:
-						w.p.textCenter("The working tree has no files", inner, fontUI, regular, w.pal.TextSecond)
+						w.p.textCenter("The working tree has no files", inner, w.uiFont, regular, w.pal.TextSecond)
 						return
 					case len(shown) == 0:
-						w.p.textCenter("No files match the search", inner, fontUI, regular, w.pal.TextSecond)
+						w.p.textCenter("No files match the search", inner, w.uiFont, regular, w.pal.TextSecond)
 						return
 					}
 					n := len(shown)
@@ -249,7 +249,7 @@ func (w *Window) openSearchDialog(page int) {
 						w.p.iconIn(fileIcon(p), rect(x, y, 16, rowH))
 						x += 22
 						tw := max(0, right(row)-x-8)
-						w.p.text(w.p.truncateMiddle(p, fontUI, regular, tw), rect(x, y, tw, rowH), fontUI, regular, w.pal.Text)
+						w.p.text(w.p.truncateMiddle(p, w.uiFont, regular, tw), rect(x, y, tw, rowH), w.uiFont, regular, w.pal.Text)
 						w.c.HitWithOptions(id, row, p, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: k == sel})
 						if w.c.Clicked(id) {
 							k := k
@@ -305,19 +305,19 @@ func (w *Window) openSearchDialog(page int) {
 					}
 					switch {
 					case q == "":
-						w.p.textCenter(w.t(i18n.SearchEmptyContents), inner, fontUI, regular, w.pal.TextSecond)
+						w.p.textCenter(w.t(i18n.SearchEmptyContents), inner, w.uiFont, regular, w.pal.TextSecond)
 						return
 					case st.ripgrepMissing:
-						w.p.textCenter(w.t(i18n.SearchRipgrepMissing), inner, fontUI, regular, w.pal.TextSecond)
+						w.p.textCenter(w.t(i18n.SearchRipgrepMissing), inner, w.uiFont, regular, w.pal.TextSecond)
 						return
 					case st.err != nil:
-						w.p.textCenter(w.ws.ErrorText(st.err), inner, fontUI, regular, w.pal.Error)
+						w.p.textCenter(w.ws.ErrorText(st.err), inner, w.uiFont, regular, w.pal.Error)
 						return
 					case st.loading:
 						// The status line below carries the progress text; the
 						// result area stays quiet until hits arrive.
 					case len(st.hits) == 0:
-						w.p.textCenter(w.t(i18n.SearchNoMatches), inner, fontUI, regular, w.pal.TextSecond)
+						w.p.textCenter(w.t(i18n.SearchNoMatches), inner, w.uiFont, regular, w.pal.TextSecond)
 						return
 					}
 					if len(st.hits) == 0 {
@@ -346,7 +346,7 @@ func (w *Window) openSearchDialog(page int) {
 						x := row.X + 8
 						pw := clampF(row.Width*0.4, 100, 260)
 						label := hit.Path + ":" + strconv.Itoa(hit.Line)
-						w.p.text(w.p.truncateMiddle(label, fontUI, regular, pw), rect(x, y, pw, rowH), fontUI, regular, w.pal.TextSecond)
+						w.p.text(w.p.truncateMiddle(label, w.uiFont, regular, pw), rect(x, y, pw, rowH), w.uiFont, regular, w.pal.TextSecond)
 						tx := x + pw + 10
 						tw := max(0, right(row)-tx-8)
 						w.paintSearchSnippet(expandLine(hit.Text), content.String(), rect(tx, y, tw, rowH))
@@ -369,7 +369,7 @@ func (w *Window) openSearchDialog(page int) {
 				f.gap(4)
 				f.custom(20, func(r ui.Rect) {
 					if s := w.contentSearchStatus(st); s != "" {
-						w.p.text(s, r, fontSmall, regular, w.pal.TextSecond)
+						w.p.text(s, r, w.uiSmall, regular, w.pal.TextSecond)
 					}
 				})
 			}
@@ -381,7 +381,7 @@ func (w *Window) openSearchDialog(page int) {
 				}
 				label := w.t(i18n.SearchSettingsButton)
 				bw := w.buttonWidth(label)
-				w.p.text(w.t(hint), rect(r.X, r.Y+4, max(0, r.Width-bw-12), 20), fontSmall, regular, w.pal.TextSecond)
+				w.p.text(w.t(hint), rect(r.X, r.Y+4, max(0, r.Width-bw-12), 20), w.uiSmall, regular, w.pal.TextSecond)
 				if w.button(idSearchSettings, rect(right(r)-bw, r.Y, bw, 24), label, btnNormal, false) {
 					w.after(func() {
 						w.dialog = nil
@@ -504,13 +504,13 @@ func (w *Window) contentSearchStatus(st *contentSearch) string {
 func (w *Window) paintSearchSnippet(line, query string, r ui.Rect) {
 	if query != "" && asciiOnly(line) && asciiOnly(query) {
 		if i := strings.Index(strings.ToLower(line), strings.ToLower(query)); i >= 0 {
-			x0 := r.X + w.p.width(line[:i], fontUI, regular)
-			x1 := x0 + w.p.width(line[i:i+len(query)], fontUI, regular)
+			x0 := r.X + w.p.width(line[:i], w.uiFont, regular)
+			x1 := x0 + w.p.width(line[i:i+len(query)], w.uiFont, regular)
 			x0, x1 = max(x0, r.X), min(x1, right(r))
 			if x1 > x0 {
 				w.p.round(rect(x0, r.Y+2, x1-x0, r.Height-4), 3, w.pal.SearchMatch.WithAlpha(0.6))
 			}
 		}
 	}
-	w.p.text(line, r, fontUI, regular, w.pal.Text)
+	w.p.text(line, r, w.uiFont, regular, w.pal.Text)
 }

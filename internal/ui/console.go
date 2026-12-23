@@ -232,13 +232,13 @@ func (w *Window) paintConsole(r ui.Rect) {
 	if w.action(idConsoleCopy, cx, tb.Y+4, icons.Copy, w.t(i18n.ConsoleActionCopyAll), actOpts{disabled: len(entries) == 0}) {
 		w.after(w.copyConsole)
 	}
-	w.p.text(w.t(i18n.ConsoleHeader), rect(tb.X+12, tb.Y, cx-24-tb.X, tb.Height), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(w.t(i18n.ConsoleHeader), rect(tb.X+12, tb.Y, cx-24-tb.X, tb.Height), w.uiSmall, regular, w.pal.TextSecond)
 	_, lineH, fs := w.metrics()
 	w.c.HitWithOptions(idConsole, r, "Console", ui.HitOptions{Role: ui.RoleGroup})
 	rows, widest := w.consoleRows()
 	if len(rows) == 0 {
 		v.reset()
-		w.p.textCenter(w.t(i18n.ConsoleEmpty), rect(r.X, r.Y+r.Height*0.35, r.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.ConsoleEmpty), rect(r.X, r.Y+r.Height*0.35, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	viewW := max(0, r.Width-consoleBarW)

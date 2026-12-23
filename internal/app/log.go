@@ -32,6 +32,10 @@ type LogState struct {
 	loaded bool
 	cancel context.CancelFunc
 	index  map[string]int
+	// stashes are the stash rows in the log by commit hash; pending holds the
+	// rest by base commit until that commit's page arrives.
+	stashes map[string]domain.Stash
+	pending map[string][]domain.Stash
 }
 
 // LogFilter is the log toolbar's filter.
@@ -53,6 +57,55 @@ func (l *LogState) Loaded() bool { return l.loaded }
 func (l *LogState) IndexOf(hash string) (int, bool) {
 	i, ok := l.index[hash]
 	return i, ok
+}
+
+// Stash returns the stash entry a log row stands for.
+func (l *LogState) Stash(hash string) (domain.Stash, bool) {
+	s, ok := l.stashes[hash]
+	return s, ok
+}
+
+// append adds one row unless the commit is already listed.
+func (l *LogState) append(c domain.Commit) bool {
+	if _, dup := l.index[c.Hash]; dup {
+		return false
+	}
+	row := l.layout.Append(c)
+	l.index[c.Hash] = len(l.Commits)
+	l.Commits = append(l.Commits, c)
+	l.Rows = append(l.Rows, row)
+	if row.Width > l.MaxWidth {
+		l.MaxWidth = row.Width
+	}
+	return true
+}
+
+// appendCommit adds a commit from Git's log, preceded by the stashes made on
+// it. A stash sits directly above its base, so its edge never crosses a page
+// boundary and a stash whose base is not in the log is never drawn hanging.
+func (l *LogState) appendCommit(c domain.Commit) {
+	if _, dup := l.index[c.Hash]; dup {
+		return
+	}
+	for _, s := range l.pending[c.Hash] {
+		if l.append(s.LogCommit()) {
+			l.stashes[s.Hash] = s
+		}
+	}
+	delete(l.pending, c.Hash)
+	l.append(c)
+}
+
+// stashesByBase groups the stash list by base commit, keeping the list's
+// newest-first order within a base.
+func stashesByBase(list []domain.Stash) map[string][]domain.Stash {
+	m := map[string][]domain.Stash{}
+	for _, s := range list {
+		if s.Base != "" && s.Hash != "" {
+			m[s.Base] = append(m[s.Base], s)
+		}
+	}
+	return m
 }
 
 func (l *LogState) close() {
@@ -91,6 +144,14 @@ func (w *Workspace) ReloadLog() {
 	l.Commits, l.Rows, l.MaxWidth, l.Done, l.Err = nil, nil, 0, false, nil
 	l.layout = domain.GraphLayout{}
 	l.index = map[string]int{}
+	l.stashes = map[string]domain.Stash{}
+	l.pending = nil
+	// A filter narrows the log to matching commits; a stash matches none of
+	// them, and its base may be filtered out, so stashes show only in the full
+	// log.
+	if !l.Filter.Active() {
+		l.pending = stashesByBase(rs.Stashes)
+	}
 	l.loaded = true
 	w.LoadMoreLog()
 }
@@ -177,16 +238,7 @@ func (w *Workspace) LoadMoreLog() {
 				}
 			}
 			for _, c := range commits {
-				if _, dup := l.index[c.Hash]; dup {
-					continue
-				}
-				row := l.layout.Append(c)
-				l.index[c.Hash] = len(l.Commits)
-				l.Commits = append(l.Commits, c)
-				l.Rows = append(l.Rows, row)
-				if row.Width > l.MaxWidth {
-					l.MaxWidth = row.Width
-				}
+				l.appendCommit(c)
 			}
 			l.Done = done
 		})

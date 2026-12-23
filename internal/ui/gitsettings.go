@@ -51,6 +51,7 @@ func (d *gitSettingsDraft) form(f *form) {
 	f.field(f.w.t(i18n.GitSigningKey), d.key, f.w.t(i18n.GitSigningKeyHint), false)
 	f.check(f.w.t(i18n.GitSignByDefault), &d.sign)
 	f.field(f.w.t(i18n.GitCredentialHelper), d.helper, f.w.t(i18n.GitCredentialHint), false)
+	f.muted(f.w.t(i18n.GitCredentialDesc))
 }
 
 // commandHint warns, without blocking, when the command's program is not on
@@ -62,7 +63,7 @@ func (f *form) commandHint(line string) {
 	}
 	indent := f.labelW
 	f.custom(18, func(r ui.Rect) {
-		f.w.p.text(f.w.t(i18n.GitCommandNotFound, name), rect(r.X+indent, r.Y, r.Width-indent, 16), fontSmall, regular, f.w.pal.Warning)
+		f.w.p.text(f.w.t(i18n.GitCommandNotFound, name), rect(r.X+indent, r.Y, r.Width-indent, 16), f.w.uiSmall, regular, f.w.pal.Warning)
 	})
 }
 

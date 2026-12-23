@@ -201,7 +201,7 @@ func TestCommitMessageLongCJKParagraph(t *testing.T) {
 		if strings.HasSuffix(line, "…") {
 			t.Fatalf("CJK body line was ellipsized: %q", line)
 		}
-		if got := f.win.p.width(line, fontUI, regular); got > layout.width+0.5 {
+		if got := f.win.p.width(line, f.win.uiFont, regular); got > layout.width+0.5 {
 			t.Fatalf("CJK line %q is %.1fpx wide, panel is %.1fpx", line, got, layout.width)
 		}
 	}
@@ -406,7 +406,7 @@ func TestCommitMessageLongParagraphWrapMatchesDirect(t *testing.T) {
 	}
 	for _, c := range cases {
 		fast := f.win.wrapCommitMessageParagraph(c.text, regular, 360)
-		direct := f.win.c.WrapLines(nil, c.text, fontUI, regular, 360, len([]rune(c.text))+1)
+		direct := f.win.c.WrapLines(nil, c.text, f.win.uiFont, regular, 360, len([]rune(c.text))+1)
 		if len(fast) != len(direct) {
 			t.Errorf("%s: line count fast=%d direct=%d", c.name, len(fast), len(direct))
 			continue

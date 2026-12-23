@@ -57,6 +57,9 @@ func TestDiffLongSVGLineKeepsLabelTexturesBounded(t *testing.T) {
 			t.Fatalf("%s: paint failed for long SVG line: %v", mode, err)
 		}
 		assertBounded(mode + " initial")
+		if _, err := f.s.Image(); err != nil {
+			t.Fatalf("%s initial: render failed: %v", mode, err)
+		}
 
 		// Scroll all the way right: the tail must become painted and textures stay bounded.
 		tab := f.win.ed.cur()
@@ -66,6 +69,9 @@ func TestDiffLongSVGLineKeepsLabelTexturesBounded(t *testing.T) {
 		tab.x = 1e6
 		diffHScrollPaint(t, f)
 		assertBounded(mode + " scrolled right")
+		if _, err := f.s.Image(); err != nil {
+			t.Fatalf("%s scrolled right: render failed: %v", mode, err)
+		}
 		foundTail := false
 		for _, txt := range f.s.Snapshot().Texts {
 			if strings.Contains(txt.Value, "SVG_TAIL_SENTINEL") {
@@ -85,6 +91,9 @@ func TestDiffLongSVGLineKeepsLabelTexturesBounded(t *testing.T) {
 		t.Fatalf("file view paint failed for long SVG line: %v", err)
 	}
 	assertBounded("file view")
+	if _, err := f.s.Image(); err != nil {
+		t.Fatalf("file view: render failed: %v", err)
+	}
 	tab := f.win.ed.cur()
 	if tab == nil {
 		t.Fatal("missing active file view tab")
@@ -94,5 +103,8 @@ func TestDiffLongSVGLineKeepsLabelTexturesBounded(t *testing.T) {
 		t.Fatalf("file edit paint failed for long SVG line: %v", err)
 	}
 	assertBounded("file edit")
+	if _, err := f.s.Image(); err != nil {
+		t.Fatalf("file edit: render failed: %v", err)
+	}
 	f.assertIdle()
 }

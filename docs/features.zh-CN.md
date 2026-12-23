@@ -20,7 +20,7 @@
   - AI 生成说明：Amend 行右侧的 AI 按钮按当前生效的规则生成一条提交说明并填入输入框，不自动提交；端点、密钥与模型在设置的 AI 页配置，默认关闭，见 [0027](decisions/0027-ai-commit-message.md)。右键该按钮可切换提交信息规则、按项目分别选择或自行编写规则，并有一个「生成前先确认」开关；该开关默认开启，点击按钮先确认再发请求，关闭后点一下即生成，见 [0035](decisions/0035-ai-prompt-rules.md)。按钮提示会显示当前生效的规则名，便于确认这次用的是哪一条。
   - 正在进行 merge、rebase 等操作时显示横幅，带 Continue / Abort。
 - **Project 面板**：左侧 stripe 的文件夹图标或 ⌘1 打开，与 Commit 面板共用停靠区。顶部是仓库根节点（名称 + 路径）、工具条（Refresh、Collapse All、Expand All、Open File、Hide）和过滤框；下面是工作树的索引文件与未跟踪文件（ignored 除外），按目录折叠，按 Git 状态给文件名着色。工作区里有多个仓库时，根节点变为 Workspace，下面列出每个仓库及分支/改动摘要；活动仓库保留原有文件树，非活动仓库只显示仓库行，点击后才切换并加载它的文件树，见 [0046](decisions/0046-multi-repository-projects.md)。单击文件在预览页签中只读打开，双击固定；右键可外部编辑、看 blame、看文件历史、复制路径或在文件管理器中显示。⇧⌘O 打开 Quick Open，输入路径片段后回车打开，见 [0024](decisions/0024-file-browser.md)。工作树里的 UTF-8 文本文件可在查看器工具栏点 Edit（⌘E）进入编辑模式，见[应用内编辑](decisions/0042-in-app-editing.md)。
-- **Stash 页签**：储藏（可包含未跟踪文件、保留索引）、应用、Pop、删除、转为分支，并可查看 stash 中的文件 diff。
+- **Stash 页签**：储藏（可包含未跟踪文件、保留索引）、应用、Pop、删除、转为分支，复制名称或修订号，并可查看 stash 中的文件 diff。操作前按 hash 重新定位条目，外部增删 stash 后不会作用到错位的 `stash@{n}`。
 - **补丁**：变更列表右键“Create Patch…”把选中的改动保存为 `.patch`（二进制和 CRLF 原样保留，重命名仍是 rename）；Git 工具窗口菜单可以把补丁应用到工作树或只应用到索引，应用失败时文件不变并显示 Git 的原始错误。
 - **Diff**
   - 并排与统一两种视图，同步滚动，曲线连接相同块，词级高亮，按语言语法着色。并排视图可拖动两条对比栏之间的分隔条调整左右宽度，聚焦分隔条后也可用左右方向键调整，双击恢复默认比例；比例保留在当前页签。
@@ -41,10 +41,11 @@
 - **在文件中查找**（⇧⌘F）：与 ⇧⌘O 的 Open File 共用一个双页签对话框；Contents 页搜索工作树里的文件内容，列出相对路径、行号与该行文本，回车以只读方式打开命中行。每次查询直接读取工作树，不建索引，结果最多 300 条；遵守 Git 跟踪与 `.gitignore`，跳过二进制。默认后端为 `auto`（已安装 ripgrep 时优先，否则 Git grep）；ripgrep 不随应用打包，可在 设置 → General → Search 填路径，或从 <https://github.com/BurntSushi/ripgrep/releases> 下载，见 [0037](decisions/0037-content-search.md)。
 - **子模块**：Git 工具窗口的 ⋯ 菜单列出子模块的状态（未初始化 / 已修改 / 冲突）、当前提交和 describe，可 Update、Sync 或打开子模块；变更列表里子模块条目的右键菜单也有 Update Submodule 与 Open Submodule。递归子模块一并列出；可以添加子模块，或确认后移除、停用（deinit）当前仓库的直接子模块，脏内容需要明确确认强制操作。
 - **Git 工具窗口**
-  - 日志：分支树；提交图；引用标签；按文本或哈希、分支、作者、日期、路径过滤；懒加载。点开「分支」后可直接输入名称搜索本地分支、远端分支和标签，用 ↑/↓ 选择、Enter 应用，或按 Esc 取消。
+  - 日志：分支树；提交图；引用标签（本地分支为实心标签、远端分支为描边标签、标签用书签图标，形状与图标即可区分，不依赖颜色）；按文本或哈希、分支、作者、日期、路径过滤；懒加载。点开「分支」后可直接输入名称搜索本地分支、远端分支和标签，用 ↑/↓ 选择、Enter 应用，或按 Esc 取消。
   - 引用名称提示：悬停在提交的分支/标签区域或 `+N` 数字上，显示完整名称（包括折叠项）；长名称自动换行，列表保持紧凑。单击、右键和键盘选择仍按提交行处理。
   - 提交详情：文件列表和可滚动的完整提交信息，支持拖选、双击选词、`⌘A` 全选、`⌘C` 复制选区，右上角一键复制完整提交信息与右键复制；多选提交显示受影响文件的去重并集，点击文件可查看来源提交的 diff。
-  - 提交右键菜单：复制修订号、复制提交信息、cherry-pick、revert、reset（Soft/Mixed/Hard/Keep）、撤销提交、检出、新建分支或标签、与工作树比较；选中两个提交可比较它们之间的文件。
+  - stash 行：未过滤的日志里，每条 stash 画在它所基于的提交正上方，带 `stash@{n}` 标签与方形节点；选中后详情显示 stash 相对 base 的改动，右键可 Apply、Apply with Index、Pop、转为分支、复制 stash 名称或修订号、Drop，与 Stash 页签一致，见 [0056](decisions/0056-log-stash-rows.md)。
+  - 提交右键菜单：复制修订号、复制提交信息、cherry-pick、revert、reset（Soft/Mixed/Hard/Keep）、将当前分支变基到此提交、交互式变基、撤销提交、检出、新建分支或标签、与工作树比较；选中两个提交可比较它们之间的文件。
   - 直接编辑历史：修改提交信息、把提交 squash 进父提交、删除提交（drop），冲突时自动 abort 并保持分支不变。
   - 控制台显示所有执行过的 Git 命令及其输出，支持长行横向滚动；引用日志页签可以查看 reflog。
 - **分支弹窗**（⌥⇧`）：速搜、收藏、本地和远程分支的子菜单，可执行检出、新建、重命名、合并、rebase、比较、设置上游、推送、删除；“Show Changed Files”列出两个分支 tip 之间的文件，双击打开 diff。
@@ -58,7 +59,7 @@
 - **推送和更新**：推送对话框列出待推送的提交，可选推送标签和 force-with-lease；更新支持 merge、rebase 或只允许快进，Update Project 对话框里的“不再询问”勾选后，⌘T 直接用记住的方式更新并以通知反馈（设置 Git 页的“询问更新方式”可改回，恢复每次询问）；也支持 Fetch、后台定时 Fetch 和管理远程仓库。
 - **推送变体**：日志右键“Push Up to Commit…”把某个历史提交及其之前的提交推到远端分支；分支弹窗“Push to Another Remote…”把 HEAD 推到别的远端或分支名；标签菜单可以只删除远端标签（本地标签保留）。非 fast-forward 默认被 Git 拒绝并显示原文，强制推送需显式勾选 force-with-lease。
 - **更新未检出的分支**：分支弹窗里非当前分支的本地分支有“Update from Remote”，快进到远端同名分支并说明前进了几个提交；分叉时拒绝且分支不变。浅克隆时 Git 工具窗口的 ⋯ 菜单会多出“Fetch Full History (Unshallow)”。
-- **设置对话框**：分组标题（外观、行为、Git 可执行文件、Subversion 可执行文件、工具、诊断、更新、字体、搜索）可点击折叠；内容比窗口高时正文自动改为可滚动的区域并显示滚动条，OK / Cancel 固定在窗口内始终可点，滚轮与 PageUp / PageDown 都能滚动，Tab 到视野外的字段时正文会跟随滚动。分组标题前的展开/收起指示使用与项目树一致的矢量箭头。行为分组的「时间格式」在 24 小时制（默认）与 12 小时制（带 AM/PM）之间切换，作用于提交列表、提交详情、blame 提示、通知与命令控制台；时间一律按本机时区显示，见 [0041](decisions/0041-commit-time-and-clock-format.md)。
+- **设置对话框**：分组标题（外观、行为、Git 可执行文件、Subversion 可执行文件、工具、诊断、更新、字体、搜索）可点击折叠；内容比窗口高时正文自动改为可滚动的区域并显示滚动条，OK / Cancel 固定在窗口内始终可点，滚轮与 PageUp / PageDown 都能滚动，Tab 到视野外的字段时正文会跟随滚动。分组标题前的展开/收起指示使用与项目树一致的矢量箭头。行为分组的「时间格式」在 24 小时制（默认）与 12 小时制（带 AM/PM）之间切换，作用于提交列表、提交详情、blame 提示、通知与命令控制台；时间一律按本机时区显示，见 [0041](decisions/0041-commit-time-and-clock-format.md)。外观分组的「编辑器字号」控制 diff、文件查看器与控制台；字体分组在「界面字体」下方的「界面字号」（10–18，默认 13）只缩放窗口文字，保存后立即生效，见 [0058](decisions/0058-ui-font-size.md)。
 - **Git 设置**：设置对话框的 Git 页可以指定 SSH 命令、GPG 程序、签名格式（Git 默认 / OpenPGP / SSH）、签名密钥、默认签名提交与 credential helper，也可以关掉“询问更新方式”让更新不再逐次询问；保存后对下一次 Git 调用立即生效，不改写仓库或全局 Git 配置。
 - **终端工具窗**：左侧 stripe 的终端图标或 ⌥F12 在底部打开，当前目录是打开的仓库。支持多标签页（标题栏 `+` 或 ⇧⌘T / Ctrl+Shift+T 新建，最多 12 个标签；点击标签或 ⇧⌘[ / ⇧⌘]、Ctrl+Shift+[ / Ctrl+Shift+] 切换；标签上的 `×` 或 macOS `⌘W` 关闭当前标签，只剩一个标签时 `⌘W` 改为隐藏面板；标签栏溢出时始终保持当前标签可见）、5000 行回看、滚轮与滚动条、拖选复制、粘贴（含 bracketed paste）、清屏、重启与拖动高度；隐藏工具窗或切换仓库不结束 shell；重启、关闭项目（有运行中的 shell 时先确认）或关闭窗口才结束进程。实现与边界见 [0028](decisions/0028-integrated-terminal.md) 与 [0053](decisions/0053-terminal-tabs.md)。
 - **通知**：右下角气泡（成功消息 10 秒后自动隐藏），以及通知工具窗口。对话框打开期间不画气泡：气泡绘制在窗口内容之上，会盖住并吞掉对话框按钮的点击；通知不会丢，关掉对话框后按完整时长重新显示。
@@ -113,14 +114,15 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
 
 - 多仓库写入操作只针对当前仓库；非活动仓库在打开总览或手动刷新时更新。Project 面板的 Workspace 分组只做导航与切换，非活动仓库不加载文件树，也不提供跨仓库提交/推送，见 [0046](decisions/0046-multi-repository-projects.md)。ChangeList 是文件分组，不提供独立索引或跨仓库提交，见 [0020](decisions/0020-repositories-changelists.md)。从父目录发现仓库按名称跳过依赖/构建目录，默认深度 4、目录 2000、仓库 200；超出或跳过时对话框会提示，见 [0036](decisions/0036-repository-discovery.md)。
 - 已在 macOS，以及 Windows Server 2022 x64（Git 2.56.0.windows.4）上验证 Git 功能和 Viva 无头界面；Windows 10/11 的实际桌面交互、输入法及安装分发尚未验收。Linux 和 Windows 的文件监听仍是轮询，见 [0003](decisions/0003-file-watching.md)。
-- 界面字体默认为系统字体（SF Pro），没有使用 Inter；设置里可分别选择「界面字体」（全部已安装族）与「diff 字体」（仅等宽族，用于 diff、控制台与哈希），见 [0002](decisions/0002-fonts.md)。
+- 界面字体默认为系统字体（SF Pro），没有使用 Inter；设置里可分别选择「界面字体」（全部已安装族）与「diff 字体」（仅等宽族，用于 diff、控制台与哈希），见 [0002](decisions/0002-fonts.md)。界面字号只能单独调整文字大小（10–18，默认 13），不缩放行高、图标与面板：整体 UI 缩放（`UIScale`）尚未接入真实布局，见 [0058](decisions/0058-ui-font-size.md)。
 - 冲突结果栏可编辑，但只覆盖 UTF-8、1 MiB 以内、标记完整可解析的文本冲突；二进制、过大、子模块、符号链接、远端/只读仓库、Subversion 以及不可靠标记仍只读，需要外部编辑器。逐块接受只改缓冲区，保存前不会写盘；结果栏的撤销历史在保存或重新加载后清空。不做 Base 共同祖先栏、一键应用非冲突改动和四栏布局（issue #89 仍开放），见 [0051](decisions/0051-editable-conflict-result.md)。Copy for AI 只写系统剪贴板，不调用模型、不发网络请求；单块 200 行 / 20 KB、全文 200 KB 截断，见 [0032](decisions/0032-ai-conflict-context.md)。
 - 撤销只在当前会话、当前仓库生效，保留最近 20 条；首次提交、reword/squash/drop、冲突后 continue、reset --soft/--mixed 的撤销不支持，也没有 redo，见 [0030](decisions/0030-undo.md)。
 - 网页链接不做 OAuth/API：未知主机的页面布局按 GitHub 猜测，Bitbucket 不生成比较与创建 PR 页面，未推送的分支由服务端提示不存在，见 [0029](decisions/0029-pr-links.md)。
 - LFS 只检测不管理：不安装 git-lfs、不执行 git lfs install/track/pull/push；未暂存的 LFS 指针文件不计入列表，见 [0031](decisions/0031-lfs.md)。
 - 已有分支创建工作树见 [0018](decisions/0018-existing-branch-worktree.md)；prunable 工作树只能查看、不能删除。嵌套子模块的移除和 deinit 需要先打开其所属仓库，见 [0019](decisions/0019-git-issue-gaps.md)。
 - Commit 面板与 Log 详情（单提交与多提交已更改文件）均支持切换「按目录分组」：使用紧凑前缀聚合的多层目录树展示，默认保持关闭（平铺列表）并在设置中分别记住 `commitTree` 与 `detailsTree`，见 [0055](decisions/0055-directory-tree-changes.md)。
-- Project 面板与 Commit 共用左侧停靠区，不能同时显示；默认显示 Commit，按 ⌘1 打开 Project。两者使用同一个宽度（`leftPanelWidth`），切换页签不会移动分隔线，拖动任一侧的分隔条另一侧同步；旧设置里的 `projectPanelWidth` / `commitPanelWidth` 在加载时迁移，优先保留用户调过的宽度，无法判断时取原 Commit 宽度，见 [0049](decisions/0049-left-dock-width.md)。ignored 文件默认不显示，折叠状态不持久化；Project 中打开的图片仍只显示二进制说明（diff 的图片预览不适用于单版本查看）；文本支持鼠标拖选、Shift+方向键与 ⌘A/⌘C 复制（制表符按显示展开为空格），但不支持拖选自动滚动。工作树文本文件可显式进入编辑模式，但只支持 UTF-8，原始文件和保存后的内容都不超过 1 MiB；行尾只按第一处换行判断，混合行尾或只有 `\r` 的文件会归一化为检测到的类型，BOM 与末尾换行保留；没有补全、跳转、多光标或自动保存，编辑模式内外部修改只能用保存失败通知里的 Reload 放弃本地缓冲，或点 Done 退出后重新读取；通知里的 Reload 只覆盖内容被改动或文件消失。冲突文件不使用文件查看器的编辑模式，而是在冲突页签的 Result 栏中编辑，见 [0051](decisions/0051-editable-conflict-result.md)。关闭窗口、从菜单退出、移除当前仓库和切换仓库前都会确认未保存的修改；退出应用或安装更新并重启前，确认涵盖所有窗口的未保存编辑。见 [0024](decisions/0024-file-browser.md) 与 [0042](decisions/0042-in-app-editing.md)。
+- Project 面板与 Commit 默认共用左侧停靠区（默认显示 Commit，按 ⌘1 打开 Project），两者使用同一个宽度（`leftPanelWidth`），切换页签不会移动分隔线，拖动任一侧的分隔条另一侧同步；旧设置里的 `projectPanelWidth` / `commitPanelWidth` 在加载时迁移，优先保留用户调过的宽度，无法判断时取原 Commit 宽度，见 [0049](decisions/0049-left-dock-width.md)。如需在多仓库切换时直接联动查看 Commit 面板，可在 Project/Commit 标题栏、Project 工具窗 ⋯ 菜单或「设置 → General → 行为」中开启「并排显示项目与提交」（`projectCommitSplit`），在窗口宽度足够时于左侧分两栏并排展示并分别记忆 Project 列宽（`projectSplitWidth`）与 Commit 列宽，窗口过窄时自动回退单栏以免挤压编辑器，见 [0059](decisions/0059-project-commit-split-view.md)。ignored 文件默认不显示，折叠状态不持久化，可在 Project 工具窗 ⋯ 菜单或「设置 → General → 行为」中启用「默认折叠子文件夹」（`projectCollapseFolders`），在打开或切换项目时默认收起子目录以避免大仓库展开卡顿；Project 中打开的图片仍只显示二进制说明（diff 的图片预览不适用于单版本查看）；文本支持鼠标拖选、Shift+方向键与 ⌘A/⌘C 复制（制表符按显示展开为空格），但不支持拖选自动滚动。工作树文本文件可显式进入编辑模式，但只支持 UTF-8，原始文件和保存后的内容都不超过 1 MiB；行尾只按第一处换行判断，混合行尾或只有 `\r` 的文件会归一化为检测到的类型，BOM 与末尾换行保留；没有补全、跳转、多光标或自动保存，编辑模式内外部修改只能用保存失败通知里的 Reload 放弃本地缓冲，或点 Done 退出后重新读取；通知里的 Reload 只覆盖内容被改动或文件消失。冲突文件不使用文件查看器的编辑模式，而是在冲突页签的 Result 栏中编辑，见 [0051](decisions/0051-editable-conflict-result.md)。关闭窗口、从菜单退出、移除当前仓库和切换仓库前都会确认未保存的修改；退出应用或安装更新并重启前，确认涵盖所有窗口的未保存编辑。见 [0024](decisions/0024-file-browser.md) 与 [0042](decisions/0042-in-app-editing.md)。
+- 日志里的 stash 行只在没有过滤条件时显示，base 不在已加载日志里的 stash 不画（仍可在 Stash 页签操作）；stash 行只画到 base 的一条边，索引与未跟踪部分要在 Stash 页签查看，见 [0056](decisions/0056-log-stash-rows.md)。
 - 界面语言覆盖主要窗口；少量相对时间提示（如“Moments ago”“Today 14:30”）与诊断 issue 模板仍是英文。
 - 提交信息的编码只做容忍不做还原：读取时非法 UTF-8 字节替换为 U+FFFD，其余提交照常显示（过去一条坏 revision 会让整个日志视图报错）；仓库里已经双重编码成乱码的提交信息不会自动修复，需要外部工具改写历史，见 [0041](decisions/0041-commit-time-and-clock-format.md)。
 - AI 生成提交说明默认关闭；启用后会把当前改动的分支名、最近五条提交、变更文件与 diff 发到你自己配置的端点，范围与隐私边界见 [privacy.md](privacy.md)。自定义的规则文本同样会随请求发送；规则只影响模型的指令，不会改变发送范围与截断上限。模型返回的文本原样填入提交框，Viff 不解析结构。规则选择：仓库自己的选择优先，没选过的仓库沿用你上一次在任意项目选中的规则，两者都没有时用内置规则；选中内置规则会同时清空「上一次使用」。
@@ -134,6 +136,6 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
   - 分支是目录约定加 `switch` 语义，不是轻量引用，所以「分支」操作的效果与 Git 不同。
   - 冲突解决后会在工作副本留下 `.mine` / `.r2` / `.r3` 辅助文件；Viff 已把它们从状态列表中过滤，但用户仍可能在文件系统里看到。
 - 远程仓库是只读观察模式：只能使用 key/agent 认证，不弹密码/口令；服务器需为 Linux/macOS 并安装 Git，不支持 Windows 的 OpenSSH 服务器；本机设置里的 Git 路径、签名、凭据助手与 SSH 命令对远程仓库不生效。fetch/pull/push、应用内编辑、冲突结果编辑、终端、外部打开、ripgrep、交互式 rebase 与 worktree/submodule 增删均不可用（worktree/submodule 面板可只读查看）；刷新依赖 5 秒轮询并每 30 秒补一次元数据刷新，未做连接复用。见 [0043](decisions/0043-remote-ssh-readonly.md)。
-- 本地仓库的手动远程操作（Fetch、Pull、Push、Clone、更新/添加子模块、删除远端分支/标签，以及开启提交签名时的 Commit）支持通过 `SSH_ASKPASS` 弹出应用内 SSH 口令或主机验证框；口令仅在单次命令内存使用，不保存也不写日志，后台自动抓取保持静默（依赖 `ssh-agent` 或无口令 key）。已配置可用的外部 `SSH_ASKPASS` 或 `SSH_ASKPASS_REQUIRE=never` 时保持尊重；WSL 仓库仍由 Linux 侧处理认证。见 [0054](decisions/0054-ssh-askpass.md)。
+- 本地仓库的手动远程操作（Fetch、Pull、Push、Clone、更新/添加子模块、删除远端分支/标签，以及开启提交签名时的 Commit）支持通过 `SSH_ASKPASS` 与 `GIT_ASKPASS` 弹出应用内 SSH 口令/主机验证框以及 HTTPS 用户名/密码输入框；凭据仅在单次命令内存使用，不保存也不写日志，后台自动抓取保持静默（依赖 `ssh-agent`、无口令 key 或已配置的 `credential.helper`）。已配置可用的外部 `SSH_ASKPASS`/`GIT_ASKPASS` 或 `SSH_ASKPASS_REQUIRE=never` 时保持各自尊重；WSL 仓库仍由 Linux 侧处理认证。见 [0054](decisions/0054-ssh-askpass.md) 与 [0057](decisions/0057-git-askpass-https.md)。
 - 终端目前支持同窗口多标签本地会话（上限 12 个；最后一个标签不关闭，由隐藏工具窗收起），但不连 SSH、不支持分屏、搜索、链接、内联图片与鼠标上报；隐藏工具窗时 shell 继续运行，会话不跨重启恢复。切换仓库不会改写已在运行的 shell 的当前目录，新标签或新会话才从新仓库根目录开始。Windows 使用 ConPTY（需要 Windows 10 1809+），本机未做 Windows 实机验收。见 [0028](decisions/0028-integrated-terminal.md) 与 [0053](decisions/0053-terminal-tabs.md)。
 - Windows 版可直接打开 WSL 发行版内的仓库（`\\wsl.localhost\...` 或旧的 `\\wsl$`，两种写法视为同一仓库）：Git 由发行版执行，文件经 9P 读取，因此 diff 与刷新比本地磁盘慢；设置里针对 Windows git 的取值（Git 路径、GPG 程序、签名密钥、凭据助手、SSH 命令）对 WSL 仓库不生效，认证、签名与 hooks 全部取自 Linux 侧。文件监听在 WSL 仓库上放宽到 5 秒。内置终端与 `rg` 内容搜索仍走 Windows 侧，未针对 WSL 适配。见 [0038](decisions/0038-wsl-repositories.md)。

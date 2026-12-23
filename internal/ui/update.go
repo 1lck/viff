@@ -138,8 +138,8 @@ func (w *Window) installingUpdate() bool {
 }
 
 func (w *Window) paintInstallingUpdate(full ui.Rect) {
-	w.p.textCenter(w.t(i18n.UpdateNoticeInstalling), rect(0, full.Height/2-rowH, full.Width, rowH), fontUI, semibold, w.pal.Text)
-	w.p.textCenter(w.t(i18n.UpdateNoticeInstallHint), rect(0, full.Height/2, full.Width, rowH), fontUI, regular, w.pal.TextSecond)
+	w.p.textCenter(w.t(i18n.UpdateNoticeInstalling), rect(0, full.Height/2-rowH, full.Width, rowH), w.uiFont, semibold, w.pal.Text)
+	w.p.textCenter(w.t(i18n.UpdateNoticeInstallHint), rect(0, full.Height/2, full.Width, rowH), w.uiFont, regular, w.pal.TextSecond)
 }
 
 // cancelUpdateDownload cancels an in-flight download before closing. The

@@ -36,16 +36,16 @@ func (w *Window) openCompareCommits(from, to string) {
 		body: func(f *form) {
 			f.custom(26, func(r ui.Rect) {
 				x := r.X
-				x += w.p.text(domain.ShortHash(from), rect(x, r.Y, 90, r.Height), fontUI, semibold, w.pal.Text)
-				x += w.p.text(" → ", rect(x, r.Y, 28, r.Height), fontUI, regular, w.pal.TextMuted)
-				x += w.p.text(domain.ShortHash(to), rect(x, r.Y, 90, r.Height), fontUI, semibold, w.pal.Text)
+				x += w.p.text(domain.ShortHash(from), rect(x, r.Y, 90, r.Height), w.uiFont, semibold, w.pal.Text)
+				x += w.p.text(" → ", rect(x, r.Y, 28, r.Height), w.uiFont, regular, w.pal.TextMuted)
+				x += w.p.text(domain.ShortHash(to), rect(x, r.Y, 90, r.Height), w.uiFont, semibold, w.pal.Text)
 				if loading || loadErr != nil {
 					return
 				}
 				info := plural(len(changes), "file changed", "files changed")
-				iw := w.p.width(info, fontUI, regular)
+				iw := w.p.width(info, w.uiFont, regular)
 				if x+16 < right(r)-iw {
-					w.p.text(info, rect(right(r)-iw, r.Y, iw, r.Height), fontUI, regular, w.pal.TextSecond)
+					w.p.text(info, rect(right(r)-iw, r.Y, iw, r.Height), w.uiFont, regular, w.pal.TextSecond)
 				}
 			})
 			f.gap(8)
@@ -54,13 +54,13 @@ func (w *Window) openCompareCommits(from, to string) {
 				inner := inset(lr, 1, 1)
 				switch {
 				case loading:
-					w.p.textCenter(w.t(i18n.CompareLoading), inner, fontUI, regular, w.pal.TextSecond)
+					w.p.textCenter(w.t(i18n.CompareLoading), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				case loadErr != nil:
-					w.p.textCenter(w.ws.ErrorText(loadErr), inner, fontUI, regular, w.pal.Error)
+					w.p.textCenter(w.ws.ErrorText(loadErr), inner, w.uiFont, regular, w.pal.Error)
 					return
 				case len(changes) == 0:
-					w.p.textCenter(w.t(i18n.CompareNoDiff), inner, fontUI, regular, w.pal.TextSecond)
+					w.p.textCenter(w.t(i18n.CompareNoDiff), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				}
 				content := float32(len(changes))*rowH + 8
@@ -80,17 +80,17 @@ func (w *Window) openCompareCommits(from, to string) {
 						w.p.round(row, 4, w.pal.Hover)
 					}
 					x := row.X + 8
-					x += w.p.text(ch.Kind.Letter(), rect(x, y, 12, rowH), fontUI, semibold, w.statusColor(ch.Kind)) + 8
+					x += w.p.text(ch.Kind.Letter(), rect(x, y, 12, rowH), w.uiFont, semibold, w.statusColor(ch.Kind)) + 8
 					w.p.iconIn(fileIcon(ch.Path), rect(x, y, 16, rowH))
 					x += 22
-					tw := w.p.text(domain.FileName(ch.Path), rect(x, y, right(row)-x-10, rowH), fontUI, regular, w.pal.Text)
+					tw := w.p.text(domain.FileName(ch.Path), rect(x, y, right(row)-x-10, rowH), w.uiFont, regular, w.pal.Text)
 					hint := domain.DirName(ch.Path)
 					if ch.OldPath != "" {
 						hint = "← " + ch.OldPath
 					}
 					if hint != "" && x+tw+8 < right(row)-10 {
 						hx := x + tw + 8
-						w.p.text(w.p.truncateMiddle(hint, fontUI, regular, max(0, right(row)-hx-12)), rect(hx, y, right(row)-hx-10, rowH), fontUI, regular, w.pal.TextSecond)
+						w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, right(row)-hx-12)), rect(hx, y, right(row)-hx-10, rowH), w.uiFont, regular, w.pal.TextSecond)
 					}
 					w.c.HitWithOptions(id, row, ch.Path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: sel == i})
 					if w.c.Clicked(id) {

@@ -3,6 +3,7 @@ package viffui
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/vivaui/viva/ui"
 )
@@ -116,4 +117,176 @@ func TestPaintCodeLineChunksWideViewportUnderMaxLabelWidth(t *testing.T) {
 	if joined.Len() < 1250 {
 		t.Errorf("chunks only covered %d cells, want at least 1250", joined.Len())
 	}
+}
+
+func TestRunsForSplitsNonASCIIAndPreservesCommentItalics(t *testing.T) {
+	w := &Window{pal: DarkPalette()}
+	line := `// note: “，逐项绑定该版” ok`
+	spans := []span{{start: 0, end: len(line), kind: tkComment}}
+
+	runs := w.runsFor(line, spans, nil, w.pal.EditorText)
+	if len(runs) == 0 {
+		t.Fatal("runsFor returned no runs")
+	}
+
+	off, col := 0, int32(0)
+	for _, run := range runs {
+		if run.Bytes <= 0 || off+int(run.Bytes) > len(line) {
+			t.Fatalf("run %+v overflows line at offset %d", run, off)
+		}
+		seg := line[off : off+int(run.Bytes)]
+		off += int(run.Bytes)
+
+		if run.Column != col {
+			t.Errorf("run %q column = %d, want %d", seg, run.Column, col)
+		}
+		if !run.Italic {
+			t.Errorf("comment run %q lost Italic=true", seg)
+		}
+		if run.Color != w.tokColor(tkComment) {
+			t.Errorf("comment run %q color = %v, want %v", seg, run.Color, w.tokColor(tkComment))
+		}
+
+		cells := int32(0)
+		ascii := true
+		for _, r := range seg {
+			cells += int32(cellWidthOf(r))
+			if r < 0x20 || r >= 0x7f {
+				ascii = false
+			}
+		}
+		if run.Cells != cells {
+			t.Errorf("run %q cells = %d, want %d", seg, run.Cells, cells)
+		}
+		if !ascii && utf8.RuneCountInString(seg) != 1 {
+			t.Errorf("non-ASCII run %q contains %d runes, want 1", seg, utf8.RuneCountInString(seg))
+		}
+		col += run.Cells
+	}
+	if off != len(line) {
+		t.Errorf("runs covered %d of %d bytes", off, len(line))
+	}
+	if col != int32(displayCells(line)) {
+		t.Errorf("runs covered %d cells, want %d", col, displayCells(line))
+	}
+}
+
+func TestRunsForCapsLongASCIIRunsAndIgnoresMalformedSpans(t *testing.T) {
+	w := &Window{pal: DarkPalette()}
+	line := strings.Repeat("a", 300) + "世界"
+	// Include an inverted span (start > end) to verify runsFor ignores it cleanly.
+	spans := []span{{start: 10, end: 5, kind: tkKeyword}, {start: 2, end: 6, kind: tkKeyword}}
+
+	runs := w.runsFor(line, spans, nil, w.pal.EditorText)
+	off, col := 0, int32(0)
+	for _, run := range runs {
+		if run.Bytes > 256 {
+			t.Errorf("ASCII run exceeded 256 bytes: %d", run.Bytes)
+		}
+		if run.Column != col {
+			t.Errorf("run at off=%d column=%d, want %d", off, run.Column, col)
+		}
+		off += int(run.Bytes)
+		col += run.Cells
+	}
+	if off != len(line) {
+		t.Errorf("runs covered %d of %d bytes", off, len(line))
+	}
+	if col != int32(displayCells(line)) {
+		t.Errorf("runs covered %d cells, want %d", col, displayCells(line))
+	}
+}
+
+func TestRunsForSlicePreservesNonASCIISplittingAndASCIICap(t *testing.T) {
+	w := &Window{pal: DarkPalette()}
+
+	t.Run("comment slice splits non-ASCII into 1-rune italic runs", func(t *testing.T) {
+		const line = `// prefix “，逐项绑定” suffix`
+		spans := []span{{start: 0, end: len(line), kind: tkComment}}
+		bs := strings.Index(line, "prefix ")
+		be := strings.Index(line, " suffix")
+		part := line[bs:be]
+
+		runs := w.runsForSlice(line, spans, bs, be, nil, w.pal.EditorText)
+		if len(runs) == 0 {
+			t.Fatal("runsForSlice returned no runs")
+		}
+		off, col := 0, int32(0)
+		for _, run := range runs {
+			if run.Bytes <= 0 || off+int(run.Bytes) > len(part) {
+				t.Fatalf("run %+v overflows slice at offset %d", run, off)
+			}
+			seg := part[off : off+int(run.Bytes)]
+			off += int(run.Bytes)
+
+			if run.Column != col {
+				t.Errorf("run %q column = %d, want %d", seg, run.Column, col)
+			}
+			if !run.Italic {
+				t.Errorf("comment run %q lost Italic=true", seg)
+			}
+			if run.Color != w.tokColor(tkComment) {
+				t.Errorf("comment run %q color = %v, want %v", seg, run.Color, w.tokColor(tkComment))
+			}
+
+			cells := int32(0)
+			ascii := true
+			for _, r := range seg {
+				cells += int32(cellWidthOf(r))
+				if r < 0x20 || r >= 0x7f {
+					ascii = false
+				}
+			}
+			if run.Cells != cells {
+				t.Errorf("run %q cells = %d, want %d", seg, run.Cells, cells)
+			}
+			if !ascii && utf8.RuneCountInString(seg) != 1 {
+				t.Errorf("non-ASCII run %q contains %d runes, want 1", seg, utf8.RuneCountInString(seg))
+			}
+			col += run.Cells
+		}
+		if off != len(part) {
+			t.Errorf("runs covered %d of %d bytes", off, len(part))
+		}
+		if col != int32(displayCells(part)) {
+			t.Errorf("runs covered %d cells, want %d", col, displayCells(part))
+		}
+	})
+
+	t.Run("long ASCII slice caps runs at 256 bytes", func(t *testing.T) {
+		line := strings.Repeat("x", 600)
+		runs := w.runsForSlice(line, nil, 10, 590, nil, w.pal.EditorText)
+		off, col := 0, int32(0)
+		for _, run := range runs {
+			if run.Bytes > 256 {
+				t.Errorf("ASCII run exceeded 256 bytes: %d", run.Bytes)
+			}
+			if run.Column != col {
+				t.Errorf("run at off=%d column=%d, want %d", off, run.Column, col)
+			}
+			off += int(run.Bytes)
+			col += run.Cells
+		}
+		if off != 580 || col != 580 {
+			t.Errorf("runs covered %d bytes / %d cells, want 580 / 580", off, col)
+		}
+	})
+
+	t.Run("malformed inverted span before valid span does not suppress highlight", func(t *testing.T) {
+		const line = "abcdefghij"
+		spans := []span{{start: 10, end: 5, kind: tkKeyword}, {start: 2, end: 6, kind: tkKeyword}}
+		runs := w.runsForSlice(line, spans, 0, 8, nil, w.pal.EditorText)
+		if len(runs) != 3 {
+			t.Fatalf("got %d runs (%+v), want 3 (base [0,2), keyword [2,6), base [6,8))", len(runs), runs)
+		}
+		if runs[0].Color != w.pal.EditorText || runs[0].Bytes != 2 || runs[0].Column != 0 {
+			t.Errorf("run[0] = %+v, want base [0,2)", runs[0])
+		}
+		if runs[1].Color != w.tokColor(tkKeyword) || runs[1].Bytes != 4 || runs[1].Column != 2 {
+			t.Errorf("run[1] = %+v, want keyword [2,6)", runs[1])
+		}
+		if runs[2].Color != w.pal.EditorText || runs[2].Bytes != 2 || runs[2].Column != 6 {
+			t.Errorf("run[2] = %+v, want base [6,8)", runs[2])
+		}
+	})
 }

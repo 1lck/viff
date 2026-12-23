@@ -303,10 +303,7 @@ func (w *Window) branchFilterMenu() []item {
 		items = append(items, sep(), header(title))
 		for _, ref := range refs {
 			name := ref.Short
-			icon := icons.BranchLabel
-			if ref.Kind == domain.RefTag {
-				icon = icons.BranchLabel
-			}
+			icon := refStyleOf(w.pal, ref.Kind, ref.Current).icon()
 			items = append(items, item{title: name, icon: icon, checked: cur == name, run: func() {
 				w.lg.brSel = ref.Name
 				w.setFilter(func(f *vapp.LogFilter) { f.Branch = name })
@@ -445,7 +442,7 @@ func (w *Window) paintLogTable(r ui.Rect) {
 		case !rs.HasHead():
 			msg = w.t(i18n.ChromeLogEmptyNoHead)
 		}
-		w.p.textCenter(msg, rect(r.X, r.Y+r.Height*0.35, r.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(msg, rect(r.X, r.Y+r.Height*0.35, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	first := max(0, int(v.scroll.Y/logRowH))
@@ -475,8 +472,9 @@ func (w *Window) paintLogTable(r ui.Rect) {
 		} else if w.hovered(id) {
 			w.p.fill(rr, w.pal.Hover)
 		}
+		st, isStash := l.Stash(c.Hash)
 		if i < len(l.Rows) {
-			w.paintGraphRow(l.Rows[i], rect(r.X+6, y, graphW, logRowH), c.Hash == head)
+			w.paintGraphRow(l.Rows[i], rect(r.X+6, y, graphW, logRowH), c.Hash == head, isStash)
 		}
 		sx := r.X + 6 + graphW
 		fg := w.pal.Text
@@ -485,13 +483,16 @@ func (w *Window) paintLogTable(r ui.Rect) {
 			weight = semibold
 		}
 		refs := rs.RefsByHash[c.Hash]
+		if isStash {
+			refs = []domain.Ref{{Kind: domain.RefStash, Name: st.Ref, Short: st.Ref, Target: st.Hash}}
+		}
 		refsW := float32(0)
 		if len(refs) > 0 {
 			refsW = w.paintRefLabels(id, refs, rect(sx, y, subjectW-graphW-12, logRowH), true)
 		}
-		w.p.text(c.Subject, rect(sx, y, subjectW-graphW-12-refsW, logRowH), fontUI, weight, fg)
-		w.p.text(c.Author, rect(r.X+subjectW, y, authorW-10, logRowH), fontUI, regular, w.pal.TextMuted)
-		w.p.text(ago(c.AuthorTime, now, w.clockLayout()), rect(r.X+subjectW+authorW, y, dateW-14, logRowH), fontUI, regular, w.pal.TextMuted)
+		w.p.text(c.Subject, rect(sx, y, subjectW-graphW-12-refsW, logRowH), w.uiFont, weight, fg)
+		w.p.text(c.Author, rect(r.X+subjectW, y, authorW-10, logRowH), w.uiFont, regular, w.pal.TextMuted)
+		w.p.text(ago(c.AuthorTime, now, w.clockLayout()), rect(r.X+subjectW+authorW, y, dateW-14, logRowH), w.uiFont, regular, w.pal.TextMuted)
 		w.c.HitWithOptions(id, rr, c.Subject, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected})
 		if w.c.Clicked(id) {
 			i := i
@@ -499,24 +500,31 @@ func (w *Window) paintLogTable(r ui.Rect) {
 		}
 		hash := c.Hash
 		w.onContext(id, func(x, y float32) {
-			if !v.sel[hash] {
+			// A stash has its own actions, and none of the commit actions applies
+			// to it, so a selection mixing the two collapses to the clicked row.
+			if !v.sel[hash] || isStash || w.selectionHasStash() {
 				clear(v.sel)
 				v.sel[hash] = true
 				v.cursor, v.anchor = hash, hash
 				w.ws.SelectCommit(hash)
 			}
+			if isStash {
+				w.openMenu(x, y, w.stashMenu(st))
+				return
+			}
 			w.openMenu(x, y, w.commitMenu())
 		})
 	}
 	if !l.Done && last >= n {
-		w.p.textCenter(w.t(i18n.ChromeLogLoadingMore), rect(r.X, r.Y+float32(n)*logRowH-v.scroll.Y, r.Width, logRowH), fontSmall, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.ChromeLogLoadingMore), rect(r.X, r.Y+float32(n)*logRowH-v.scroll.Y, r.Width, logRowH), w.uiSmall, regular, w.pal.TextSecond)
 	}
 	w.c.Unclip()
 	w.vbar(scLogScrollbars.At(2), r, &v.scroll, content)
 }
 
-// paintGraphRow draws a commit graph row: lane edges and the node.
-func (w *Window) paintGraphRow(row domain.GraphRow, r ui.Rect, head bool) {
+// paintGraphRow draws a commit graph row: lane edges and the node. HEAD's node
+// is a ring and a stash's a hollow square, so neither reads as a commit.
+func (w *Window) paintGraphRow(row domain.GraphRow, r ui.Rect, head, stash bool) {
 	lx := func(lane int) float32 { return r.X + float32(lane)*laneW + laneW/2 }
 	top, mid, bot := r.Y, r.Y+r.Height/2, r.Y+r.Height
 	for _, e := range row.Edges {
@@ -549,6 +557,11 @@ func (w *Window) paintGraphRow(row domain.GraphRow, r ui.Rect, head bool) {
 		if row.IsMerge {
 			rad = 3
 		}
+		if stash {
+			w.p.round(rect(cx-4.5, mid-4.5, 9, 9), 2, c)
+			w.p.round(rect(cx-3, mid-3, 6, 6), 1, w.pal.Island)
+			return
+		}
 		if head {
 			w.p.round(rect(cx-rad-1.5, mid-rad-1.5, 2*rad+3, 2*rad+3), rad+1.5, c)
 			w.p.round(rect(cx-rad+0.5, mid-rad+0.5, 2*rad-1, 2*rad-1), rad, w.pal.Island)
@@ -565,30 +578,21 @@ func abs32(f float32) float32 {
 	return f
 }
 
-// paintRefLabels draws branch and tag labels right-aligned in r and returns
-// the width used.
+// paintRefLabels draws branch, tag and stash labels right-aligned in r and
+// returns the width used. Each kind gets its own glyph and chip body (see
+// refStyleOf), so tags read as tags and remote branches as remotes next to
+// local ones.
 func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAlign bool) float32 {
 	type lab struct {
-		text string
-		icon icons.Pair
-		c    ui.Color
+		text  string
+		style refStyle
 	}
 	var labs []lab
 	for _, ref := range refs {
-		if ref.Kind == domain.RefHead || ref.Kind == domain.RefStash {
+		if ref.Kind == domain.RefHead {
 			continue
 		}
-		l := lab{text: ref.Short, icon: icons.BranchLabel, c: w.pal.RefLocal}
-		switch ref.Kind {
-		case domain.RefRemote:
-			l.c = w.pal.RefRemote
-		case domain.RefTag:
-			l.icon, l.c = icons.BranchLabel, w.pal.RefTag
-		}
-		if ref.Current {
-			l.icon, l.c = icons.CurrentBranchLabel, w.pal.RefHead
-		}
-		labs = append(labs, l)
+		labs = append(labs, lab{text: ref.Short, style: refStyleOf(w.pal, ref.Kind, ref.Current)})
 	}
 	if len(labs) == 0 {
 		return 0
@@ -597,7 +601,7 @@ func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAli
 	used := float32(0)
 	shown := 0
 	for _, l := range labs {
-		lw := 18 + min(w.p.width(l.text, fontSmall, regular), 140) + 8
+		lw := 18 + min(w.p.width(l.text, w.uiSmall, regular), 140) + 8
 		if used+lw > maxW && shown > 0 {
 			break
 		}
@@ -606,7 +610,7 @@ func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAli
 	}
 	extra := len(labs) - shown
 	if extra > 0 {
-		used += w.p.width("+"+itoa(extra), fontSmall, regular) + 8
+		used += w.p.width("+"+itoa(extra), w.uiSmall, regular) + 8
 	}
 	x := right(r) - used
 	if !rightAlign {
@@ -621,15 +625,19 @@ func (w *Window) paintRefLabels(id ui.ID, refs []domain.Ref, r ui.Rect, rightAli
 		w.tip(id, strings.Join(names, "\n"))
 	}
 	for _, l := range labs[:shown] {
-		tw := min(w.p.width(l.text, fontSmall, regular), 140)
+		tw := min(w.p.width(l.text, w.uiSmall, regular), 140)
 		lr := rect(x, r.Y+(r.Height-18)/2, 18+tw+8, 18)
-		w.p.round(lr, 4, w.pal.RefLabelBg)
-		w.p.iconTinted(l.icon, rect(lr.X+2, lr.Y, 16, 18), l.c)
-		w.p.text(l.text, rect(lr.X+18, lr.Y, tw+2, 18), fontSmall, regular, w.pal.TextMuted)
+		if l.style.shape == refShapeOutlined {
+			w.p.outline(lr, 4, 1, l.style.color, ui.Color{})
+		} else {
+			w.p.round(lr, 4, w.pal.RefLabelBg)
+		}
+		w.p.iconTinted(l.style.icon(), rect(lr.X+2, lr.Y, 16, 18), l.style.color)
+		w.p.text(l.text, rect(lr.X+18, lr.Y, tw+2, 18), w.uiSmall, regular, w.pal.TextMuted)
 		x = right(lr) + 4
 	}
 	if extra > 0 {
-		w.p.text("+"+itoa(extra), rect(x, r.Y, 40, r.Height), fontSmall, regular, w.pal.TextSecond)
+		w.p.text("+"+itoa(extra), rect(x, r.Y, 40, r.Height), w.uiSmall, regular, w.pal.TextSecond)
 	}
 	return used + 8
 }
@@ -716,6 +724,17 @@ func (w *Window) logKey(e ui.KeyEvent) bool {
 	return true
 }
 
+// selectionHasStash reports a log selection that includes a stash row.
+func (w *Window) selectionHasStash() bool {
+	l := &w.repo().Log
+	for h := range w.lg.sel {
+		if _, ok := l.Stash(h); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // selectedCommits returns the selected commits in log order.
 func (w *Window) selectedCommits() []domain.Commit {
 	var out []domain.Commit
@@ -780,10 +799,15 @@ func (w *Window) commitMenu() []item {
 	// Rewriting committed history needs a backend that can rewrite it at all:
 	// a Subversion revision is immutable once committed.
 	canRewrite := w.ws.Caps.HistoryWriter != nil
+	rebaseTitle := w.t(i18n.ChromeMenuRebaseOntoCommitGeneric)
+	if branch != "" {
+		rebaseTitle = w.t(i18n.ChromeMenuRebaseCurrentOntoCommit, branch)
+	}
 	items = append(items,
 		sep(),
 		item{title: w.t(i18n.ChromeMenuResetHere), icon: icons.Reset, disabled: readOnly || !canRewrite || !single || branch == "" && !rs.Status.Branch.Detached, run: func() { w.openReset(c) }},
 		item{title: w.t(i18n.ChromeMenuRevert), icon: icons.Revert, disabled: readOnly || !canRewrite || rs.Operation.Active(), run: func() { w.ws.RevertCommits(reverse(hashes)) }},
+		item{title: rebaseTitle, disabled: readOnly || !canRewrite || !single || branch == "" || isHead || rs.Operation.Active(), run: func() { w.ws.Rebase(c.Hash) }},
 		item{title: w.t(i18n.ChromeMenuInteractiveRebase), disabled: readOnly || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebase(c) }},
 	)
 	if canRewrite && single && isHead && len(c.Parents) == 1 && rs.Status.Branch.Ahead > 0 {
@@ -977,20 +1001,16 @@ func (w *Window) paintBranches(r ui.Rect) {
 				w.p.iconIn(icon, rect(ix, rr.Y, 16, rowH))
 				ix += 20
 			}
-			tw := w.p.text(row.title, rect(ix, rr.Y, right(rr)-ix-10, rowH), fontUI, regular, w.pal.Text)
+			tw := w.p.text(row.title, rect(ix, rr.Y, right(rr)-ix-10, rowH), w.uiFont, regular, w.pal.Text)
 			_ = tw
 		} else {
-			icon, tint := icons.BranchLabel, w.pal.RefLocal
+			icon, tint := refGlyphBranch.icon(), w.pal.RefLocal
 			if row.ref != nil {
-				switch {
-				case row.ref.Current:
-					icon, tint = icons.CurrentBranchLabel, w.pal.RefHead
-				case row.ref.Kind == domain.RefRemote:
-					tint = w.pal.RefRemote
-				case row.ref.Kind == domain.RefTag:
-					icon, tint = icons.BranchLabel, w.pal.RefTag
-				}
+				st := refStyleOf(w.pal, row.ref.Kind, row.ref.Current)
+				icon, tint = st.icon(), st.color
 			} else {
+				// A row without a ref is the detached HEAD entry; its glyph is
+				// replaced below.
 				tint = w.pal.RefHead
 			}
 			if row.key == "HEAD" {
@@ -999,7 +1019,7 @@ func (w *Window) paintBranches(r ui.Rect) {
 				w.p.iconTinted(icon, rect(ix, rr.Y, 16, rowH), tint)
 			}
 			ix += 22
-			tw := w.p.text(row.title, rect(ix, rr.Y, right(rr)-ix-10, rowH), fontUI, regular, w.pal.Text)
+			tw := w.p.text(row.title, rect(ix, rr.Y, right(rr)-ix-10, rowH), w.uiFont, regular, w.pal.Text)
 			if row.ref != nil && row.ref.Kind == domain.RefLocal {
 				hint := ""
 				if row.ref.Gone {
@@ -1013,7 +1033,7 @@ func (w *Window) paintBranches(r ui.Rect) {
 					}
 				}
 				if hint != "" {
-					w.p.text(strings.TrimSpace(hint), rect(ix+tw+6, rr.Y, right(rr)-ix-tw-12, rowH), fontSmall, regular, w.pal.Link)
+					w.p.text(strings.TrimSpace(hint), rect(ix+tw+6, rr.Y, right(rr)-ix-tw-12, rowH), w.uiSmall, regular, w.pal.Link)
 				}
 			}
 		}
@@ -1079,12 +1099,12 @@ func (w *Window) paintDetails(r ui.Rect) {
 	// processes stop instead of finishing a selection the user has left.
 	v.multi.stop()
 	if n == 0 || rs.Detail == nil && !rs.DetailLoading {
-		w.p.textCenter(w.t(i18n.ChromeDetailsEmpty), rect(r.X, r.Y+r.Height*0.4, r.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.ChromeDetailsEmpty), rect(r.X, r.Y+r.Height*0.4, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	d := rs.Detail
 	if d == nil || d.Hash != rs.DetailHash {
-		w.p.textCenter(w.t(i18n.ChromeCommonLoading), rect(r.X, r.Y+r.Height*0.4, r.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(w.t(i18n.ChromeCommonLoading), rect(r.X, r.Y+r.Height*0.4, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	if v.dtHash != d.Hash {
@@ -1217,8 +1237,8 @@ func (w *Window) paintDetails(r ui.Rect) {
 			x += 18
 			w.p.iconIn(icons.Folder, rect(x, rr.Y, 16, rowH))
 			x += 22
-			tw := w.p.text(row.label, rect(x, rr.Y, right(rr)-x-36, rowH), fontUI, regular, w.pal.Text)
-			w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 40, rowH), fontSmall, regular, w.pal.TextSecond)
+			tw := w.p.text(row.label, rect(x, rr.Y, right(rr)-x-36, rowH), w.uiFont, regular, w.pal.Text)
+			w.p.text(itoa(row.count), rect(x+tw+8, rr.Y, 40, rowH), w.uiSmall, regular, w.pal.TextSecond)
 			w.c.HitWithOptions(id, hl, row.label, ui.HitOptions{
 				Role: ui.RoleOption, SkipFocus: true, Selected: v.dtSel == i,
 				Expandable: true, Expanded: !v.dtCollapsed[row.key],
@@ -1247,7 +1267,7 @@ func (w *Window) paintDetails(r ui.Rect) {
 		w.p.iconIn(fileIcon(ch.Path), rect(x, rr.Y, 16, rowH))
 		x += 22
 		fg := w.statusColor(ch.Kind)
-		tw := w.p.text(domain.FileName(ch.Path), rect(x, rr.Y, right(rr)-x-10, rowH), fontUI, regular, fg)
+		tw := w.p.text(domain.FileName(ch.Path), rect(x, rr.Y, right(rr)-x-10, rowH), w.uiFont, regular, fg)
 		hint := domain.DirName(ch.Path)
 		if tree {
 			hint = ""
@@ -1257,7 +1277,7 @@ func (w *Window) paintDetails(r ui.Rect) {
 		}
 		if hint != "" {
 			hx := x + tw + 8
-			w.p.text(w.p.truncateMiddle(hint, fontUI, regular, max(0, right(rr)-hx-12)), rect(hx, rr.Y, right(rr)-hx-10, rowH), fontUI, regular, w.pal.TextSecond)
+			w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, right(rr)-hx-12)), rect(hx, rr.Y, right(rr)-hx-10, rowH), w.uiFont, regular, w.pal.TextSecond)
 		}
 		w.c.HitWithOptions(id, hl, ch.Path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: v.dtSel == i})
 		ii := i
@@ -1308,7 +1328,7 @@ func (w *Window) paintDetailsFilesHeader(hdr ui.Rect, title string, onCollapseAl
 		})
 	}
 	maxTextW := max(0, bx-hdr.X-16)
-	w.p.text(w.p.truncateMiddle(title, fontSmall, regular, maxTextW), rect(hdr.X+12, hdr.Y+2, maxTextW, 24), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(w.p.truncateMiddle(title, w.uiSmall, regular, maxTextW), rect(hdr.X+12, hdr.Y+2, maxTextW, 24), w.uiSmall, regular, w.pal.TextSecond)
 }
 
 func (w *Window) afterClickDetailDir(id ui.ID, rowIndex int, rowKey string) {
@@ -1376,7 +1396,7 @@ func (w *Window) paintReflog(r ui.Rect) {
 		w.after(w.loadReflog)
 	}
 	tb := splitTop(&r, 34)
-	w.p.text(w.t(i18n.ChromeReflogHint), rect(tb.X+12, tb.Y, tb.Width-60, tb.Height), fontSmall, regular, w.pal.TextSecond)
+	w.p.text(w.t(i18n.ChromeReflogHint), rect(tb.X+12, tb.Y, tb.Width-60, tb.Height), w.uiSmall, regular, w.pal.TextSecond)
 	if w.action(scStashActions.At(9), right(tb)-8-actionSize, tb.Y+4, icons.Refresh, w.t(i18n.ChromeActionRefresh), actOpts{}) {
 		w.after(w.loadReflog)
 	}
@@ -1389,7 +1409,7 @@ func (w *Window) paintReflog(r ui.Rect) {
 		if v.loading {
 			msg = w.t(i18n.ChromeCommonLoading)
 		}
-		w.p.textCenter(msg, rect(r.X, r.Y+r.Height*0.35, r.Width, 22), fontUI, regular, w.pal.TextSecond)
+		w.p.textCenter(msg, rect(r.X, r.Y+r.Height*0.35, r.Width, 22), w.uiFont, regular, w.pal.TextSecond)
 		return
 	}
 	focused := w.focused(idReflogList)
@@ -1414,8 +1434,8 @@ func (w *Window) paintReflog(r ui.Rect) {
 		}
 		w.c.Label(e.Selector, rect(rr.X+12, y, 110, rowH), ui.TextStyle{Size: fs - 1, Color: w.pal.TextMuted, Mono: true, MonoFace: w.mono})
 		w.c.Label(domain.ShortHash(e.Hash), rect(rr.X+124, y, 80, rowH), ui.TextStyle{Size: fs - 1, Color: w.pal.Link, Mono: true, MonoFace: w.mono})
-		w.p.text(e.Message, rect(rr.X+210, y, rr.Width-210-dateW, rowH), fontUI, regular, w.pal.Text)
-		w.p.text(ago(e.Time, now, w.clockLayout()), rect(right(rr)-dateW, y, dateW-12, rowH), fontUI, regular, w.pal.TextMuted)
+		w.p.text(e.Message, rect(rr.X+210, y, rr.Width-210-dateW, rowH), w.uiFont, regular, w.pal.Text)
+		w.p.text(ago(e.Time, now, w.clockLayout()), rect(right(rr)-dateW, y, dateW-12, rowH), w.uiFont, regular, w.pal.TextMuted)
 		w.c.HitWithOptions(id, rr, e.Message, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: v.sel == i})
 		if w.c.Clicked(id) {
 			i := i

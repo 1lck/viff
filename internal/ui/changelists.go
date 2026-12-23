@@ -213,8 +213,8 @@ func (w *Window) paintChangeListsBar(r ui.Rect) {
 	w.p.outline(combo, 4, 1, w.pal.ControlBorder, w.pal.ControlBg)
 	w.p.iconIn(icons.Changelist, rect(combo.X+4, combo.Y+4, 16, 16))
 	titleW := combo.Width - 48
-	title := w.p.truncateMiddle(w.changeListFilterName(), fontUI, regular, titleW)
-	w.p.text(title, rect(combo.X+26, combo.Y, titleW, combo.Height), fontUI, regular, w.pal.Text)
+	title := w.p.truncateMiddle(w.changeListFilterName(), w.uiFont, regular, titleW)
+	w.p.text(title, rect(combo.X+26, combo.Y, titleW, combo.Height), w.uiFont, regular, w.pal.Text)
 	w.p.iconIn(icons.ChevronDown, rect(right(combo)-20, combo.Y+4, 16, 16))
 	w.c.HitWithOptions(idChangeLists, combo, w.t(i18n.ChangelistTitle), ui.HitOptions{Role: ui.RoleCombobox, Expandable: true})
 	w.tip(idChangeLists, w.t(i18n.ChangelistTitle))
@@ -224,14 +224,14 @@ func (w *Window) paintChangeListsBar(r ui.Rect) {
 
 	x := right(combo) + 10
 	n := w.visibleChangeFileCount()
-	w.p.text(w.pluralT(n, i18n.ChangelistFilesOne, i18n.ChangelistFilesMany), rect(x, row.Y, max(0, right(r)-x-8), row.Height), fontUI, regular, w.pal.TextSecond)
+	w.p.text(w.pluralT(n, i18n.ChangelistFilesOne, i18n.ChangelistFilesMany), rect(x, row.Y, max(0, right(r)-x-8), row.Height), w.uiFont, regular, w.pal.TextSecond)
 
 	if w.cm.listID == allChangeLists {
 		return
 	}
 	hint := rect(r.X+10, row.Y+changeListBarH, r.Width-20, changeListHintH)
 	w.p.iconIn(icons.Warning, rect(hint.X, hint.Y+3, 14, 14))
-	w.p.text(w.t(i18n.ChangelistCommitHint), rect(hint.X+20, hint.Y, hint.Width-20, hint.Height), fontSmall, regular, w.pal.Warning)
+	w.p.text(w.t(i18n.ChangelistCommitHint), rect(hint.X+20, hint.Y, hint.Width-20, hint.Height), w.uiSmall, regular, w.pal.Warning)
 }
 
 // changeListsMenu is the Change Lists combo menu: pick a filter, create a

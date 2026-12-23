@@ -43,6 +43,12 @@ func (w *Window) paintMain(full ui.Rect) {
 	rightStripe := splitRight(&area, stripeW)
 	w.paintToolbar(bar)
 	w.paintStatus(status)
+	dockWidth := area.Width
+	if w.notifyOpen {
+		dockWidth -= min(360, dockWidth/3)
+	}
+	w.leftSplitFallback = w.projectOpen && w.commitOpen && w.projectCommitSplit() &&
+		dockWidth < 2*leftPanelMinWidth+2*islandGap+leftPanelEditorMin
 	w.paintStripes(left, rightStripe)
 
 	s := w.ws.Settings
@@ -89,21 +95,56 @@ func (w *Window) paintMain(full ui.Rect) {
 			},
 			w.saveSettings)
 	}
-	// The left dock holds one tool window at a time, like IntelliJ's left
-	// stripe: the Project tree replaces the Commit panel instead of squeezing
-	// the editor with two fixed panels.
-	if w.projectOpen || w.commitOpen {
+	// The left dock holds one tool window at a time by default (ADR 0049), or
+	// renders Project and Commit side by side when split view is enabled and
+	// the window is wide enough (ADR 0059).
+	if w.projectOpen && w.commitOpen && w.projectCommitSplit() && area.Width >= 2*leftPanelMinWidth+2*islandGap+leftPanelEditorMin {
+		avail := area.Width - leftPanelEditorMin - 2*islandGap
+		projTarget := s.ProjectSplitWidth
+		if projTarget < leftPanelMinWidth {
+			projTarget = storage.DefaultProjectSplitWidth
+		}
+		maxProj := max(leftPanelMinWidth, avail-leftPanelMinWidth)
+		pw := clampF(projTarget, leftPanelMinWidth, maxProj)
+		maxCommit := max(leftPanelMinWidth, avail-pw)
+		cw := clampF(s.LeftPanelWidth, leftPanelMinWidth, maxCommit)
+
+		pr := splitLeft(&area, pw)
+		area.X += islandGap
+		area.Width -= islandGap
+		w.c.Clip(pr)
+		w.paintProject(pr)
+		w.c.Unclip()
+		startP := pw
+		w.splitter(idSplitProject, rect(right(pr), pr.Y, islandGap, pr.Height), true,
+			func() { startP = pw },
+			func(d float32) { s.ProjectSplitWidth = clampF(startP+d, leftPanelMinWidth, maxProj) },
+			w.saveSettings)
+
+		cr := splitLeft(&area, cw)
+		area.X += islandGap
+		area.Width -= islandGap
+		w.c.Clip(cr)
+		w.paintCommitWindow(cr)
+		w.c.Unclip()
+		startC := cw
+		w.splitter(idSplitCommit, rect(right(cr), cr.Y, islandGap, cr.Height), true,
+			func() { startC = cw },
+			func(d float32) { s.LeftPanelWidth = clampF(startC+d, leftPanelMinWidth, maxCommit) },
+			w.saveSettings)
+	} else if w.projectOpen || w.commitOpen {
 		maxWidth := max(leftPanelMinWidth, area.Width-leftPanelEditorMin)
 		lw := clampF(s.LeftPanelWidth, leftPanelMinWidth, maxWidth)
 		lr := splitLeft(&area, lw)
 		area.X += islandGap
 		area.Width -= islandGap
 		id := idSplitCommit
+		showProject := w.projectOpen && (!w.commitOpen || w.lastLeftProject)
 		// The dock clips its page: a squeezed Commit panel shrinks its message
 		// area, and the clip is the backstop that keeps any remaining overflow
 		// from painting over the bottom panels (issue #101).
 		w.c.Clip(lr)
-		if w.projectOpen {
+		if showProject {
 			w.paintProject(lr)
 			id = idSplitProject
 		} else {
@@ -163,11 +204,11 @@ func (w *Window) paintToolbar(r ui.Rect) {
 
 	// Project widget.
 	name := rs.Repo.Name()
-	pw := 20 + 8 + w.p.width(name, fontUI, semibold) + 26
+	pw := 20 + 8 + w.p.width(name, w.uiFont, semibold) + 26
 	pr := rect(x, cy, pw+8, 28)
 	w.toolbarHover(idProjectWidget, pr)
 	w.projectBadge(rect(x+6, cy+4, 20, 20), name, 5)
-	w.p.text(name, rect(x+34, cy, pw, 28), fontUI, semibold, w.pal.Text)
+	w.p.text(name, rect(x+34, cy, pw, 28), w.uiFont, semibold, w.pal.Text)
 	w.p.iconIn(icons.ChevronDown, rect(right(pr)-22, cy, 16, 28))
 	w.c.HitWithOptions(idProjectWidget, pr, w.t(i18n.ChromeA11yProject, name), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 	w.tip(idProjectWidget, repoRootHint(rs.Repo.Root))
@@ -178,9 +219,9 @@ func (w *Window) paintToolbar(r ui.Rect) {
 
 	// Branch widget.
 	branch := rs.HeadLabel()
-	bw := 16 + 6 + w.p.width(branch, fontUI, regular) + 24
+	bw := 16 + 6 + w.p.width(branch, w.uiFont, regular) + 24
 	if rs.Operation.Active() {
-		bw += w.p.width(rs.Operation.Kind.Title(), fontUI, regular) + 8
+		bw += w.p.width(rs.Operation.Kind.Title(), w.uiFont, regular) + 8
 	}
 	br := rect(x, cy, bw+12, 28)
 	w.toolbarHover(idBranchWidget, br)
@@ -188,10 +229,10 @@ func (w *Window) paintToolbar(r ui.Rect) {
 	tx := x + 26
 	if rs.Operation.Active() {
 		t := rs.Operation.Kind.Title()
-		tw := w.p.text(t, rect(tx, cy, 200, 28), fontUI, regular, w.pal.Warning)
+		tw := w.p.text(t, rect(tx, cy, 200, 28), w.uiFont, regular, w.pal.Warning)
 		tx += tw + 8
 	}
-	w.p.text(branch, rect(tx, cy, bw, 28), fontUI, regular, w.pal.Text)
+	w.p.text(branch, rect(tx, cy, bw, 28), w.uiFont, regular, w.pal.Text)
 	w.p.iconIn(icons.ChevronDown, rect(right(br)-22, cy, 16, 28))
 	w.c.HitWithOptions(idBranchWidget, br, w.t(i18n.ChromeA11yBranch, branch), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 	w.tip(idBranchWidget, w.branchTip())
@@ -354,21 +395,76 @@ func (w *Window) projectMenu() []item {
 	return out
 }
 
-// toggleProject shows the Project tree in the left dock. The dock holds one
-// tool window at a time, so opening it hides the Commit panel; the stripe
-// icons switch back and forth.
+func (w *Window) projectCommitSplit() bool {
+	return w.ws != nil && w.ws.Settings != nil && w.ws.Settings.ProjectCommitSplit
+}
+
+func (w *Window) applyProjectCommitSplitWindowState(on, keepProject bool) {
+	if on {
+		w.projectOpen = true
+		w.commitOpen = true
+		return
+	}
+	if w.projectOpen && w.commitOpen {
+		if keepProject {
+			w.commitOpen = false
+			w.lastLeftProject = true
+		} else {
+			w.projectOpen = false
+			w.lastLeftProject = false
+		}
+	}
+}
+
+func (w *Window) setProjectCommitSplit(on, keepProject bool) {
+	if w.ws != nil && w.ws.Settings != nil {
+		w.ws.Settings.ProjectCommitSplit = on
+		if on && w.ws.Settings.ProjectSplitWidth < storage.MinLeftPanelWidth {
+			w.ws.Settings.ProjectSplitWidth = storage.DefaultProjectSplitWidth
+		}
+		w.saveSettings()
+	}
+	if w.windows != nil {
+		for _, window := range w.windows.windows {
+			window.applyProjectCommitSplitWindowState(on, keepProject)
+			window.Invalidate()
+		}
+		return
+	}
+	w.applyProjectCommitSplitWindowState(on, keepProject)
+	w.Invalidate()
+}
+
+// toggleProject shows the Project tree in the left dock. By default the dock
+// holds one tool window at a time, so opening it hides the Commit panel; when
+// split view is enabled, Project toggles independently (and in narrow-window
+// fallback a single press focuses a hidden Project without closing it).
 func (w *Window) toggleProject() {
+	if w.leftSplitFallback && w.projectOpen && w.commitOpen && !w.lastLeftProject {
+		w.lastLeftProject = true
+		return
+	}
 	w.projectOpen = !w.projectOpen
 	if w.projectOpen {
-		w.commitOpen = false
+		w.lastLeftProject = true
+		if !w.projectCommitSplit() {
+			w.commitOpen = false
+		}
 	}
 }
 
 // toggleCommit shows the Commit panel in the left dock.
 func (w *Window) toggleCommit() {
+	if w.leftSplitFallback && w.projectOpen && w.commitOpen && w.lastLeftProject {
+		w.lastLeftProject = false
+		return
+	}
 	w.commitOpen = !w.commitOpen
 	if w.commitOpen {
-		w.projectOpen = false
+		w.lastLeftProject = false
+		if !w.projectCommitSplit() {
+			w.projectOpen = false
+		}
 	}
 }
 
@@ -384,12 +480,14 @@ func (w *Window) chooseRepoNow() {
 // ---- stripes ------------------------------------------------------------------
 
 func (w *Window) paintStripes(left, rightS ui.Rect) {
+	projSelected := w.projectOpen && (!w.leftSplitFallback || w.lastLeftProject)
+	commitSelected := w.commitOpen && (!w.leftSplitFallback || !w.lastLeftProject)
 	y := left.Y + 6
-	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t⌘1", w.projectOpen) {
+	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t⌘1", projSelected) {
 		w.after(w.toggleProject)
 	}
 	y += 36
-	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t⌘0", w.commitOpen) {
+	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t⌘0", commitSelected) {
 		w.after(w.toggleCommit)
 	}
 	by := bottom(left) - 36
@@ -434,18 +532,18 @@ func (w *Window) paintStatus(r ui.Rect) {
 	x := r.X + 12
 	// Breadcrumb: repository › branch.
 	name := rs.Repo.Name()
-	tw := w.p.text(name, rect(x, r.Y, 300, r.Height), fontUI, regular, w.pal.TextMuted)
+	tw := w.p.text(name, rect(x, r.Y, 300, r.Height), w.uiFont, regular, w.pal.TextMuted)
 	x += tw + 4
 	w.p.iconIn(icons.ChevronRight, rect(x, r.Y, 16, r.Height))
 	x += 18
-	tw = w.p.text(rs.HeadLabel(), rect(x, r.Y, 300, r.Height), fontUI, regular, w.pal.TextMuted)
+	tw = w.p.text(rs.HeadLabel(), rect(x, r.Y, 300, r.Height), w.uiFont, regular, w.pal.TextMuted)
 	x += tw
 	if rs.Repo.IsSSH() {
 		x += 16
 		label := w.t(i18n.ChromeStatusReadOnly)
-		lw := w.p.width(label, fontUI, regular)
+		lw := w.p.width(label, w.uiFont, regular)
 		lr := rect(x, r.Y, lw+8, r.Height)
-		w.p.text(label, lr, fontUI, regular, w.pal.Warning)
+		w.p.text(label, lr, w.uiFont, regular, w.pal.Warning)
 		w.c.HitWithOptions(idStatusRemote, lr, w.t(i18n.ChromeTipReadOnlyRemote), ui.HitOptions{Role: ui.RoleStatus, SkipFocus: true})
 		w.tip(idStatusRemote, w.t(i18n.ChromeTipReadOnlyRemote))
 		x = right(lr) + 12
@@ -454,7 +552,7 @@ func (w *Window) paintStatus(r ui.Rect) {
 	x += 20
 	if rs.LFS.Managed || rs.LFS.Err != nil || rs.LFSStats.Status != vapp.LFSStatsUnqueried {
 		label := w.lfsStatusLabel(rs)
-		lw := w.p.width(label, fontUI, regular)
+		lw := w.p.width(label, w.uiFont, regular)
 		lr := rect(x, r.Y, lw+8, r.Height)
 		color := w.pal.Link
 		if rs.LFS.NeedsInstall() || rs.LFS.Err != nil {
@@ -466,7 +564,7 @@ func (w *Window) paintStatus(r ui.Rect) {
 		if w.focused(idStatusLFS) {
 			w.focusRing(inset(lr, 1, 2), 4)
 		}
-		w.p.text(label, lr, fontUI, regular, color)
+		w.p.text(label, lr, w.uiFont, regular, color)
 		tip := w.lfsStatusTip(rs)
 		if rs.LFS.Installed {
 			enabled := w.ws.CanRefreshLFSStats()
@@ -486,9 +584,9 @@ func (w *Window) paintStatus(r ui.Rect) {
 	// the bundle, the same as Help > Stop Recording and Save Diagnostics.
 	if w.ws.ProblemRecording() {
 		label := w.t(i18n.ChromeStatusRecording)
-		lw := w.p.width(label, fontUI, regular)
+		lw := w.p.width(label, w.uiFont, regular)
 		rr := rect(x, r.Y, lw+10, r.Height)
-		w.p.text(label, rr, fontUI, regular, w.pal.Warning)
+		w.p.text(label, rr, w.uiFont, regular, w.pal.Warning)
 		w.c.HitWithOptions(idStatusRecording, rr, w.t(i18n.ChromeStatusRecordingLabel), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 		w.tip(idStatusRecording, w.t(i18n.ChromeTipRecording))
 		w.clicked(idStatusRecording, w.stopRecordingAndSave)
@@ -508,17 +606,17 @@ func (w *Window) paintStatus(r ui.Rect) {
 		}
 		sync += "↓" + itoa(b.Behind)
 	}
-	bw := 18 + w.p.width(label, fontUI, regular) + 12
+	bw := 18 + w.p.width(label, w.uiFont, regular) + 12
 	if sync != "" {
-		bw += w.p.width(sync, fontUI, regular) + 8
+		bw += w.p.width(sync, w.uiFont, regular) + 8
 	}
 	br := rect(rx-bw, r.Y+3, bw, r.Height-6)
 	w.toolbarHover(idStatusBranch, br)
 	w.p.iconIn(icons.Vcs, rect(br.X+4, br.Y, 16, br.Height))
 	lx := br.X + 24
-	lw := w.p.text(label, rect(lx, br.Y, 400, br.Height), fontUI, regular, w.pal.TextMuted)
+	lw := w.p.text(label, rect(lx, br.Y, 400, br.Height), w.uiFont, regular, w.pal.TextMuted)
 	if sync != "" {
-		w.p.text(sync, rect(lx+lw+8, br.Y, 100, br.Height), fontUI, regular, w.pal.Link)
+		w.p.text(sync, rect(lx+lw+8, br.Y, 100, br.Height), w.uiFont, regular, w.pal.Link)
 	}
 	w.c.HitWithOptions(idStatusBranch, br, w.t(i18n.ChromeA11yBranchButton), ui.HitOptions{Role: ui.RoleButton, SkipFocus: true})
 	w.tip(idStatusBranch, w.branchTip())
@@ -534,12 +632,12 @@ func (w *Window) paintStatus(r ui.Rect) {
 		if t.Progress != "" {
 			title += ": " + t.Progress
 		}
-		title = w.p.truncateMiddle(title, fontUI, regular, 320)
+		title = w.p.truncateMiddle(title, w.uiFont, regular, 320)
 		cw := float32(22)
 		pw := float32(120)
-		tw := w.p.width(title, fontUI, regular)
+		tw := w.p.width(title, w.uiFont, regular)
 		x0 := rx - cw - pw - 10 - tw
-		w.p.text(title, rect(x0, r.Y, tw, r.Height), fontUI, regular, w.pal.TextMuted)
+		w.p.text(title, rect(x0, r.Y, tw, r.Height), w.uiFont, regular, w.pal.TextMuted)
 		w.paintProgress(rect(x0+tw+10, r.Y+r.Height/2-2, pw, 4))
 		if w.action(idStatusCancel, rx-cw, r.Y+3, icons.CloseSmall, w.t(i18n.CommonCancel), actOpts{size: 22}) {
 			id := t.ID
@@ -569,18 +667,18 @@ func (w *Window) toolHeader(r ui.Rect, scope ui.Scope, tabs []string, sel int, o
 	x := hr.X + 10
 	for i, t := range tabs {
 		id := scope.At(i)
-		tw := w.p.width(t, fontUI, semibold)
+		tw := w.p.width(t, w.uiFont, semibold)
 		tr := rect(x, hr.Y+(hr.Height-26)/2, tw+16, 26)
 		if i == sel {
 			if len(tabs) > 1 {
 				w.p.round(tr, 6, w.pal.ToolPressed)
 			}
-			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), fontUI, semibold, w.pal.Text)
+			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), w.uiFont, semibold, w.pal.Text)
 		} else {
 			if w.hovered(id) {
 				w.p.round(tr, 6, w.pal.ToolHover)
 			}
-			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), fontUI, regular, w.pal.TextMuted)
+			w.p.text(t, rect(tr.X+8, tr.Y, tw+2, tr.Height), w.uiFont, regular, w.pal.TextMuted)
 		}
 		if len(tabs) > 1 {
 			w.c.HitWithOptions(id, tr, t, ui.HitOptions{Role: ui.RoleTab, Selected: i == sel, SkipFocus: true})

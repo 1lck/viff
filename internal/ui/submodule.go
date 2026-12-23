@@ -171,7 +171,7 @@ func (w *Window) paintSubmoduleRow(r ui.Rect, i int, sm domain.Submodule, direct
 	actions += 6 * float32(submoduleRowCtlCount-1)
 
 	textW := max(80, r.Width-actions-130)
-	w.p.text(sm.Path, rect(r.X, r.Y+2, textW, 20), fontUI, semibold, w.pal.Text)
+	w.p.text(sm.Path, rect(r.X, r.Y+2, textW, 20), w.uiFont, semibold, w.pal.Text)
 	detail := sm.ShortSHA()
 	if sm.Describe != "" {
 		detail += "  ·  " + sm.Describe
@@ -179,7 +179,7 @@ func (w *Window) paintSubmoduleRow(r ui.Rect, i int, sm domain.Submodule, direct
 	if direct != nil && !direct[sm.Path] {
 		detail += "  ·  nested"
 	}
-	w.p.text(detail, rect(r.X, r.Y+22, textW, 16), fontSmall, regular, w.pal.TextMuted)
+	w.p.text(detail, rect(r.X, r.Y+22, textW, 16), w.uiSmall, regular, w.pal.TextMuted)
 
 	state := sm.State.String()
 	col := w.pal.TextMuted
@@ -189,7 +189,7 @@ func (w *Window) paintSubmoduleRow(r ui.Rect, i int, sm domain.Submodule, direct
 	case domain.SubmoduleConflict:
 		col = w.pal.Error
 	}
-	w.p.text(state, rect(right(r)-actions-124, r.Y+11, 120, 18), fontSmall, regular, col)
+	w.p.text(state, rect(right(r)-actions-124, r.Y+11, 120, 18), w.uiSmall, regular, col)
 
 	x := right(r) - actions
 	action := func(j int, enabled bool, run func()) {
