@@ -2,9 +2,12 @@ package viffui
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -55,6 +58,20 @@ func TestDecodePictureRejectsGarbage(t *testing.T) {
 	b, err := decodePicture(nil)
 	if err != nil || b != nil {
 		t.Fatalf("empty side = %v, %v; want no bitmap and no error", b, err)
+	}
+}
+
+func TestDecodePictureBoundsAllocation(t *testing.T) {
+	data := testPicture(t, 1, 1, color.RGBA{A: 255})
+	binary.BigEndian.PutUint32(data[16:20], 100000)
+	binary.BigEndian.PutUint32(data[20:24], 100000)
+	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
+	if _, err := decodePicture(data); err == nil || !strings.Contains(err.Error(), "decoding limit") {
+		t.Fatalf("oversized image was not rejected before decoding: %v", err)
+	}
+	b, err := decodePicture(testPicture(t, 4096, 1, color.RGBA{A: 255}))
+	if err != nil || b.Width != 2048 || b.Height != 1 {
+		t.Fatalf("skinny image preview = %v, %v", b, err)
 	}
 }
 

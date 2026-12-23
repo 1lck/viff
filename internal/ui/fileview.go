@@ -25,6 +25,8 @@ func (w *Window) openFileView(path, rev string, annotate bool) {
 func (w *Window) toggleAnnotate(t *diffTab) {
 	t.annotate = !t.annotate
 	if t.annotate {
+		t.source = true
+		t.clearTextSel()
 		w.loadBlame(t)
 	}
 }
@@ -46,6 +48,9 @@ func (w *Window) loadBlame(t *diffTab) {
 
 func (w *Window) paintFileView(t *diffTab, r ui.Rect) {
 	res := t.res
+	if t.pendingLine > 0 {
+		t.source = true
+	}
 	if t.edit != nil {
 		// The toolbar shows the dirty state, so the rows are synced before it
 		// is painted; paintEditBody repeats the call as a no-op.
@@ -78,9 +83,23 @@ func (w *Window) paintFileView(t *diffTab, r ui.Rect) {
 		w.paintCentered(r, res.Notice, "", w.pal.TextMuted)
 		return
 	}
+	if res.Image != nil {
+		t.pendingLine = 0
+		w.paintPicturePane(t, r, false, res)
+		return
+	}
 	if t.edit != nil {
 		w.paintEditBody(t, r)
 		return
+	}
+	if t.filePreviewActive() {
+		w.paintFilePreview(t, r)
+		return
+	}
+	if p := t.filePreview; p != nil && p.limited {
+		br := splitTop(&r, 30)
+		w.p.fill(br, w.pal.Banner)
+		w.p.text(w.t(i18n.FileviewPreviewLimited), inset(br, 12, 0), w.uiSmall, regular, w.pal.TextSecond)
 	}
 	if t.annotate && t.blameErr != nil {
 		br := splitTop(&r, 30)
@@ -139,6 +158,26 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		return
 	}
 	x := r.X + 8
+	if t.filePreview != nil && !t.filePreview.limited {
+		label := w.t(i18n.FileviewPreview)
+		if t.filePreviewActive() {
+			label = w.t(i18n.FileviewSource)
+		}
+		bw := w.p.width(label, w.uiFont, regular) + 20
+		if w.button(idFilePreview, rect(x, r.Y+(r.Height-26)/2, bw, 26), label, btnBorderless, false) {
+			w.after(func() {
+				t.source = !t.source
+				t.annotate, t.searchOpen = false, false
+				t.clearTextSel()
+				if t.source {
+					w.focusNext = idDiffText
+				} else {
+					w.focusNext = idPreviewBody
+				}
+			})
+		}
+		x += bw + 4
+	}
 	if w.canEdit(t) {
 		bw := w.p.width(w.t(i18n.FileviewEdit), w.uiFont, regular) + 20
 		if w.button(idFileEdit, rect(x, r.Y+(r.Height-26)/2, bw, 26), w.t(i18n.FileviewEdit)+"\t⌘E", btnBorderless, false) {
@@ -151,7 +190,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		label = "Close Annotations"
 	}
 	bw := w.p.width(label, w.uiFont, regular) + 20
-	disabled := t.res.Notice != ""
+	disabled := !t.res.New.Text || t.res.Image != nil || t.res.Notice != ""
 	if w.button(idFileAnnotate, rect(x, r.Y+(r.Height-26)/2, bw, 26), label, btnBorderless, disabled) {
 		w.after(func() { w.toggleAnnotate(t) })
 	}
@@ -165,7 +204,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 	// The map belongs to this viewer alone, so its switch lives here; the diff
 	// toolbar switch it replaced toggled the setting without changing what was
 	// on screen.
-	if w.action(idFileCodemap, x, r.Y+(r.Height-actionSize)/2, icons.Preview, w.t(i18n.FileviewCodemap), actOpts{toggled: w.ws.Settings.DiffCodemap}) {
+	if w.action(idFileCodemap, x, r.Y+(r.Height-actionSize)/2, icons.Preview, w.t(i18n.FileviewCodemap), actOpts{toggled: w.ws.Settings.DiffCodemap, disabled: !t.res.New.Text || t.res.Image != nil || t.filePreviewActive()}) {
 		w.after(func() {
 			w.ws.Settings.DiffCodemap = !w.ws.Settings.DiffCodemap
 			w.saveSettings()
@@ -189,7 +228,9 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		rx -= actionSize + 10
 	}
 	info := ""
-	if t.res.Notice == "" {
+	if t.filePreviewActive() && t.res.Table != nil && t.res.Table.Err == nil {
+		info = w.t(i18n.FileviewTableSize, len(t.res.Table.Rows), t.res.Table.Columns)
+	} else if t.res.Notice == "" && t.res.New.Text && t.res.Image == nil && !t.filePreviewActive() {
 		info = plural(len(t.newDisp), "line", "lines")
 		if le := t.res.New.LineEnding; le != "" {
 			info += "  ·  " + le

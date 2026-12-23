@@ -78,7 +78,9 @@ type diffTab struct {
 
 	// textSel is the read-only file view's text selection (selection.go). It
 	// is meaningful only when src.View and edit is nil.
-	textSel textSel
+	textSel     textSel
+	filePreview *filePreview
+	source      bool
 
 	// edit is the in-app editor state while the tab edits its working-tree
 	// file (fileedit.go); nil means the read-only viewer.
@@ -335,6 +337,7 @@ func (w *Window) prepareTab(t *diffTab) {
 	t.expanded = nil
 	t.collapse = w.ws.Settings.DiffCollapse
 	t.editOK = editableContent(t)
+	t.prepareFilePreview()
 	t.oldDisp = expandAll(oldLines)
 	t.newDisp = expandAll(newLines)
 	t.oldSyn = highlight(t.src.Path, t.oldDisp)
