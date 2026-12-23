@@ -56,7 +56,7 @@ func editableContent(t *diffTab) bool {
 		return false
 	}
 	c := t.res.New.Content
-	if !c.Exists || c.Binary || c.TooLarge || c.Symlink || c.Submodule || !t.res.New.Text {
+	if !c.Exists || c.Binary || c.TooLarge || c.Symlink || c.Submodule || t.res.Image != nil || !t.res.New.Text {
 		return false
 	}
 	return len(c.Data) <= editContentLimit && utf8.Valid(bytesWithoutBOM(c.Data))
@@ -78,6 +78,7 @@ func (w *Window) enterEdit(t *diffTab) {
 		return
 	}
 	t.edit = &fileEdit{textBuffer: *buf}
+	t.source = true
 	t.annotate = false
 	t.searchOpen = false
 	t.clearTextSel()

@@ -62,7 +62,7 @@ periodically; if it no longer works, open an issue and we will refresh it.</sub>
 | Build a commit        | Check files, folders (hierarchical directory tree with compacted single-child paths), or groups to commit exactly those files from the working tree, or stage files, hunks, or lines and commit the index; roll back, amend, sign off, and commit/push; fold the editor or write the message with a model |
 | Organize work         | Multiple repositories with per-repository commit drafts, separate repository windows from the project menu, a Project panel that groups the workspace and switches the active repository, directory grouping, named ChangeLists, and discovery of repositories below a parent folder |
 | Read history          | Commit graph with stashes drawn off their base commit (apply or drop them from the context menu), branch/author/path filters, single- and multi-commit changed-file lists with directory tree grouping, blame, reflog, and revision tree browsing |
-| Browse and edit files | Project tool window with folders, status colours, Quick Open, read-only viewing with an optional code map, blame, file history, and editing of working-tree UTF-8 text files (up to 1 MiB, saved text included) |
+| Browse and edit files | Project tool window with folders, status colours, Quick Open, read-only viewing with an optional code map, PNG/JPEG/GIF previews, Markdown rendering, CSV/TSV tables, blame, file history, and editing of working-tree UTF-8 text files (up to 1 MiB, saved text included) |
 | Manage branches       | Checkout, merge, rebase, cherry-pick, revert, reset, and stash-assisted checkout                                                                              |
 | Undo mistakes         | Command-Z reverses the last local commit, merge, rebase, checkout, or branch change from this session                                                         |
 | Resolve conflicts     | Ours / Result / Theirs views with an editable Result pane, per-block Ours/Theirs/Both applied to that buffer, stale-checked Save, explicit mark-as-resolved, and a copyable context for an external AI tool |
@@ -121,6 +121,15 @@ external tool you choose; Viff calls no model and sends nothing.
 **Content search builds no index.** Find in Files reads the working tree on every
 query, so a broad search in a large repository can take seconds; results stop at
 300 and ask you to narrow the query.
+
+**File previews stay native and read-only.** Markdown and CSV/TSV offer a Source
+switch; commits compare their original text. PNG/JPEG/GIF use side-by-side image
+comparisons. Office and PDF rendering are not supported (open them in an
+external app), and previews execute no HTML, formulas, or remote content.
+Markdown rendering stops at 256 KiB; tables show at most 1,000 rows, 64 columns,
+and 16,000 cells. Records over 1 MiB or 256 fields are not rendered; Source
+remains available. Image decoding stops at 16,777,216 pixels. File reading
+remains capped at 8 MiB. See [ADR 0061](docs/decisions/0061-file-preview.md).
 
 **ripgrep is optional and not bundled.** The default `auto` setting uses it when
 it is installed and falls back to Git grep otherwise.

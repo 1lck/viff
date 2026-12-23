@@ -1092,6 +1092,11 @@ func (w *Window) openDiffSearch() {
 	if t == nil || t.res == nil {
 		return
 	}
+	if t.res.Image != nil || !t.res.New.Text && !t.res.Old.Text {
+		return
+	}
+	t.source = true
+	t.clearTextSel()
 	t.searchOpen = true
 	w.focusNext = idDiffSearch
 }
