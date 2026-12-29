@@ -359,7 +359,9 @@ func finishDiff(res *DiffResult) {
 	}
 	if img := imageDiffInfo(o, n); img != nil {
 		res.Image = img
-		return
+		if !img.IsSVG() {
+			return
+		}
 	}
 	if o.Binary || n.Binary {
 		res.Notice = binaryNotice(o, n)

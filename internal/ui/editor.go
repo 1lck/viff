@@ -71,6 +71,17 @@ type diffTab struct {
 	// decode again.
 	picOld, picNew       *ui.Bitmap
 	picOldErr, picNewErr string
+	imgMode              uint8
+	imgSwipe             float32
+	imgAlpha             float32
+	imgSwipeSet          bool
+	imgAlphaSet          bool
+	picDiff              *ui.Bitmap
+	picDiffDark          bool
+	picDiffChanged       int
+	picDiffTotal         int
+	picOnion             *ui.Bitmap
+	picOnionStep         int
 
 	// File view annotations (Git blame).
 	annotate  bool
@@ -247,6 +258,7 @@ func (w *Window) closeTab(i int) {
 	// one image diff can hold 16 MiB per side, and a dirty editor holds its own
 	// copy of the file text.
 	v.tabs[i].picOld, v.tabs[i].picNew = nil, nil
+	v.tabs[i].picDiff, v.tabs[i].picOnion = nil, nil
 	if v.tabs[i].edit != nil {
 		w.clearEditInput()
 	}
@@ -297,6 +309,9 @@ func (w *Window) loadTab(t *diffTab) {
 		}
 		first := t.res == nil
 		t.picOld, t.picNew = nil, nil
+		t.picDiff, t.picOnion = nil, nil
+		t.picDiffChanged, t.picDiffTotal = 0, 0
+		t.picOnionStep = -1
 		t.picOldErr, t.picNewErr = "", ""
 		t.res = res
 		w.prepareTab(t)

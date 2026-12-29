@@ -66,7 +66,7 @@ func (w *Window) paintDiff(t *diffTab, r ui.Rect) {
 		r.Y++
 		r.Height--
 	}
-	if res.Image != nil {
+	if t.imageActive() {
 		w.paintImageDiff(t, r)
 		return
 	}
@@ -897,7 +897,11 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	res := t.res
 	s := w.ws.Settings
 	x, y := r.X+8, r.Y+(r.Height-actionSize)/2
+	imgActive := t.imageActive()
 	nb := len(res.Blocks)
+	if imgActive {
+		nb = 0
+	}
 	if w.action(idDiffPrev, x, y, icons.Up, w.t(i18n.DiffActionPrevDifference), actOpts{disabled: nb == 0}) {
 		w.after(func() { w.jumpBlock(t, false) })
 	}
@@ -934,6 +938,25 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	}
 	x += actionSize + 8
 	w.p.vline(x-4, y+5, actionSize-10, w.pal.Separator)
+	if res.Image != nil && res.Image.IsSVG() {
+		svgLabel := w.t(i18n.ImgToggleVisual)
+		if imgActive {
+			svgLabel = w.t(i18n.ImgToggleSource)
+		}
+		bw := w.p.width(svgLabel, w.uiFont, regular) + 20
+		if w.button(idFilePreview, rect(x, r.Y+(r.Height-26)/2, bw, 26), svgLabel, btnBorderless, false) {
+			w.after(func() {
+				t.source = !t.source
+				t.searchOpen = false
+				t.clearTextSel()
+				if t.source && len(t.res.Blocks) > 0 && t.cur < 0 {
+					t.cur = 0
+					w.scrollToBlock(t, 0)
+				}
+			})
+		}
+		x += bw + 6
+	}
 	mode := w.t(i18n.DiffViewSideBySide)
 	if s.DiffUnified {
 		mode = w.t(i18n.DiffViewUnified)
@@ -989,7 +1012,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 		})
 	}
 	x += actionSize + 2
-	if w.action(idDiffCollapse, x, y, icons.CollapseAll, w.t(i18n.DiffActionCollapse), actOpts{toggled: s.DiffCollapse, disabled: len(res.Blocks) == 0}) {
+	if w.action(idDiffCollapse, x, y, icons.CollapseAll, w.t(i18n.DiffActionCollapse), actOpts{toggled: s.DiffCollapse, disabled: nb == 0}) {
 		w.after(func() { w.setDiffCollapse(!s.DiffCollapse) })
 	}
 	x += actionSize + 2
@@ -1009,7 +1032,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 				x += actionSize + 2
 			}
 		}
-		noteOK := res.Image == nil && res.Notice == "" && t.src.ClipboardText == nil
+		noteOK := !imgActive && res.Notice == "" && t.src.ClipboardText == nil
 		if w.action(idDiffAddNote, x, y, icons.Messages, w.t(i18n.ReviewActionAddNote), actOpts{disabled: !noteOK}) {
 			w.after(func() { w.openAddReviewNoteFromTab(t) })
 		}
@@ -1071,7 +1094,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 			count = w.t(i18n.DiffCountOfTotal, itoa(t.cur+1), itoa(nb))
 		}
 	}
-	if res.Notice != "" || res.Image != nil {
+	if res.Notice != "" || imgActive {
 		count = ""
 	}
 	cw2 := w.p.width(count, w.uiFont, regular)
@@ -1148,7 +1171,7 @@ func (w *Window) openDiffSearch() {
 	if t == nil || t.res == nil {
 		return
 	}
-	if t.res.Image != nil || !t.res.New.Text && !t.res.Old.Text {
+	if (t.res.Image != nil && !t.res.Image.IsSVG()) || (!t.res.New.Text && !t.res.Old.Text) {
 		return
 	}
 	t.source = true

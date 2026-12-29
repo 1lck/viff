@@ -83,7 +83,7 @@ func (w *Window) paintFileView(t *diffTab, r ui.Rect) {
 		w.paintCentered(r, res.Notice, "", w.pal.TextMuted)
 		return
 	}
-	if res.Image != nil {
+	if t.imageActive() {
 		t.pendingLine = 0
 		w.paintPicturePane(t, r, false, res)
 		return
@@ -158,9 +158,15 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		return
 	}
 	x := r.X + 8
-	if t.filePreview != nil && !t.filePreview.limited {
+	isSVG := t.res.Image != nil && t.res.Image.IsSVG()
+	if isSVG || (t.filePreview != nil && !t.filePreview.limited) {
 		label := w.t(i18n.FileviewPreview)
-		if t.filePreviewActive() {
+		if isSVG {
+			label = w.t(i18n.ImgToggleVisual)
+			if t.imageActive() {
+				label = w.t(i18n.ImgToggleSource)
+			}
+		} else if t.filePreviewActive() {
 			label = w.t(i18n.FileviewSource)
 		}
 		bw := w.p.width(label, w.uiFont, regular) + 20
@@ -171,7 +177,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 				t.clearTextSel()
 				if t.source {
 					w.focusNext = idDiffText
-				} else {
+				} else if !isSVG {
 					w.focusNext = idPreviewBody
 				}
 			})
@@ -190,7 +196,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		label = "Close Annotations"
 	}
 	bw := w.p.width(label, w.uiFont, regular) + 20
-	disabled := !t.res.New.Text || t.res.Image != nil || t.res.Notice != ""
+	disabled := !t.res.New.Text || (t.res.Image != nil && !isSVG) || t.res.Notice != ""
 	if w.button(idFileAnnotate, rect(x, r.Y+(r.Height-26)/2, bw, 26), label, btnBorderless, disabled) {
 		w.after(func() { w.toggleAnnotate(t) })
 	}
@@ -203,7 +209,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 	x += hw + 4
 	if w.ws.Has("linehistory") {
 		rev, lpath, startLine, endLine, lineOK := t.selectedLineRange()
-		if w.action(idFileSelectionHistory, x, r.Y+(r.Height-actionSize)/2, icons.History, w.t(i18n.LineHistoryToolbarTip), actOpts{disabled: !lineOK || t.filePreviewActive()}) {
+		if w.action(idFileSelectionHistory, x, r.Y+(r.Height-actionSize)/2, icons.History, w.t(i18n.LineHistoryToolbarTip), actOpts{disabled: !lineOK || t.filePreviewActive() || t.imageActive()}) {
 			w.after(func() { w.openLineHistoryDialog(rev, lpath, startLine, endLine) })
 		}
 		x += actionSize + 4
@@ -211,7 +217,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 	// The map belongs to this viewer alone, so its switch lives here; the diff
 	// toolbar switch it replaced toggled the setting without changing what was
 	// on screen.
-	if w.action(idFileCodemap, x, r.Y+(r.Height-actionSize)/2, icons.Preview, w.t(i18n.FileviewCodemap), actOpts{toggled: w.ws.Settings.DiffCodemap, disabled: !t.res.New.Text || t.res.Image != nil || t.filePreviewActive()}) {
+	if w.action(idFileCodemap, x, r.Y+(r.Height-actionSize)/2, icons.Preview, w.t(i18n.FileviewCodemap), actOpts{toggled: w.ws.Settings.DiffCodemap, disabled: !t.res.New.Text || t.imageActive() || t.filePreviewActive()}) {
 		w.after(func() {
 			w.ws.Settings.DiffCodemap = !w.ws.Settings.DiffCodemap
 			w.saveSettings()
@@ -226,13 +232,13 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		})
 	}
 	x += actionSize + 4
-	cmpOK := t.res.New.Text && t.res.Image == nil && t.res.Notice == ""
+	cmpOK := t.res.New.Text && (t.res.Image == nil || isSVG) && t.res.Notice == ""
 	if w.action(idFileCompareClipboard, x, r.Y+(r.Height-actionSize)/2, icons.Diff, w.t(i18n.CompareMenuClipboard), actOpts{disabled: !cmpOK}) {
 		p, c := t.src.Path, t.src.Commit
 		w.after(func() { w.compareFileWithClipboard(p, c) })
 	}
 	x += actionSize + 4
-	noteOK := t.res.New.Text && t.res.Image == nil && t.res.Notice == "" && !t.filePreviewActive()
+	noteOK := t.res.New.Text && !t.imageActive() && t.res.Notice == "" && !t.filePreviewActive()
 	if w.action(idDiffAddNote, x, r.Y+(r.Height-actionSize)/2, icons.Messages, w.t(i18n.ReviewActionAddNote), actOpts{disabled: !noteOK}) {
 		w.after(func() { w.openAddReviewNoteFromTab(t) })
 	}
@@ -258,7 +264,7 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 	info := ""
 	if t.filePreviewActive() && t.res.Table != nil && t.res.Table.Err == nil {
 		info = w.t(i18n.FileviewTableSize, len(t.res.Table.Rows), t.res.Table.Columns)
-	} else if t.res.Notice == "" && t.res.New.Text && t.res.Image == nil && !t.filePreviewActive() {
+	} else if t.res.Notice == "" && t.res.New.Text && !t.imageActive() && !t.filePreviewActive() {
 		info = plural(len(t.newDisp), "line", "lines")
 		if le := t.res.New.LineEnding; le != "" {
 			info += "  ·  " + le

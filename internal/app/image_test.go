@@ -167,12 +167,26 @@ func TestImageDiffUsesWorkingAndHistoricalVersions(t *testing.T) {
 	check(DiffSource{Path: "picture.dat", Parent: head, Commit: deleted}, staged, nil)
 }
 
+var (
+	// Minimal 4x3 solid-red and solid-blue lossless VP8L WebP images.
+	testWebPRed4x3 = []byte{
+		82, 73, 70, 70, 26, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 76,
+		13, 0, 0, 0, 47, 3, 128, 0, 0, 40, 74, 185, 203, 211, 255, 2, 0, 0,
+	}
+	testWebPBlue4x3 = []byte{
+		82, 73, 70, 70, 26, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 76,
+		13, 0, 0, 0, 47, 3, 128, 0, 0, 168, 91, 61, 106, 222, 255, 2, 0, 0,
+	}
+)
+
 // The bytes decide the format: a text file named .png is not a picture.
 func TestImageFormatSniffsBytes(t *testing.T) {
 	cases := map[string][]byte{
 		"PNG":  testPNG(t, 2, 2),
 		"JPEG": append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{0}, 8)...),
 		"GIF":  []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"),
+		"WebP": testWebPRed4x3,
+		"SVG":  []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#e03040"/></svg>`),
 	}
 	for want, data := range cases {
 		if got := ImageFormat(data); got != want {
@@ -182,8 +196,69 @@ func TestImageFormatSniffsBytes(t *testing.T) {
 	if got := ImageFormat([]byte("<html>not a picture</html>")); got != "" {
 		t.Errorf("text identified as %q, want empty", got)
 	}
+	if got := ImageFormat([]byte("<html><body><svg viewBox=\"0 0 10 10\"></svg></body></html>")); got != "" {
+		t.Errorf("html with inline svg identified as %q, want empty", got)
+	}
 	if got := ImageFormat(nil); got != "" {
 		t.Errorf("empty identified as %q, want empty", got)
+	}
+}
+
+func TestWebPAndSVGDiffPreservesSVGTextBlocks(t *testing.T) {
+	webpOld := gitcli.Content{Exists: true, Binary: true, Data: testWebPRed4x3, Size: int64(len(testWebPRed4x3))}
+	webpNew := gitcli.Content{Exists: true, Binary: true, Data: testWebPBlue4x3, Size: int64(len(testWebPBlue4x3))}
+	webpRes := &DiffResult{Old: Side{Content: webpOld}, New: Side{Content: webpNew}}
+	finishDiff(webpRes)
+	if webpRes.Image == nil || webpRes.Image.IsSVG() {
+		t.Fatalf("webp image = %+v", webpRes.Image)
+	}
+	if webpRes.Image.Old != (ImageSide{Format: "WebP", Width: 4, Height: 3}) || webpRes.Image.New != (ImageSide{Format: "WebP", Width: 4, Height: 3}) {
+		t.Fatalf("webp dimensions = %+v", webpRes.Image)
+	}
+	if webpRes.Identical() {
+		t.Fatal("different WebP images reported identical")
+	}
+
+	// Oversized VP8X dimensions (> 16M pixels) must be rejected before full decode.
+	oversizedWebP := []byte{
+		'R', 'I', 'F', 'F', 22, 0, 0, 0, 'W', 'E', 'B', 'P',
+		'V', 'P', '8', 'X', 10, 0, 0, 0, 1 << 4, 0, 0, 0,
+		0xff, 0xff, 0x00, 0xfe, 0x7f, 0x00,
+	}
+	if got := imageSide(gitcli.Content{Exists: true, Binary: true, Data: oversizedWebP}); got != (ImageSide{}) {
+		t.Fatalf("oversized WebP side = %+v, want empty", got)
+	}
+
+	svgOld := gitcli.Content{
+		Exists: true,
+		Data:   []byte("<svg viewBox=\"0 0 24 24\">\n  <circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"#e04040\"/>\n</svg>\n"),
+	}
+	svgNew := gitcli.Content{
+		Exists: true,
+		Data:   []byte("<svg viewBox=\"0 0 24 24\">\n  <rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" fill=\"#30b060\"/>\n</svg>\n"),
+	}
+	svgRes := &DiffResult{Old: Side{Content: svgOld}, New: Side{Content: svgNew}}
+	finishDiff(svgRes)
+	if svgRes.Image == nil || !svgRes.Image.IsSVG() {
+		t.Fatalf("svg image = %+v, want IsSVG()", svgRes.Image)
+	}
+	if svgRes.Image.Old != (ImageSide{Format: "SVG", Width: 24, Height: 24}) || svgRes.Image.New != (ImageSide{Format: "SVG", Width: 24, Height: 24}) {
+		t.Fatalf("svg dimensions = %+v", svgRes.Image)
+	}
+	if len(svgRes.Blocks) == 0 {
+		t.Fatal("expected XML text diff blocks to be retained for SVG XML Source view")
+	}
+
+	// Malformed XML mid-document falls back cleanly to plain XML text diff so
+	// broken tags can be inspected without a picture decode failure screen.
+	brokenSVG := gitcli.Content{
+		Exists: true,
+		Data:   []byte("<svg viewBox=\"0 0 24 24\">\n  <rect x=\"4\">\n</svg>\n"),
+	}
+	brokenRes := &DiffResult{Old: Side{Content: svgOld}, New: Side{Content: brokenSVG}}
+	finishDiff(brokenRes)
+	if brokenRes.Image != nil || brokenRes.Notice != "" || len(brokenRes.Blocks) == 0 {
+		t.Fatalf("broken svg fallback: image=%+v notice=%q blocks=%d", brokenRes.Image, brokenRes.Notice, len(brokenRes.Blocks))
 	}
 }
 

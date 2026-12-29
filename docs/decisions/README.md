@@ -75,3 +75,4 @@
 | [0069](0069-worktree-cockpit-and-multi-repo-sync.md) | 并行 Worktree 驾驶舱与多仓库批量同步（Fetch / Update / Push All） |
 | [0070](0070-interactive-bisect-and-autosquash.md) | 交互式 `git bisect` 二分排查向导与 `fixup!` / `squash!` 自动整理变基（Autosquash） |
 | [0071](0071-compare-clipboard-moved-blocks-and-3way-conflict.md) | 与剪贴板 / 任意双文件对比、有界移动代码块高亮与三方冲突 Base 词级差异及自动合并 |
+| [0072](0072-image-diff-modes-and-svg-webp.md) | 图像对比四模式与有界离线 SVG / WebP 预览 |
