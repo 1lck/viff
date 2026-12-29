@@ -1,7 +1,6 @@
 package viffui
 
 import (
-	"os"
 	"runtime"
 	"slices"
 	"time"
@@ -203,7 +202,8 @@ func (w *Window) stopTerminals() {
 func (w *Window) startTerminal(v *terminalView) {
 	v.err = ""
 	v.ended = false
-	v.dir = w.terminalDir()
+	launch := w.ws.TerminalLaunch()
+	v.dir = launch.Label
 	const startCols, startRows = 80, 24
 	v.wantCols, v.wantRows = startCols, startRows
 	v.emu = term.New(startCols, startRows, terminalScrollback)
@@ -220,7 +220,9 @@ func (w *Window) startTerminal(v *terminalView) {
 	shell, err := pty.Start(pty.Config{
 		Cols:   startCols,
 		Rows:   startRows,
-		Dir:    v.dir,
+		Shell:  launch.Shell,
+		Args:   launch.Args,
+		Dir:    launch.Dir,
 		Notify: w.Invalidate,
 	})
 	if err != nil {
@@ -259,16 +261,10 @@ func (w *Window) restartTerminal(v *terminalView) {
 	w.Invalidate()
 }
 
-// terminalDir is the directory a new shell starts in: the open repository, else
-// the user's home directory.
+// terminalDir is the human-readable directory a new shell starts in: the open
+// repository (or distro:/path for WSL), else the user's home directory.
 func (w *Window) terminalDir() string {
-	if rs := w.repo(); rs != nil && rs.Repo.Root != "" {
-		return rs.Repo.Root
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		return home
-	}
-	return ""
+	return w.ws.TerminalLaunch().Label
 }
 
 // pumpTerminal moves every shell's output into its emulator and notices its

@@ -66,7 +66,7 @@ Git 仍是核心。围绕它，Viff 提供项目浏览与 Quick Open、工作树
 | 同步协作   | Fetch、Pull、Push、force-with-lease、远端、补丁、应用内 SSH/HTTPS 认证弹窗、签名与凭据设置                                       |
 | 网页协作   | 在 GitHub、GitLab、Bitbucket 或 Gitea 打开提交、分支、比较与创建 PR 的页面                                                        |
 | 执行命令   | 内置终端，在当前仓库打开；支持多个标签页、滚动回看、选择复制、粘贴、清屏、重启与缩放                                                |
-| 打开 WSL 仓库 | Windows 版可直接打开发行版内的仓库：Git 由发行版执行，文件经 `\\wsl.localhost` 读取                                          |
+| 打开 WSL 仓库 | Windows 版可直接打开发行版内的仓库：Git、内置终端与 `rg` 搜索均在发行版内执行，文件经 `\\wsl.localhost` 读取                                |
 | 观察远程仓库 | 以 `ssh://host/path` 只读打开 Linux/macOS 服务器上的工作区：状态、历史、diff、引用与文件都来自服务器上的 Git，不写服务器 |
 | 使用母语   | 界面支持英文与简体中文，默认英文，可在 设置 → General → Language 切换                                                             |
 

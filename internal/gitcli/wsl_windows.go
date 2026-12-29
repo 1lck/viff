@@ -205,3 +205,39 @@ func (r *Runner) wslExecutable() (string, error) {
 	r.wslExe = p
 	return p, nil
 }
+
+// hasWSLRipgrep reports whether distro has `rg` installed on its PATH. Positive
+// answers are cached for the process lifetime; missing `rg` is not cached so
+// installing ripgrep in the distro takes effect without restarting Viff.
+func (r *Runner) hasWSLRipgrep(ctx context.Context, distro string) bool {
+	if r.wslRgProbe != nil {
+		return r.wslRgProbe(ctx, distro)
+	}
+	r.wslMu.Lock()
+	if r.wslRgReady[distro] {
+		r.wslMu.Unlock()
+		return true
+	}
+	r.wslMu.Unlock()
+
+	wsl, err := r.wslExecutable()
+	if err != nil {
+		return false
+	}
+	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(pctx, wsl, "-d", distro, "--exec", "sh", "-c", "command -v rg >/dev/null 2>&1")
+	process.HideConsoleWindow(cmd)
+	cmd.Env = append(withoutAmbientEditors(os.Environ()), "WSL_UTF8=1")
+	cmd.WaitDelay = 2 * time.Second
+	if err := cmd.Run(); err != nil {
+		return false
+	}
+	r.wslMu.Lock()
+	if r.wslRgReady == nil {
+		r.wslRgReady = map[string]bool{}
+	}
+	r.wslRgReady[distro] = true
+	r.wslMu.Unlock()
+	return true
+}
