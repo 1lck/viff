@@ -38,6 +38,74 @@ def copy_notices(destination):
         shutil.copy2(ROOT / "assets/icons/intellij" / name, icons / name)
 
 
+def mac_codesign_args(target, identity=None, hardened_runtime=True):
+    """Build codesign arguments for ad-hoc (-) or Developer ID signing."""
+    ident = (identity if identity is not None else os.environ.get("APPLE_SIGNING_IDENTITY", "")).strip() or "-"
+    if ident == "-":
+        return ["codesign", "--force", "--sign", "-", str(target)]
+    args = ["codesign", "--force", "--timestamp"]
+    if hardened_runtime:
+        args.extend(["--options", "runtime"])
+    args.extend(["--sign", ident, str(target)])
+    return args
+
+
+def mac_notary_submit_args(dmg_path, env=None):
+    """Build xcrun notarytool submit arguments when notarization is configured."""
+    cfg = os.environ if env is None else env
+    profile = cfg.get("APPLE_NOTARY_PROFILE", "").strip()
+    if profile:
+        return ["xcrun", "notarytool", "submit", str(dmg_path),
+                "--keychain-profile", profile, "--wait"]
+    key_path = cfg.get("APPLE_NOTARY_KEY_PATH", "").strip()
+    key_id = cfg.get("APPLE_NOTARY_KEY_ID", "").strip()
+    issuer_id = cfg.get("APPLE_NOTARY_ISSUER_ID", "").strip()
+    if key_path and key_id and issuer_id:
+        return ["xcrun", "notarytool", "submit", str(dmg_path),
+                "--key", key_path, "--key-id", key_id,
+                "--issuer", issuer_id, "--wait"]
+    return None
+
+
+def windows_signtool_args(target, signtool="signtool.exe", env=None):
+    """Build signtool sign arguments when Authenticode credentials are configured."""
+    cfg = os.environ if env is None else env
+    pfx = cfg.get("WINDOWS_SIGN_PFX", "").strip()
+    sha1 = cfg.get("WINDOWS_SIGN_CERT_SHA1", "").strip()
+    if not pfx and not sha1:
+        return None
+    args = [signtool, "sign", "/fd", "SHA256"]
+    if pfx:
+        args.extend(["/f", pfx])
+        password = cfg.get("WINDOWS_SIGN_PFX_PASSWORD", "")
+        if password:
+            args.extend(["/p", password])
+    else:
+        args.extend(["/sha1", sha1])
+    timestamp = cfg.get("WINDOWS_TIMESTAMP_URL", "http://timestamp.digicert.com").strip()
+    if timestamp and timestamp.lower() != "none":
+        args.extend(["/tr", timestamp, "/td", "SHA256"])
+    args.append(str(target))
+    return args
+
+
+def sign_windows_binary(target):
+    cfg_check = windows_signtool_args(target)
+    if cfg_check is None:
+        return
+    signtool = os.environ.get("WINDOWS_SIGNTOOL", "").strip() or shutil.which("signtool")
+    if not signtool:
+        kits = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Windows Kits/10/bin"
+        if kits.is_dir():
+            candidates = sorted(kits.glob("*/x64/signtool.exe"), reverse=True)
+            if candidates:
+                signtool = str(candidates[0])
+    if not signtool:
+        raise RuntimeError("Authenticode signing requested, but signtool.exe was not found")
+    run(*windows_signtool_args(target, signtool=signtool))
+    run(signtool, "verify", "/pa", target)
+
+
 def require_notices(directory):
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "assets/icons/intellij/LICENSE",
                  "assets/icons/intellij/NOTICE.md"):
@@ -73,14 +141,24 @@ def package_mac(binary, name, version, arch, work, dest):
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "Copyright Viff contributors. MIT License.",
         }, stream)
-    # Ad-hoc signing lets arm64 load the completed bundle. This is NOT Developer
-    # ID signing or notarization; public documentation states that distinction.
-    run("codesign", "--force", "--sign", "-", contents.parent)
+    # Default to ad-hoc signing so arm64 can load the bundle without paid certs.
+    # When APPLE_SIGNING_IDENTITY is configured, sign with hardened runtime +
+    # Apple timestamp, then optionally sign and staple-notarize the DMG.
+    mac_identity = os.environ.get("APPLE_SIGNING_IDENTITY", "").strip() or "-"
+    run(*mac_codesign_args(contents.parent, identity=mac_identity, hardened_runtime=True))
     run("codesign", "--verify", "--deep", "--strict", contents.parent)
     (stage / "Applications").symlink_to("/Applications")
     output = dest / f"{name}.dmg"
     run("hdiutil", "create", "-ov", "-volname", "Viff", "-srcfolder", stage,
         "-format", "UDZO", output)
+    if mac_identity != "-":
+        run(*mac_codesign_args(output, identity=mac_identity, hardened_runtime=False))
+        run("codesign", "--verify", "--strict", output)
+        notary_cmd = mac_notary_submit_args(output)
+        if notary_cmd is not None:
+            run(*notary_cmd)
+            run("xcrun", "stapler", "staple", output)
+            run("xcrun", "stapler", "validate", output)
     mount = work / "mount"
     mount.mkdir()
     run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, output)
@@ -130,6 +208,7 @@ def package_windows(binary, name, version, work, dest, smoke):
     shutil.copy2(binary, payload / "viff.exe")
     binary = payload / "viff.exe"
     run("go", "run", "./cmd/brandassets", "-exe", binary, "-version", version, cwd=ROOT)
+    sign_windows_binary(binary)
     output = dest / f"{name}-setup.exe"
     script = work / "installer.nsi"
     # A per-user install avoids UAC and keeps all registry writes in HKCU.
@@ -201,6 +280,7 @@ Section "Uninstall"
     run(makensis, "-V3", script)
     if output.read_bytes()[:2] != b"MZ":
         raise RuntimeError("Installer is not a Windows executable")
+    sign_windows_binary(output)
     # The portable ZIP mirrors the Linux tarball and is what in-app updates
     # download on Windows; the installer stays the manual installation path.
     zip_path = package_windows_zip(payload, name, dest)

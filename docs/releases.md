@@ -123,15 +123,27 @@ Linux 桌面运行还需要正常的图形会话与渲染后端。DEB 安装 `/u
 Windows 安装位置为 `%LOCALAPPDATA%\Programs\Viff`，添加开始菜单快捷方式和卸载入口，
 无需管理员权限。
 
-The macOS app uses an ad-hoc signature, without Developer ID signing or
-notarization. Windows installers are not Authenticode signed. Operating-system security prompts are expected. Do not describe
-native installation formats as signed releases, or headless CI as full desktop
-acceptance. The older `v0.1.0-alpha.1` release contains portable ZIPs only.
+The macOS app uses an ad-hoc signature by default, without Developer ID signing
+or notarization, and Windows installers are unsigned by default; operating-system
+security prompts are expected in that configuration. `scripts/package.py` and
+`.github/workflows/release.yml` support opt-in Developer ID signing + Apple
+notarization (`APPLE_SIGNING_IDENTITY`, `APPLE_NOTARY_*`) and Windows
+Authenticode signing (`WINDOWS_SIGN_PFX`, `WINDOWS_SIGN_PFX_PASSWORD`,
+`WINDOWS_TIMESTAMP_URL`) when repository secrets are configured, and
+`scripts/package_manifests.py` generates Homebrew Cask and WinGet manifests from
+`SHA256SUMS` outside `dist/`. Still verify signing on the actual published
+artifacts before describing any release as signed, and do not equate headless CI
+with full desktop acceptance. The older `v0.1.0-alpha.1` release contains
+portable ZIPs only.
 
-macOS 应用使用 ad-hoc 签名，未经 Developer ID 签名或公证；Windows 安装器未经
-Authenticode 签名。系统可能显示安全提示。
-不要将原生安装格式等同于签名发布，也不要将无头 CI 等同于完整桌面验收。
-旧版 `v0.1.0-alpha.1` 仅提供便携 ZIP。
+macOS 应用默认使用 ad-hoc 签名（不含 Developer ID 签名或公证），Windows 安装器默认不含
+Authenticode 签名，此时系统可能显示安全提示。`scripts/package.py` 与
+`.github/workflows/release.yml` 已支持在配置仓库密钥后按需启用 macOS Developer ID
+签名与公证（`APPLE_SIGNING_IDENTITY`、`APPLE_NOTARY_*`）及 Windows Authenticode 签名
+（`WINDOWS_SIGN_PFX`、`WINDOWS_SIGN_PFX_PASSWORD`、`WINDOWS_TIMESTAMP_URL`），并由
+`scripts/package_manifests.py` 基于 `SHA256SUMS` 在 `dist/` 之外自动生成 Homebrew Cask
+与 WinGet 清单工件。在将某次发布描述为已签名之前，仍须核验实际发布产物；不要将无头 CI
+等同于完整桌面验收。旧版 `v0.1.0-alpha.1` 仅提供便携 ZIP。
 
 ## Package locally / 本地打包
 

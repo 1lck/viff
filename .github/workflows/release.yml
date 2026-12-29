@@ -65,6 +65,52 @@ jobs:
             choco install nsis --yes --no-progress
           fi
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - name: Configure optional code signing credentials
+        if: runner.os == 'macOS' || runner.os == 'Windows'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_SIGNING_CERT_P12_BASE64: ${{ secrets.APPLE_SIGNING_CERT_P12_BASE64 }}
+          APPLE_SIGNING_CERT_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          WINDOWS_SIGN_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 }}
+          WINDOWS_SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_SIGNING_CERT_P12_BASE64" ]; then
+            KEYCHAIN="$RUNNER_TEMP/viff-signing.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            CERT_P12="$RUNNER_TEMP/viff-signing.p12"
+            printf '%s' "$APPLE_SIGNING_CERT_P12_BASE64" | base64 --decode > "$CERT_P12"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security import "$CERT_P12" -P "$APPLE_SIGNING_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+            rm -f "$CERT_P12"
+            printf 'APPLE_SIGNING_IDENTITY=%s\nVIFF_SIGNING_KEYCHAIN=%s\n' "$APPLE_SIGNING_IDENTITY" "$KEYCHAIN" >> "$GITHUB_ENV"
+            if [ -n "$APPLE_NOTARY_KEY_BASE64" ] && [ -n "$APPLE_NOTARY_KEY_ID" ] && [ -n "$APPLE_NOTARY_ISSUER_ID" ]; then
+              NOTARY_KEY="$RUNNER_TEMP/viff-notary.p8"
+              printf '%s' "$APPLE_NOTARY_KEY_BASE64" | base64 --decode > "$NOTARY_KEY"
+              chmod 600 "$NOTARY_KEY"
+              printf 'APPLE_NOTARY_KEY_PATH=%s\nAPPLE_NOTARY_KEY_ID=%s\nAPPLE_NOTARY_ISSUER_ID=%s\n' \
+                "$NOTARY_KEY" "$APPLE_NOTARY_KEY_ID" "$APPLE_NOTARY_ISSUER_ID" >> "$GITHUB_ENV"
+            fi
+          fi
+          if [ "$RUNNER_OS" = Windows ] && [ -n "$WINDOWS_SIGN_PFX_BASE64" ]; then
+            PFX_PATH="$RUNNER_TEMP/viff-signing.pfx"
+            PFX_OUT="$PFX_PATH" python -c "import base64, os, pathlib; pathlib.Path(os.environ['PFX_OUT']).write_bytes(base64.b64decode(os.environ['WINDOWS_SIGN_PFX_BASE64']))"
+            {
+              printf 'WINDOWS_SIGN_PFX=%s\n' "$PFX_PATH"
+              printf 'WINDOWS_SIGN_PFX_PASSWORD<<__VIFF_EOF__\n%s\n__VIFF_EOF__\n' "$WINDOWS_SIGN_PFX_PASSWORD"
+            } >> "$GITHUB_ENV"
+            if [ -n "$WINDOWS_TIMESTAMP_URL" ]; then
+              printf 'WINDOWS_TIMESTAMP_URL=%s\n' "$WINDOWS_TIMESTAMP_URL" >> "$GITHUB_ENV"
+            fi
+          fi
       - name: Build and package with licenses
         run: |
           mkdir -p build dist
@@ -97,6 +143,13 @@ jobs:
             ./build/viff --version
             python scripts/package.py "$GITHUB_REF_NAME" --smoke
           fi
+      - name: Clean up temporary signing credentials
+        if: always() && (runner.os == 'macOS' || runner.os == 'Windows')
+        run: |
+          if [ -n "${VIFF_SIGNING_KEYCHAIN:-}" ]; then
+            security delete-keychain "$VIFF_SIGNING_KEYCHAIN" || true
+          fi
+          rm -f "${APPLE_NOTARY_KEY_PATH:-}" "${WINDOWS_SIGN_PFX:-}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ matrix.os }}
@@ -123,4 +176,10 @@ jobs:
           mkdir dist
           find packages -type f -exec cp {} dist/ \;
           (cd dist && sha256sum -- ./* > SHA256SUMS)
+          python3 scripts/package_manifests.py "$GITHUB_REF_NAME" dist/SHA256SUMS --repo "$GH_REPO" --out manifests --allow-prerelease
           python scripts/publish-release.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-manifests-${{ github.ref_name }}
+          path: manifests/**
+          if-no-files-found: error
