@@ -334,11 +334,11 @@ func (w *Workspace) Dispose() {
 	for _, task := range w.Tasks {
 		w.CancelTask(task.ID)
 	}
-	w.closeAllSSH()
 	w.cancel()
 	w.cancelAllAskpass()
 	w.DismissUpdate()
 	w.Close()
+	w.closeAllSSH()
 	w.clearRepoSessions()
 	w.Tasks = nil
 }

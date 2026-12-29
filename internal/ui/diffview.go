@@ -574,7 +574,7 @@ func (w *Window) refoldTab(t *diffTab) {
 
 // canApply reports whether block actions are possible on this diff.
 func (w *Window) canApply(t *diffTab) bool {
-	if !t.src.Working || t.res == nil || t.res.Mode != domain.WhitespaceExact || t.busy {
+	if w.readOnly() || !t.src.Working || t.res == nil || t.res.Mode != domain.WhitespaceExact || t.busy {
 		return false
 	}
 	return t.src.Area == domain.AreaUnstaged || t.src.Area == domain.AreaStaged

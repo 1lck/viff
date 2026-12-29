@@ -68,6 +68,8 @@ func remoteGitCommand(remoteDir string, args []string) string {
 	parts := []string{
 		"env",
 		"GIT_TERMINAL_PROMPT=0",
+		"GIT_EDITOR=true",
+		"EDITOR=true",
 		"GIT_OPTIONAL_LOCKS=0",
 		"LC_ALL=C",
 		"LANGUAGE=C",
@@ -85,6 +87,9 @@ func remoteGitCommand(remoteDir string, args []string) string {
 // cannot show; StrictHostKeyChecking is deliberately left at the user's
 // configured value so Viff never silently trusts a host.
 func (r *Runner) sshCommand(ctx context.Context, target sshpath.Repo, remote string) (*exec.Cmd, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	binary, err := exec.LookPath("ssh")
 	if err != nil {
 		return nil, &Error{Kind: ErrNoSSH, Args: []string{"ssh"}, Err: err}
@@ -568,12 +573,16 @@ func (r *Runner) sshCommandArgs(target sshpath.Repo, remote string) []string {
 }
 
 func sshAuthorityKey(target sshpath.Repo) string {
+	port := target.Port
+	if port == 22 {
+		port = 0
+	}
 	h := sha256.New()
 	_, _ = h.Write([]byte(target.User))
 	_, _ = h.Write([]byte{0})
 	_, _ = h.Write([]byte(strings.ToLower(target.Host)))
 	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(strconv.Itoa(target.Port)))
+	_, _ = h.Write([]byte(strconv.Itoa(port)))
 	sum := h.Sum(nil)
 	return hex.EncodeToString(sum[:6])
 }
@@ -588,6 +597,9 @@ func (r *Runner) sshControlArgs(target sshpath.Repo) []string {
 	}
 	r.sshMuxMu.Lock()
 	defer r.sshMuxMu.Unlock()
+	if r.sshMuxClosed {
+		return nil
+	}
 
 	if r.sshMuxDir == "" {
 		baseTmp := os.TempDir()
@@ -673,6 +685,7 @@ func (r *Runner) CloseAllSSH() {
 		return
 	}
 	r.sshMuxMu.Lock()
+	r.sshMuxClosed = true
 	entries := make([]sshMuxEntry, 0, len(r.sshMuxSockets))
 	for _, e := range r.sshMuxSockets {
 		entries = append(entries, e)
@@ -740,6 +753,9 @@ func (r *Runner) checkRemoteWrite(repo domain.Repo, what string) error {
 // and external pager/diff-filter flags remain forbidden.
 func remoteWriteCommand(args []string) bool {
 	for _, a := range args {
+		if a == "--" {
+			break
+		}
 		switch a {
 		case "--output", "-O", "--open-files-in-pager", "--filters", "--ext-diff", "--textconv", "-i", "--interactive":
 			return false
@@ -759,14 +775,22 @@ func remoteWriteCommand(args []string) bool {
 		"branch", "tag", "stash", "apply", "reset", "cherry-pick", "revert":
 		return true
 	case "commit":
+		nonInteractive := false
 		for _, a := range rest {
-			if a == "--file=-" || a == "-F" || a == "--no-edit" || strings.HasPrefix(a, "--fixup=") || strings.HasPrefix(a, "--squash=") {
-				return true
+			if a == "--" {
+				break
+			}
+			if a == "-e" || a == "--edit" {
+				return false
+			}
+			if a == "--file=-" || a == "--no-edit" {
+				nonInteractive = true
 			}
 		}
-		return false
+		return nonInteractive
 	case "merge":
-		return slices.Contains(rest, "--no-edit") || slices.Contains(rest, "--abort") || slices.Contains(rest, "--continue")
+		return slices.Contains(rest, "--no-edit") || slices.Contains(rest, "--abort") ||
+			(slices.Contains(rest, "--continue") && slices.Contains(args, "core.editor=true"))
 	case "rebase":
 		for _, a := range rest {
 			if a == "-x" || a == "--exec" || strings.HasPrefix(a, "--exec=") {
@@ -778,7 +802,8 @@ func remoteWriteCommand(args []string) bool {
 		}
 		return slices.Contains(args, "core.editor=true")
 	case "am":
-		return slices.Contains(rest, "--abort") || slices.Contains(rest, "--skip")
+		return slices.Contains(rest, "--abort") || slices.Contains(rest, "--skip") ||
+			(slices.Contains(rest, "--continue") && slices.Contains(args, "core.editor=true"))
 	case "remote":
 		return len(rest) >= 2 && (rest[0] == "add" || rest[0] == "remove" || rest[0] == "rename" || rest[0] == "set-url")
 	case "rm":

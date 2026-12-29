@@ -469,9 +469,12 @@ func TestRemoteWriteAllowlistAndSessionUnlock(t *testing.T) {
 		{"--literal-pathspecs", "restore", "--staged", "--pathspec-from-file=-", "--pathspec-file-nul"},
 		{"--literal-pathspecs", "rm", "--cached", "-r", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"},
 		{"--literal-pathspecs", "clean", "-f", "-d", "-q", "--", "junk.txt"},
+		{"--literal-pathspecs", "clean", "-f", "-d", "-q", "--", "-i"},
 		{"commit", "--file=-", "--cleanup=strip"},
-		{"--literal-pathspecs", "commit", "--file=-", "--cleanup=strip", "--only", "--", "a.go"},
+		{"--literal-pathspecs", "commit", "--file=-", "--cleanup=strip", "--only", "--", "-i"},
 		{"commit", "--fixup=abcdef1", "--no-edit"},
+		{"-c", "core.editor=true", "merge", "--continue"},
+		{"-c", "core.editor=true", "am", "--continue"},
 		{"fetch", "--progress", "--all"},
 		{"pull", "--progress", "--no-edit", "--ff-only"},
 		{"push", "--progress", "--porcelain", "origin", "refs/heads/main:refs/heads/main"},
@@ -497,6 +500,12 @@ func TestRemoteWriteAllowlistAndSessionUnlock(t *testing.T) {
 	deniedWrites := [][]string{
 		{"commit", "-m", "interactive-or-argv-msg"},
 		{"commit"},
+		{"commit", "--squash=abcdef1"},
+		{"commit", "--fixup=reword:abcdef1"},
+		{"commit", "--file=-", "--edit"},
+		{"commit", "-F", "/etc/passwd"},
+		{"merge", "--continue"},
+		{"am", "--continue"},
 		{"rebase", "-i", "HEAD~2"},
 		{"rebase", "--interactive", "HEAD~2"},
 		{"-c", "core.editor=true", "rebase", "-x", "id", "main"},
@@ -634,5 +643,16 @@ func TestSSHControlMasterUnixSocketBoundsAndCleanup(t *testing.T) {
 	r.CloseAllSSH()
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("CloseAllSSH did not remove %s: %v", dir, err)
+	}
+	if afterClose := r.sshControlArgs(target); afterClose != nil {
+		t.Fatalf("expected nil ControlMaster args after CloseAllSSH, got %v", afterClose)
+	}
+	if sshAuthorityKey(sshpath.Repo{User: "me", Host: "dev", Port: 22}) != sshAuthorityKey(sshpath.Repo{User: "me", Host: "dev", Port: 0}) {
+		t.Fatal("port 22 and port 0 produced different sshAuthorityKey values")
+	}
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := r.sshCommand(canceledCtx, target, "git status"); err == nil {
+		t.Fatal("expected error from sshCommand on canceled context")
 	}
 }

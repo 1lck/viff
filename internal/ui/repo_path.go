@@ -60,7 +60,10 @@ func (w *Window) lockRemoteWrites() {
 		return
 	}
 	host := w.remoteDisplayHost()
-	w.ws.SetRemoteWrites(false)
+	if !w.ws.SetRemoteWrites(false) {
+		w.ws.Notify(vapp.NoticeWarning, w.t(i18n.ChromeStatusRemoteWritable), w.ws.ErrorText(vapp.ErrRepositoryBusy))
+		return
+	}
 	w.ws.Notify(vapp.NoticeInfo, w.t(i18n.RemoteNoticeLocked), host)
 }
 

@@ -2048,7 +2048,7 @@ func (w *Window) paintRemoteBanner(r ui.Rect) ui.Rect {
 
 	tw := w.buttonWidth(toggleLabel)
 	tx, ty := place(tw)
-	if w.button(toggleID, rect(tx, ty, tw, 26), toggleLabel, toggleKind, false) {
+	if w.button(toggleID, rect(tx, ty, tw, 26), toggleLabel, toggleKind, unlocked && w.ws.Busy()) {
 		if unlocked {
 			w.after(w.lockRemoteWrites)
 		} else {
@@ -2070,5 +2070,8 @@ func (w *Window) paintRemoteBanner(r ui.Rect) ui.Rect {
 func (w *Window) paintReadOnlyCommitMessage(r ui.Rect) {
 	inner := rect(r.X+10, r.Y+6, r.Width-20, r.Height-12)
 	w.p.text(w.t(i18n.WorkspaceRemoteCommitHint), rect(inner.X, inner.Y, inner.Width, 20), w.uiFont, semibold, w.pal.Text)
-	w.p.text(w.t(i18n.WorkspaceRemoteCommitBody), rect(inner.X, inner.Y+22, inner.Width, 18), w.uiSmall, regular, w.pal.TextMuted)
+	lines := w.c.WrapLines(nil, w.t(i18n.WorkspaceRemoteCommitBody), w.uiSmall, regular, max(60, inner.Width), 4)
+	for i, line := range lines {
+		w.p.text(line, rect(inner.X, inner.Y+22+float32(i)*16, inner.Width, 16), w.uiSmall, regular, w.pal.TextMuted)
+	}
 }

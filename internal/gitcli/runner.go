@@ -199,6 +199,7 @@ type Runner struct {
 	sshWriteMu             sync.RWMutex
 	sshWrites              map[string]bool
 	sshMuxMu               sync.Mutex
+	sshMuxClosed           bool
 	sshMuxDir              string
 	sshMuxSockets          map[string]sshMuxEntry
 	DisableSSHMultiplexing bool
