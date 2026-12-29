@@ -56,9 +56,11 @@ func TestWatchReportsChangesOnce(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		os.WriteFile(filepath.Join(dir, "f"+string(rune('a'+i%26))), []byte("x"), 0o644)
 	}
-	// The non-macOS backend scans the worktree every thirty seconds (ADR 0003).
+	// Native watchers on macOS (FSEvents), Linux (inotify) and Windows
+	// (ReadDirectoryChangesW) deliver events within a second; unsupported
+	// platforms use the thirty-second fallback poll.
 	wait := 5 * time.Second
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
 		wait = 35 * time.Second
 	}
 	deadline := time.Now().Add(wait)
@@ -79,5 +81,22 @@ func TestWatchReportsChangesOnce(t *testing.T) {
 	}
 	if meta.Load() == 0 {
 		t.Fatal("no meta event")
+	}
+
+	// Newly created subdirectories must also report file writes without a restart.
+	worktree.Store(0)
+	sub := filepath.Join(dir, "nested", "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "created.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(wait)
+	for worktree.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if worktree.Load() == 0 {
+		t.Fatal("no worktree event for newly created subdirectory")
 	}
 }

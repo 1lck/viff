@@ -341,6 +341,24 @@ func (r *Runner) git() (string, error) {
 	return r.resolved, nil
 }
 
+// withoutAmbientEditors strips inherited editor environment variables that
+// outrank `-c core.editor` / `-c sequence.editor` (such as GIT_EDITOR=false or
+// GIT_EDITOR=vim exported by a shell or agent harness), while keeping
+// explicit overrides appended later from Runner.Env.
+func withoutAmbientEditors(env []string) []string {
+	out := make([]string, 0, len(env)+6)
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "GIT_EDITOR=") ||
+			strings.HasPrefix(kv, "GIT_SEQUENCE_EDITOR=") ||
+			strings.HasPrefix(kv, "VISUAL=") ||
+			strings.HasPrefix(kv, "EDITOR=") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
 // baseArgs are prepended to every command: stable, uncolored, unquoted
 // output regardless of the user's configuration.
 var baseArgs = []string{"-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "log.showSignature=false"}
@@ -387,9 +405,10 @@ func (r *Runner) command(ctx context.Context, dir string, args []string) (*exec.
 	// and flash its own console window on Windows.
 	process.HideConsoleWindow(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(withoutAmbientEditors(os.Environ()),
 		"GIT_TERMINAL_PROMPT=0", // a GUI has no terminal to prompt on
 		"GIT_OPTIONAL_LOCKS=0",  // reads never take the index lock from an external tool
+		"EDITOR=true",           // non-interactive fallback below -c core.editor
 		"LC_ALL=C",
 		"LANGUAGE=C",
 	)

@@ -114,7 +114,7 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
 ## 已知限制
 
 - 多仓库写入操作只针对当前仓库；非活动仓库在打开总览或手动刷新时更新。Project 面板的 Workspace 分组只做导航与切换，非活动仓库不加载文件树，也不提供跨仓库提交/推送，见 [0046](decisions/0046-multi-repository-projects.md)。ChangeList 是文件分组，不提供独立索引或跨仓库提交，见 [0020](decisions/0020-repositories-changelists.md)。从父目录发现仓库按名称跳过依赖/构建目录，默认深度 4、目录 2000、仓库 200；超出或跳过时对话框会提示，见 [0036](decisions/0036-repository-discovery.md)。
-- 已在 macOS，以及 Windows Server 2022 x64（Git 2.56.0.windows.4）上验证 Git 功能和 Viva 无头界面；Windows 10/11 的实际桌面交互、输入法及安装分发尚未验收。Linux 和 Windows 的文件监听仍是轮询，见 [0003](decisions/0003-file-watching.md)。
+- 已在 macOS，以及 Windows Server 2022 x64（Git 2.56.0.windows.4）上验证 Git 功能和 Viva 无头界面；Windows 10/11 的实际桌面交互、输入法及安装分发尚未验收。macOS（FSEvents）、Linux（inotify，单仓库最多订阅 8,192 个目录，超限回退轮询）与 Windows（ReadDirectoryChangesW，`\\wsl.localhost` 保持 5 秒轮询）均使用原生文件监听加 30 秒 `.git` 指纹兜底，见 [0003](decisions/0003-file-watching.md) 与 [0063](decisions/0063-native-watchers-and-update-signature-verification.md)。
 - 界面字体默认为系统字体（SF Pro），没有使用 Inter；设置里可分别选择「界面字体」（全部已安装族）与「diff 字体」（仅等宽族，用于 diff、控制台与哈希），见 [0002](decisions/0002-fonts.md)。界面字号只能单独调整文字大小（10–18，默认 13），不缩放行高、图标与面板：整体 UI 缩放（`UIScale`）尚未接入真实布局，见 [0058](decisions/0058-ui-font-size.md)。
 - 冲突结果栏可编辑，但只覆盖 UTF-8、1 MiB 以内、标记完整可解析的文本冲突；二进制、过大、子模块、符号链接、远端/只读仓库、Subversion 以及不可靠标记仍只读，需要外部编辑器。逐块接受只改缓冲区，保存前不会写盘；结果栏的撤销历史在保存或重新加载后清空。已支持按需展开/收起的底部只读 Base（共同祖先，stage 1）栏（默认隐藏，关闭页签不持久化状态，见 [0062](decisions/0062-conflict-base-pane.md)）；仍不做一键应用非冲突改动和四栏布局（issue #89 仍开放），见 [0051](decisions/0051-editable-conflict-result.md)。Copy for AI 只写系统剪贴板，不调用模型、不发网络请求；单块 200 行 / 20 KB、全文 200 KB 截断，见 [0032](decisions/0032-ai-conflict-context.md)。
 - 撤销只在当前会话、当前仓库生效，保留最近 20 条；首次提交、reword/squash/drop、冲突后 continue、reset --soft/--mixed 的撤销不支持，也没有 redo，见 [0030](decisions/0030-undo.md)。
@@ -127,7 +127,7 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
 - 界面语言覆盖主要窗口；少量相对时间提示（如“Moments ago”“Today 14:30”）与诊断 issue 模板仍是英文。
 - 提交信息的编码只做容忍不做还原：读取时非法 UTF-8 字节替换为 U+FFFD，其余提交照常显示（过去一条坏 revision 会让整个日志视图报错）；仓库里已经双重编码成乱码的提交信息不会自动修复，需要外部工具改写历史，见 [0041](decisions/0041-commit-time-and-clock-format.md)。
 - AI 生成提交说明默认关闭；启用后会把当前改动的分支名、最近五条提交、变更文件与 diff 发到你自己配置的端点，范围与隐私边界见 [privacy.md](privacy.md)。自定义的规则文本同样会随请求发送；规则只影响模型的指令，不会改变发送范围与截断上限。模型返回的文本原样填入提交框，Viff 不解析结构。规则选择：仓库自己的选择优先，没选过的仓库沿用你上一次在任意项目选中的规则，两者都没有时用内置规则；选中内置规则会同时清空「上一次使用」。
-- 应用内更新没有系统签名校验（macOS ad-hoc 签名、Windows 无 Authenticode），只做 HTTPS + SHA-256；宿主的系统安全提示仍可能出现。DEB 安装受权限限制只能提示手动安装；随包文档在 Windows/Linux 自替换后保持旧版本，见 [0023](decisions/0023-app-update.md)。旧版本（v0.1.0 及更早）没有更新器，升级到第一个带更新器的版本需要手动下载一次。
+- 应用内更新在默认未签名/ad-hoc 构建下只做 HTTPS + SHA-256 与基础格式/ad-hoc 完整性校验，宿主的系统安全提示仍可能出现；若当前运行实例带有正式 Apple Developer ID（`TeamIdentifier`）或 Windows Authenticode 签名，更新器会强制要求新版本具备同等级且同团队标识的有效签名，拒绝签名降级，见 [0023](decisions/0023-app-update.md) 与 [0063](decisions/0063-native-watchers-and-update-signature-verification.md)。DEB 安装受权限限制只能提示手动安装；随包文档在 Windows/Linux 自替换后保持旧版本。旧版本（v0.1.0 及更早）没有更新器，升级到第一个带更新器的版本需要手动下载一次。
 - Subversion 支持见 [0025](decisions/0025-svn-support.md)，其限制与 Git 不同：
   - 依赖本机安装的 `svn`。留空路径时先查找 `PATH`，macOS 上再查找 Homebrew 的默认安装路径。「设置 → 常规 → Subversion 可执行文件」随时可以配置。
   - 历史查询需要访问仓库（网络或 `file://`），因此保留本地缓存；离线时显示缓存并显式标注为陈旧，此时看到的历史不是最新。

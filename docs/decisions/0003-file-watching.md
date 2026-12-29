@@ -1,6 +1,6 @@
 # 0003 文件监听
 
-- 状态：已采用（2026-11）
+- 状态：已采用（2026-11；Linux/Windows 原生监听后续已由 [0063](0063-native-watchers-and-update-signature-verification.md) 落地）
 
 ## 背景
 外部编辑器、终端里执行的 Git 命令都会改变仓库，界面需要及时刷新，同时空闲时不能占用 CPU 与内存。

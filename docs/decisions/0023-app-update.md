@@ -1,6 +1,6 @@
 # 0023 应用内更新
 
-- 状态：已采用（2026-11）
+- 状态：已采用（2026-11；已签名安装的防降级验签后续见 [0063](0063-native-watchers-and-update-signature-verification.md)）
 
 ## 背景
 

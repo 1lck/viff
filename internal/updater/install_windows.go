@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // installWindows replaces the running viff.exe from the portable ZIP. The
@@ -44,6 +47,10 @@ func (c *Client) installWindows(u *Update, downloaded, exe string) (*InstallResu
 	if readErr != nil || header[0] != 'M' || header[1] != 'Z' {
 		_ = os.Remove(staged)
 		return nil, fmt.Errorf("updater: download is not a Windows executable")
+	}
+	if err := verifyWindowsExecutableSignature(exe, staged); err != nil {
+		_ = os.Remove(staged)
+		return nil, err
 	}
 
 	script := filepath.Join(dir, c.helperName("bat"))
@@ -93,6 +100,93 @@ func extractWindowsExecutable(archivePath, dst string) error {
 		return nil
 	}
 	return fmt.Errorf("updater: update ZIP has no viff.exe")
+}
+
+var (
+	modWintrust        = windows.NewLazySystemDLL("wintrust.dll")
+	procWinVerifyTrust = modWintrust.NewProc("WinVerifyTrust")
+	wintrustVerifyV2   = windows.GUID{Data1: 0x00aac56b, Data2: 0xcd44, Data3: 0x11d0, Data4: [8]byte{0x8c, 0xc2, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee}}
+)
+
+type winTrustFileInfo struct {
+	cbStruct       uint32
+	pcwszFilePath  *uint16
+	hFile          windows.Handle
+	pgKnownSubject *windows.GUID
+}
+
+type winTrustData struct {
+	cbStruct            uint32
+	pPolicyCallbackData uintptr
+	pSIPClientData      uintptr
+	dwUIChoice          uint32
+	fdwRevocationChecks uint32
+	dwUnionChoice       uint32
+	pFile               *winTrustFileInfo
+	dwStateAction       uint32
+	hWVTStateData       windows.Handle
+	pwszURLReference    *uint16
+	dwProvFlags         uint32
+	dwUIContext         uint32
+	pSignatureSettings  uintptr
+}
+
+// verifyWindowsExecutableSignature enforces that an Authenticode-signed
+// running executable is never replaced by an unsigned or untrusted update
+// binary (ADR 0063). Unsigned portable builds continue updating without
+// requiring Authenticode.
+func verifyWindowsExecutableSignature(currentExe, stagedExe string) error {
+	return checkWindowsSignaturePolicy(currentExe, stagedExe, hasValidAuthenticode)
+}
+
+func checkWindowsSignaturePolicy(currentExe, stagedExe string, verify func(string) bool) error {
+	if currentExe == "" || !verify(currentExe) {
+		return nil
+	}
+	if !verify(stagedExe) {
+		return fmt.Errorf("updater: downloaded executable does not carry a trusted Authenticode signature")
+	}
+	return nil
+}
+
+func hasValidAuthenticode(path string) bool {
+	p16, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return false
+	}
+	const (
+		wtdUINone                = 2
+		wtdRevokeNone            = 0
+		wtdChoiceFile            = 1
+		wtdStateActionVerify     = 1
+		wtdStateActionClose      = 2
+		wtdCacheOnlyURLRetrieval = 0x00001000
+	)
+	fileInfo := winTrustFileInfo{
+		cbStruct:      uint32(unsafe.Sizeof(winTrustFileInfo{})),
+		pcwszFilePath: p16,
+	}
+	data := winTrustData{
+		cbStruct:            uint32(unsafe.Sizeof(winTrustData{})),
+		dwUIChoice:          wtdUINone,
+		fdwRevocationChecks: wtdRevokeNone,
+		dwUnionChoice:       wtdChoiceFile,
+		pFile:               &fileInfo,
+		dwStateAction:       wtdStateActionVerify,
+		dwProvFlags:         wtdCacheOnlyURLRetrieval,
+	}
+	r1, _, _ := procWinVerifyTrust.Call(
+		uintptr(windows.InvalidHandle),
+		uintptr(unsafe.Pointer(&wintrustVerifyV2)),
+		uintptr(unsafe.Pointer(&data)),
+	)
+	data.dwStateAction = wtdStateActionClose
+	_, _, _ = procWinVerifyTrust.Call(
+		uintptr(windows.InvalidHandle),
+		uintptr(unsafe.Pointer(&wintrustVerifyV2)),
+		uintptr(unsafe.Pointer(&data)),
+	)
+	return r1 == 0
 }
 
 // installPlatform calls installWindows.

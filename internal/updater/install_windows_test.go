@@ -63,3 +63,17 @@ func TestExtractWindowsExecutableRejectsArchiveWithoutBinary(t *testing.T) {
 		t.Fatal("extractWindowsExecutable accepted an archive without viff.exe")
 	}
 }
+
+func TestCheckWindowsSignaturePolicy(t *testing.T) {
+	signed := map[string]bool{"C:/Program Files/Viff/viff.exe": true, "C:/Temp/good.exe": true}
+	verify := func(p string) bool { return signed[p] }
+	if err := checkWindowsSignaturePolicy("C:/Portable/viff.exe", "C:/Temp/unsigned.exe", verify); err != nil {
+		t.Fatalf("unsigned install rejected unsigned update: %v", err)
+	}
+	if err := checkWindowsSignaturePolicy("C:/Program Files/Viff/viff.exe", "C:/Temp/good.exe", verify); err != nil {
+		t.Fatalf("signed install rejected signed update: %v", err)
+	}
+	if err := checkWindowsSignaturePolicy("C:/Program Files/Viff/viff.exe", "C:/Temp/unsigned.exe", verify); err == nil {
+		t.Fatal("signed install allowed downgrade to unsigned update")
+	}
+}

@@ -45,3 +45,18 @@ func TestFindAppBundle(t *testing.T) {
 		t.Fatalf("findAppBundle = %q", got)
 	}
 }
+
+func TestParseDarwinTeamIdentifier(t *testing.T) {
+	adhoc := "Executable=/Applications/Viff.app/Contents/MacOS/viff\nSignature=adhoc\nTeamIdentifier=not set\n"
+	if got := parseDarwinTeamIdentifier(adhoc); got != "" {
+		t.Fatalf("ad-hoc TeamIdentifier = %q, want empty", got)
+	}
+	devID := "Executable=/Applications/Viff.app/Contents/MacOS/viff\nAuthority=Developer ID Application: Example\nTeamIdentifier=ABC1234567\n"
+	if got := parseDarwinTeamIdentifier(devID); got != "ABC1234567" {
+		t.Fatalf("Developer ID TeamIdentifier = %q, want ABC1234567", got)
+	}
+	bad := "TeamIdentifier=bad\"quote\n"
+	if got := parseDarwinTeamIdentifier(bad); got != "" {
+		t.Fatalf("malformed TeamIdentifier = %q, want empty", got)
+	}
+}

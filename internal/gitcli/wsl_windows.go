@@ -55,7 +55,7 @@ func (r *Runner) wslProgram(ctx context.Context, dir string, program []string) (
 	// and flash its own console window on Windows.
 	process.HideConsoleWindow(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(withoutAmbientEditors(os.Environ()),
 		// The fixed Git environment reaches the Linux side only through
 		// WSLENV; values are set below so they exist to forward.
 		"WSLENV="+wslEnvForward(os.Getenv("WSLENV")),
@@ -64,6 +64,7 @@ func (r *Runner) wslProgram(ctx context.Context, dir string, program []string) (
 		"WSL_UTF8=1",
 		"GIT_TERMINAL_PROMPT=0", // a GUI has no terminal to prompt on
 		"GIT_OPTIONAL_LOCKS=0",  // reads never take the index lock from an external tool
+		"EDITOR=true",
 		"LC_ALL=C",
 		"LANGUAGE=C",
 	)
