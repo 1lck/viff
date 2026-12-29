@@ -135,7 +135,7 @@ func (w *Window) paintDiff(t *diffTab, r ui.Rect) {
 		marksRect = splitRight(&rightP, marksWidth)
 	}
 	oldPath := ""
-	if t.src.OldPath != "" && t.src.OldPath != t.src.Path {
+	if !t.src.AdHoc && t.src.OldPath != "" && t.src.OldPath != t.src.Path {
 		oldPath = t.src.OldPath
 	}
 	w.paintTitle(rect(left.X+10, titles.Y, left.Width-16, titles.Height), res.Old.Title, oldPath)
@@ -405,7 +405,7 @@ func (w *Window) paintPane(t *diffTab, r ui.Rect, old bool, top float32, gutter 
 			if isMoved {
 				w.p.fill(rect(tr.X, y, 3, lineH), w.pal.RefRemote)
 			}
-			if words && b.Kind() == domain.ChangeModified && i < len(orig) {
+			if words && !isMoved && b.Kind() == domain.ChangeModified && i < len(orig) {
 				var ranges []domain.Range
 				if old && bi < int32(len(res.InlineOld)) && i-b.OldStart < len(res.InlineOld[bi]) {
 					ranges = res.InlineOld[bi][i-b.OldStart]
@@ -821,7 +821,7 @@ func (w *Window) paintUnified(t *diffTab, r ui.Rect) {
 			if isMoved {
 				w.p.fill(rect(tr.X, y, 3, lineH), w.pal.RefRemote)
 			}
-			if words {
+			if words && !isMoved {
 				wc := w.wordColor(kind)
 				for _, rg := range ranges {
 					x0 := float32(columnOf(orig, rg.Start, 4))*cellW + tr.X + 6 - t.x
@@ -1009,7 +1009,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 				x += actionSize + 2
 			}
 		}
-		noteOK := res.Image == nil && res.Notice == ""
+		noteOK := res.Image == nil && res.Notice == "" && t.src.ClipboardText == nil
 		if w.action(idDiffAddNote, x, y, icons.Messages, w.t(i18n.ReviewActionAddNote), actOpts{disabled: !noteOK}) {
 			w.after(func() { w.openAddReviewNoteFromTab(t) })
 		}

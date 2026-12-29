@@ -57,7 +57,7 @@ func (w *Window) openNextUnreviewedWorkingFile(afterPath string) {
 }
 
 func (w *Window) openAddReviewNoteFromTab(t *diffTab) {
-	if t == nil || t.res == nil || t.src.Path == "" {
+	if t == nil || t.res == nil || t.src.Path == "" || t.src.ClipboardText != nil {
 		return
 	}
 	if rPath, rSide, rStart, rEnd, rSnip, ok := t.selectedReviewLocation(); ok {

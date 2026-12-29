@@ -646,9 +646,22 @@ func (w *Window) paintTabs(r ui.Rect) {
 }
 
 func (w *Window) tabTip(t *diffTab) string {
+	if t.src.AdHoc {
+		if t.src.ClipboardText != nil {
+			left := t.src.Path
+			if t.src.Commit != "" {
+				left += " @ " + domain.ShortHash(t.src.Commit)
+			}
+			return left + " ↔ " + w.t(i18n.CompareLabelClipboard)
+		}
+		return t.src.OldPath + " ↔ " + t.src.Path
+	}
 	s := t.src.Path
 	if t.src.Working {
 		return s + " (" + strings.ToLower(w.areaTitle(t.src.Area)) + ")"
+	}
+	if t.src.Commit == "" {
+		return s
 	}
 	return s + " @ " + domain.ShortHash(t.src.Commit)
 }

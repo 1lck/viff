@@ -14,6 +14,7 @@ const (
 	ConflictTipAutoResolve      = Key("conflict.tip.autoResolve")
 	ConflictNoticeAutoResolved  = Key("conflict.notice.autoResolved")
 	ConflictNoticeNoDisjoint    = Key("conflict.notice.noDisjoint")
+	ConflictNoticeBaseUnmapped  = Key("conflict.notice.baseUnmapped")
 )
 
 func init() {
@@ -31,6 +32,7 @@ func init() {
 		ConflictTipAutoResolve:      "Automatically merge blocks where Ours and Theirs modify disjoint Base lines",
 		ConflictNoticeAutoResolved:  "Auto-resolved %d non-overlapping conflict block(s)",
 		ConflictNoticeNoDisjoint:    "All remaining conflict blocks modify overlapping Base lines",
+		ConflictNoticeBaseUnmapped:  "Cannot determine exact Base lines for this block because adjacent edits were hoisted outside the conflict markers",
 	})
 	register(ZHCN, map[Key]string{
 		CompareMenuClipboard:        "与剪贴板对比",
@@ -46,5 +48,6 @@ func init() {
 		ConflictTipAutoResolve:      "自动合并 Ours 与 Theirs 修改了不同 Base 行的无重叠冲突块",
 		ConflictNoticeAutoResolved:  "已自动合并 %d 个无重叠冲突块",
 		ConflictNoticeNoDisjoint:    "剩余冲突块均在同一 Base 行区间发生重叠，需手动抉择",
+		ConflictNoticeBaseUnmapped:  "相邻改动已被合并到冲突标记之外，无法唯一定位该块的共同祖先（Base）行",
 	})
 }

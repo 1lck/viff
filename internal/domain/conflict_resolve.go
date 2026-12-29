@@ -168,80 +168,120 @@ func ReplaceConflictBlock(text string, block int, replacement []string) (string,
 }
 
 // MapConflictBlockBaseLines extracts the common-ancestor (Base) lines for
-// conflict blockIdx. When diff3 base markers (`|||||||`) are present in
-// bufferLines, those lines are returned directly; otherwise stage-1 baseLines
-// are aligned against the Ours projection of bufferLines.
+// conflict blockIdx. When stage-1 baseLines are available, both Ours and Theirs
+// projections of bufferLines are aligned against baseLines and accepted only
+// when the lines immediately outside the conflict markers anchor unambiguously
+// to the same unchanged Base boundaries (preventing shifted slices when Git
+// hoists pre/post-conflict edits or leaves zdiff3 base sections untrimmed).
+// Only when baseLines is nil does it fall back to an inline diff3 `|||||||`
+// section.
 func MapConflictBlockBaseLines(baseLines, bufferLines []string, blockIdx int) ([]string, bool) {
 	parse := ParseConflictMarkers(bufferLines)
 	if !parse.Reliable || blockIdx < 0 || blockIdx >= len(parse.Blocks) {
 		return nil, false
 	}
 	b := parse.Blocks[blockIdx]
-	if b.HasBase() {
-		out := make([]string, 0, b.BaseEnd-b.BaseStart)
-		for _, l := range bufferLines[b.BaseStart:b.BaseEnd] {
-			out = append(out, strings.TrimSuffix(l, "\r"))
-		}
-		return out, true
-	}
 	if baseLines == nil {
+		if b.HasBase() {
+			return trimCRSlice(bufferLines[b.BaseStart:b.BaseEnd]), true
+		}
 		return nil, false
 	}
-	var oursProj []string
+
+	baseClean := trimCRSlice(baseLines)
+	oursProj, oursStart, oursEnd := projectConflictSide(bufferLines, parse.Blocks, blockIdx, true)
+	theirsProj, theirsStart, theirsEnd := projectConflictSide(bufferLines, parse.Blocks, blockIdx, false)
+	oursDiffs := DiffLines(baseClean, oursProj, WhitespaceExact, 0)
+	theirsDiffs := DiffLines(baseClean, theirsProj, WhitespaceExact, 0)
+
+	var bs int
+	if b.Begin == 0 {
+		bs = 0
+	} else {
+		if blockIdx > 0 && parse.Blocks[blockIdx-1].Finish >= b.Begin-1 {
+			return nil, false
+		}
+		prevO, okO := matchedBaseIndex(len(baseClean), oursDiffs, oursStart-1)
+		prevT, okT := matchedBaseIndex(len(baseClean), theirsDiffs, theirsStart-1)
+		if !okO || !okT || prevO != prevT {
+			return nil, false
+		}
+		bs = prevO + 1
+	}
+
+	var be int
+	if b.Finish == len(bufferLines)-1 {
+		be = len(baseClean)
+	} else {
+		if blockIdx < len(parse.Blocks)-1 && parse.Blocks[blockIdx+1].Begin <= b.Finish+1 {
+			return nil, false
+		}
+		nextO, okO := matchedBaseIndex(len(baseClean), oursDiffs, oursEnd)
+		nextT, okT := matchedBaseIndex(len(baseClean), theirsDiffs, theirsEnd)
+		if !okO || !okT || nextO != nextT {
+			return nil, false
+		}
+		be = nextO
+	}
+
+	if bs < 0 || bs > be || be > len(baseClean) {
+		return nil, false
+	}
+	return append([]string(nil), baseClean[bs:be]...), true
+}
+
+func projectConflictSide(bufferLines []string, blocks []ConflictBlock, targetIdx int, takeOurs bool) (proj []string, pStart, pEnd int) {
 	cursor := 0
-	projStart, projEnd := 0, 0
-	for idx, bk := range parse.Blocks {
+	for idx, bk := range blocks {
 		for _, l := range bufferLines[cursor:bk.Begin] {
-			oursProj = append(oursProj, strings.TrimSuffix(l, "\r"))
+			proj = append(proj, strings.TrimSuffix(l, "\r"))
 		}
-		if idx == blockIdx {
-			projStart = len(oursProj)
+		if idx == targetIdx {
+			pStart = len(proj)
 		}
-		for _, l := range bufferLines[bk.OursStart:bk.OursEnd] {
-			oursProj = append(oursProj, strings.TrimSuffix(l, "\r"))
+		s, e := bk.TheirsStart, bk.TheirsEnd
+		if takeOurs {
+			s, e = bk.OursStart, bk.OursEnd
 		}
-		if idx == blockIdx {
-			projEnd = len(oursProj)
+		for _, l := range bufferLines[s:e] {
+			proj = append(proj, strings.TrimSuffix(l, "\r"))
+		}
+		if idx == targetIdx {
+			pEnd = len(proj)
 		}
 		cursor = bk.Finish + 1
 	}
 	for _, l := range bufferLines[cursor:] {
-		oursProj = append(oursProj, strings.TrimSuffix(l, "\r"))
+		proj = append(proj, strings.TrimSuffix(l, "\r"))
 	}
+	return proj, pStart, pEnd
+}
 
-	diffs := DiffLines(baseLines, oursProj, WhitespaceExact, 0)
-	mapPos := func(pos int, isEnd bool) int {
-		prevOld, prevNew := 0, 0
-		for _, db := range diffs {
-			if pos < db.NewStart || (pos == db.NewStart && isEnd && projStart < db.NewStart) {
-				return min(len(baseLines), max(0, prevOld+(pos-prevNew)))
-			}
-			if pos <= db.NewEnd {
-				if pos == db.NewStart && !isEnd {
-					return db.OldStart
-				}
-				if pos == db.NewEnd && isEnd {
-					return db.OldEnd
-				}
-				if pos == db.NewStart && isEnd && projStart == projEnd {
-					return db.OldStart
-				}
-				return min(db.OldEnd, db.OldStart+(pos-db.NewStart))
-			}
-			prevOld, prevNew = db.OldEnd, db.NewEnd
-		}
-		return min(len(baseLines), max(0, prevOld+(pos-prevNew)))
+func matchedBaseIndex(baseLen int, diffs []Block, newIdx int) (int, bool) {
+	if newIdx < 0 {
+		return 0, false
 	}
-	bs := mapPos(projStart, false)
-	be := max(bs, mapPos(projEnd, true))
-	return append([]string(nil), baseLines[bs:be]...), true
+	prevOld, prevNew := 0, 0
+	for _, db := range diffs {
+		if newIdx < db.NewStart {
+			oldIdx := prevOld + (newIdx - prevNew)
+			return oldIdx, oldIdx >= 0 && oldIdx < baseLen
+		}
+		if newIdx < db.NewEnd {
+			return 0, false
+		}
+		prevOld, prevNew = db.OldEnd, db.NewEnd
+	}
+	oldIdx := prevOld + (newIdx - prevNew)
+	return oldIdx, oldIdx >= 0 && oldIdx < baseLen
 }
 
 // MergeDisjoint3Way attempts an exact 3-way line merge of ours and theirs
 // relative to base. It succeeds only when every changed line span in ours and
 // theirs either modifies strictly non-overlapping Base lines (e.g. adjacent-line
-// hunks combined by Git) or makes the exact same edit; any overlapping differing
-// edit returns (nil, false).
+// hunks combined by Git where both spans replace non-empty Base ranges) or
+// makes the exact same edit; any overlapping edit or zero-width insertion
+// touching another edit's boundary returns (nil, false).
 func MergeDisjoint3Way(base, ours, theirs []string) ([]string, bool) {
 	oursClean := trimCRSlice(ours)
 	theirsClean := trimCRSlice(theirs)
@@ -269,11 +309,15 @@ func MergeDisjoint3Way(base, ours, theirs []string) ([]string, bool) {
 			ti++
 			continue
 		}
-		samePointInsert := od.OldStart == od.OldEnd && td.OldStart == td.OldEnd && od.OldStart == td.OldStart
-		if samePointInsert || max(od.OldStart, td.OldStart) < min(od.OldEnd, td.OldEnd) {
+		maxStart := max(od.OldStart, td.OldStart)
+		minEnd := min(od.OldEnd, td.OldEnd)
+		if maxStart < minEnd {
 			return nil, false
 		}
-		if od.OldEnd < td.OldStart || (od.OldEnd == td.OldStart && (od.OldStart < od.OldEnd || td.OldStart < td.OldEnd) && od.OldStart <= td.OldStart) {
+		if maxStart == minEnd && (od.OldStart == od.OldEnd || td.OldStart == td.OldEnd) {
+			return nil, false
+		}
+		if od.OldEnd <= td.OldStart {
 			if od.OldStart < basePos {
 				return nil, false
 			}

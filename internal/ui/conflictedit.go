@@ -159,6 +159,8 @@ func (w *Window) acceptConflictBlock(t *diffTab, choice domain.ResolveChoice) {
 	if t.conflictBlock >= len(e.markers.Blocks) {
 		t.conflictBlock = max(0, len(e.markers.Blocks)-1)
 	}
+	w.focusNext = idConflictText
+	w.Invalidate()
 }
 
 func (w *Window) conflictCanAcceptBase(t *diffTab) bool {
@@ -193,11 +195,16 @@ func (w *Window) acceptConflictBase(t *diffTab) {
 	}
 	baseLines, ok := domain.MapConflictBlockBaseLines(w.conflictStage1Lines(t), e.lines, block)
 	if !ok {
+		w.ws.Notify(vapp.NoticeInfo, w.t(i18n.ConflictNoticeBaseUnmapped), "")
+		w.focusNext = idConflictText
+		w.Invalidate()
 		return
 	}
 	out, err := domain.ReplaceConflictBlock(e.ed.String(), block, baseLines)
 	if err != nil {
 		w.ws.NotifyError(w.t(i18n.AppNoticeResolveConflictFailed), err)
+		w.focusNext = idConflictText
+		w.Invalidate()
 		return
 	}
 	bBegin := e.markers.Blocks[block].Begin
@@ -210,6 +217,8 @@ func (w *Window) acceptConflictBase(t *diffTab) {
 	if t.conflictBlock >= len(e.markers.Blocks) {
 		t.conflictBlock = max(0, len(e.markers.Blocks)-1)
 	}
+	w.focusNext = idConflictText
+	w.Invalidate()
 }
 
 // autoResolveDisjointConflicts resolves every conflict block in the Result

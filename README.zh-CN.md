@@ -60,7 +60,7 @@ Git 仍是核心。围绕它，Viff 提供项目浏览与 Quick Open、工作树
 | 浏览与编辑 | Project 面板（目录折叠、状态着色）、Quick Open、只读查看（可选代码缩略图）、PNG/JPEG/GIF 预览、Markdown 排版、CSV/TSV 表格、Blame、文件历史，以及工作树 UTF-8 文本编辑（不超过 1 MiB，保存后也需在上限内） |
 | 操作分支   | Checkout、Merge、Rebase、交互式与 `Autosquash` 自动整理变基（支持针对历史提交一键创建 `fixup!` / `squash!` 提交）、交互式 `git bisect` 二分排查向导、Cherry-pick、Revert、Reset、借助 Stash 切换分支 |
 | 撤销操作   | ⌘Z 撤销本会话内上一次本地提交、合并、rebase、检出或分支改动                                                                       |
-| 解决冲突   | Ours / Result / Theirs 三栏（含可折叠共同祖先 `Base` 栏及相对 `Base` 的词级差异高亮），中间 Result 栏可直接编辑，逐块接受 `Ours` / `Theirs` / `Both` / `Base` 以及一键 `自动合并无重叠块` 应用到结果缓冲区，带陈旧检测的保存，显式标记解决，可复制冲突上下文给外部 AI |
+| 解决冲突   | Ours / Result / Theirs 三栏（含可折叠共同祖先 `Base` 栏及相对 `Base` 的词级差异高亮），中间 Result 栏可直接编辑，逐块接受 `Ours` / `Theirs` / `Both` / `Base` 以及对无重叠冲突块的一键 `自动合并` 应用到结果缓冲区，带陈旧检测的保存，显式标记解决，可复制冲突上下文给外部 AI |
 | 多工作目录 | 并行 Worktree 驾驶舱（实时展示各关联工作树的 `干净 / N 项改动 / N 项冲突` 与相对当前分支的 `↑Ahead / ↓Behind` 胶囊，支持一键 `对比改动…`、`合并到当前分支…` 与 `新窗口打开`），从新分支或已有分支创建 Worktree，管理子模块，保护未提交改动                                                                       |
 | 大文件     | 检测 Git LFS 规则与缺失依赖；可从 LFS 标记或 Git 工具窗口菜单按需统计受管文件并复制清单                                            |
 | 同步协作   | Fetch、Pull、Push、force-with-lease、远端、补丁、应用内 SSH/HTTPS 认证弹窗、签名与凭据设置                                       |

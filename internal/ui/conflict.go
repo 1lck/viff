@@ -99,29 +99,38 @@ func (w *Window) conflictPanes(t *diffTab) []conflictPane {
 		return p
 	}
 	base := cv.Base.Lines
-	if !cv.Base.Content.Exists {
+	if !conflictHasBase(cv) {
 		base = nil
 	}
 	ours := mk(cv.OursLabel, cv.Ours.Lines, base)
 	theirs := mk(cv.TheirsLabel, cv.Theirs.Lines, base)
-	var cur conflictPane
+	return []conflictPane{ours, w.conflictResultPane(t), theirs}
+}
+
+func (w *Window) conflictResultPane(t *diffTab) conflictPane {
+	cv := t.res.Conflict
 	if e := t.cedit; e != nil {
 		// While the Result pane edits, its buffer is the truth: markers,
 		// highlighting and line numbers move with what the user typed.
 		e.refresh()
 		disp := expandAll(e.lines)
-		cur = conflictPane{
+		return conflictPane{
 			title:    w.t(i18n.ConflictLabelResult),
 			disp:     disp,
 			syn:      highlight(t.src.Path, disp),
 			mark:     conflictMarks(len(disp), e.markers),
 			maxCells: e.maxCells,
 		}
-	} else {
-		cur = mk(w.t(i18n.ConflictLabelResult), cv.Current.Lines, nil)
-		cur.mark = conflictMarks(len(cur.disp), cv.Markers)
 	}
-	return []conflictPane{ours, cur, theirs}
+	disp := expandAll(cv.Current.Lines)
+	return conflictPane{
+		title:    w.t(i18n.ConflictLabelResult),
+		orig:     cv.Current.Lines,
+		disp:     disp,
+		syn:      highlight(t.src.Path, disp),
+		mark:     conflictMarks(len(disp), cv.Markers),
+		maxCells: paneMaxCells(disp),
+	}
 }
 
 func (w *Window) conflictBasePane(t *diffTab) (conflictPane, bool) {
@@ -587,12 +596,14 @@ func (w *Window) conflictPanesCached(t *diffTab) ([]conflictPane, conflictPane, 
 	if sameBase && c.built == built {
 		return c.panes, c.base, c.hasBase
 	}
-	panes := w.conflictPanes(t)
+	var panes []conflictPane
 	var base conflictPane
 	var hasBase bool
-	if sameBase {
+	if sameBase && len(c.panes) == 3 {
+		panes = []conflictPane{c.panes[0], w.conflictResultPane(t), c.panes[2]}
 		base, hasBase = c.base, c.hasBase
 	} else {
+		panes = w.conflictPanes(t)
 		base, hasBase = w.conflictBasePane(t)
 	}
 	conflictCache[t] = conflictEntry{res: t.res, tr: w.tr, panes: panes, base: base, hasBase: hasBase, built: built}

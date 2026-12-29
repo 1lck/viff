@@ -14,7 +14,7 @@ const (
 	// MinMovedBlockLines is the minimum consecutive line count required to
 	// classify a deleted+inserted stretch as a relocated block.
 	MinMovedBlockLines = 3
-	// maxMovedBucketCaps bounds hash collisions on repetitive generated lines.
+	// maxMovedBucketCandidates bounds hash collisions on repetitive generated lines.
 	maxMovedBucketCandidates = 16
 )
 

@@ -349,7 +349,7 @@ func (t *diffTab) selectAllText(unified bool) bool {
 // 1-based inclusive line range [startLine, endLine], and raw snippet lines for
 // adding a review note from the active selection or caret.
 func (t *diffTab) selectedReviewLocation() (path, side string, startLine, endLine int, snippet string, ok bool) {
-	if t == nil || t.res == nil || !t.textSel.set || t.src.Area == domain.AreaConflicts || t.res.Image != nil || t.res.Notice != "" || t.src.Path == "" {
+	if t == nil || t.res == nil || !t.textSel.set || t.src.ClipboardText != nil || t.src.Area == domain.AreaConflicts || t.res.Image != nil || t.res.Notice != "" || t.src.Path == "" {
 		return "", "", 0, 0, "", false
 	}
 	start, end := t.textSel.normalize()

@@ -29,15 +29,15 @@
 2. **有界移动代码块高亮（`internal/ui/diffmodel/moved.go`、`internal/ui/theme.go` `DiffMoved`、`internal/storage/settings.go` `DiffMovedBlocks`）**：
    - `diffmodel.DetectMovedLines` 对 `len(oldLines)+len(newLines) <= 4,000` 的文本 Diff，提取长度 `>= 3` 行的增删区间，按 `strings.TrimSpace` 归一化后构建 3 行滑动窗口 FNV-1a 哈希索引（单桶候选上限 `16` 个以防重复生成代码退化），贪心匹配含实质代码行的最长无重叠搬移片段（跨缩进变化同样命中）。
    - 在 Islands Dark 与 Islands Light 主题新增 `DiffMoved` 颜色 token 并辅以左侧 3px 紫色边条（不单靠底色区分），Diff 工具栏新增 `Highlight Moved Blocks` 开关（持久化于 `diffMovedBlocks`，默认开启）。
-3. **三方冲突 Base 词级差异、逐块还原 `Base` 与 `Auto-Resolve Non-Overlapping`（`internal/domain/conflict_resolve.go`、`internal/ui/conflict.go`、`internal/ui/conflictedit.go`）**：
+3. **三方冲突 Base 词级差异、逐块还原 `Base` 与 `Auto-Resolve`（`internal/domain/conflict_resolve.go`、`internal/ui/conflict.go`、`internal/ui/conflictedit.go`）**：
    - 当存在 stage 1 共同祖先时，冲突查看器的 Ours 与 Theirs 栏对相对 Base 修改的行计算 `domain.InlineDiff` 并绘制词级高亮。
-   - `domain.MapConflictBlockBaseLines` 在存在 diff3 `|||||||` 段时直接提取，在默认二路冲突标记下通过将当前缓冲区投影到 Ours 侧并与 stage 1 `Base` 做行对齐，精确反推出每个冲突块对应的共同祖先段落；逐块操作栏新增 `Base` 按钮，一键将该块还原为共同祖先。
-   - `domain.MergeDisjoint3Way` 仅在 Ours 与 Theirs 相对 Base 修改的行区间**严格无重叠**（或两侧做了完全相同的修改）时输出合并行；操作栏新增 `Auto-Resolve Non-Overlapping`，作为一次可撤销编辑批量消解相邻行伪冲突，而将真正修改了同一 Base 行的重叠冲突保留给人工裁决。
+   - `domain.MapConflictBlockBaseLines` 在存在 stage 1 `Base` 时同时投影当前缓冲区的 Ours 与 Theirs 两侧并与 `Base` 对齐，仅在冲突标记紧邻外侧定位到一致的未修改共同祖先边界时返回该块对应的共同祖先段落（防止前置提升改动或 `zdiff3` 未裁剪段导致行错位）；逐块操作栏新增 `Base` 按钮，一键将该块还原为共同祖先。
+   - `domain.MergeDisjoint3Way` 仅在 Ours 与 Theirs 相对 Base 修改的行区间**严格无重叠**（包括拒绝在另一侧删改区间边界处的零宽插入，或两侧做了完全相同的修改）时输出合并行；操作栏新增 `Auto-Resolve`（中文 `自动合并`），作为一次可撤销编辑批量消解相邻行伪冲突，而将真正修改了同一 Base 行的重叠冲突保留给人工裁决。
 
 ## 代价
 
 - 超过 `4,000` 行总长度的大文件会自动跳过移动块检测以保证零卡顿，仍按常规增删色展示。
-- `Auto-Resolve Non-Overlapping` 坚持保守的「行级严格无重叠」准则：同一行内不同单词的并发修改仍视为重叠冲突，绝不静默猜测拼接。
+- `Auto-Resolve` 坚持保守的「行级严格无重叠」准则：同一行内不同单词的并发修改仍视为重叠冲突，绝不静默猜测拼接。
 
 ## 复审条件
 

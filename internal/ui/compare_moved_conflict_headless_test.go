@@ -49,6 +49,12 @@ func TestHeadlessCompareClipboardTwoFilesMovedBlocksAnd3WayConflict(t *testing.T
 	if len(clipTab.res.Blocks) == 0 {
 		t.Fatal("expected diff blocks between main.go and clipboard")
 	}
+	if tip := f.win.tabTip(clipTab); tip != "main.go ↔ Clipboard" {
+		t.Fatalf("clipboard tabTip = %q, want %q", tip, "main.go ↔ Clipboard")
+	}
+	if noteHit, ok := findHitByID(f.s.Snapshot().Hits, idDiffAddNote); !ok || !noteHit.Disabled {
+		t.Fatalf("expected Add Review Note disabled on Compare with Clipboard tab, hit=%+v ok=%v", noteHit, ok)
+	}
 
 	// 2. Test Compare Two Files + Moved-Block highlighting across Dark & Light themes!
 	f.write("left.go", strings.Join([]string{
@@ -82,6 +88,12 @@ func TestHeadlessCompareClipboardTwoFilesMovedBlocksAnd3WayConflict(t *testing.T
 	twoTab := f.win.ed.cur()
 	if twoTab == nil || !twoTab.src.AdHoc || twoTab.src.OldPath != "left.go" || twoTab.src.Path != "right.go" {
 		t.Fatalf("expected left.go <-> right.go AdHoc tab, got %+v", twoTab)
+	}
+	if tip := f.win.tabTip(twoTab); tip != "left.go ↔ right.go" {
+		t.Fatalf("two-file tabTip = %q, want %q", tip, "left.go ↔ right.go")
+	}
+	if f.s.HasText("(left.go)") {
+		t.Fatalf("expected Compare Two Files left header not to duplicate (left.go), texts=%v", f.s.Texts())
 	}
 	hasMoved := false
 	for _, m := range twoTab.movedNew {
@@ -188,6 +200,9 @@ func TestHeadlessCompareClipboardTwoFilesMovedBlocksAnd3WayConflict(t *testing.T
 	f.s.Settle(60*time.Millisecond, 2*time.Second)
 	if len(cTab.cedit.markers.Blocks) != 0 {
 		t.Fatalf("expected 0 conflict blocks after accepting Base, got %d", len(cTab.cedit.markers.Blocks))
+	}
+	if !f.win.focused(idConflictText) {
+		t.Fatalf("expected idConflictText to retain focus after clicking Base so ⌘Z undoes buffer edit, focused=%v", f.win.c.Focused())
 	}
 
 	clickHitID11(t, f, idConflictSave)
