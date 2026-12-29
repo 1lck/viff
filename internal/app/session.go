@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"viff/internal/domain"
+	"viff/internal/storage"
 )
 
 const (
@@ -32,6 +33,7 @@ type repoSession struct {
 	refs            []domain.Ref
 	remotes         []domain.Remote
 	stashes         []domain.Stash
+	shelf           []storage.ShelfSummary
 	refsLoaded      bool
 	refsKey         string
 	remoteHeads     map[string]string
@@ -66,6 +68,12 @@ func estimateSessionBytes(s *repoSession) int {
 	for _, st := range s.stashes {
 		total += 96 + len(st.Ref) + len(st.Hash) + len(st.Message)
 	}
+	for _, sh := range s.shelf {
+		total += 96 + len(sh.ID) + len(sh.Title)
+		for _, f := range sh.Files {
+			total += 48 + len(f.Path) + len(f.OldPath)
+		}
+	}
 	for _, wt := range s.worktrees {
 		total += 96 + len(wt.Path) + len(wt.Branch) + len(wt.Head)
 	}
@@ -86,6 +94,7 @@ func (w *Workspace) parkRepoSession(rs *RepoState) {
 		refs:            slices.Clone(rs.Refs),
 		remotes:         slices.Clone(rs.Remotes),
 		stashes:         slices.Clone(rs.Stashes),
+		shelf:           slices.Clone(rs.Shelf),
 		refsLoaded:      rs.RefsLoaded,
 		refsKey:         rs.refsKey,
 		remoteHeads:     cloneStringMap(rs.RemoteHeads),
@@ -131,6 +140,7 @@ func (w *Workspace) restoreRepoSession(rs *RepoState) bool {
 	rs.Refs = snap.refs
 	rs.Remotes = snap.remotes
 	rs.Stashes = snap.stashes
+	rs.Shelf = snap.shelf
 	rs.RefsLoaded = snap.refsLoaded
 	rs.refsKey = snap.refsKey
 	rs.RemoteHeads = snap.remoteHeads

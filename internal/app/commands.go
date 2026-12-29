@@ -980,6 +980,18 @@ func (w *Workspace) StashPush(message string, untracked, keepIndex bool) {
 	}, RunOptions{Success: w.tr(i18n.AppNoticeChangesStashed)})
 }
 
+// StashPushPaths stashes only the selected repository-relative paths.
+func (w *Workspace) StashPushPaths(message string, untracked, keepIndex bool, paths []string) {
+	cp := append([]string(nil), paths...)
+	w.Run("Stash", func(ctx context.Context, repo domain.Repo, _ func(string)) error {
+		s, err := w.stash()
+		if err != nil {
+			return err
+		}
+		return s.StashPushPaths(ctx, repo, message, untracked, keepIndex, cp)
+	}, RunOptions{Success: w.tr(i18n.AppNoticeChangesStashed)})
+}
+
 // StashApply applies or pops a stash.
 func (w *Workspace) StashApply(s domain.Stash, pop, index bool) {
 	verb := "Apply"

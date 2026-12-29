@@ -272,14 +272,20 @@ func (w *Window) buildRows() {
 
 func (w *Window) paintCommitWindow(r ui.Rect) {
 	w.island(r)
-	// Subversion has no stash, so the tab is absent rather than empty. The
-	// second tab's index stays 1 whenever it exists, which is what commitTab
-	// and paintStash rely on.
+	// Subversion has no stash, so its Stash tab is omitted while Shelf remains
+	// available for every writable local checkout.
 	tabs := []string{w.t(i18n.WorkspacePanelCommit)}
-	if w.ws.Caps.Stash != nil && !w.readOnly() {
-		tabs = append(tabs, w.t(i18n.WorkspacePanelStash))
+	stashTab := -1
+	shelfTab := -1
+	if !w.readOnly() {
+		if w.ws.Caps.Stash != nil {
+			stashTab = len(tabs)
+			tabs = append(tabs, w.t(i18n.WorkspacePanelStash))
+		}
+		shelfTab = len(tabs)
+		tabs = append(tabs, w.t(i18n.ShelfPanelTab))
 	}
-	if w.readOnly() {
+	if w.readOnly() || w.commitTab < 0 || w.commitTab >= len(tabs) {
 		w.commitTab = 0
 	}
 	content, ax := w.toolHeader(r, idBanner, tabs, w.commitTab, func(i int) { w.commitTab = i })
@@ -291,8 +297,12 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 	if w.action(idCommitSplitToggle, ax, r.Y+(headerH-actionSize)/2, icons.SideBySide, w.t(i18n.WorkspaceActionSplitProjectCommit), actOpts{toggled: w.projectCommitSplit()}) {
 		w.after(func() { w.setProjectCommitSplit(!w.projectCommitSplit(), false) })
 	}
-	if w.commitTab == 1 {
+	switch {
+	case stashTab >= 0 && w.commitTab == stashTab:
 		w.paintStash(content)
+		return
+	case shelfTab >= 0 && w.commitTab == shelfTab:
+		w.paintShelf(content)
 		return
 	}
 	rs := w.repo()
@@ -1277,7 +1287,27 @@ func (w *Window) changesMenu() []item {
 		if move := w.changeListMoveItems(sel); len(move) > 0 {
 			items = append(items, item{title: w.t(i18n.WorkspaceMenuMoveToChangeList), icon: icons.Changelist, sub: move})
 		}
-		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: "⌥⌘Z", disabled: len(w.rollbackTargets()) == 0, run: w.openRollback}, sep())
+		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: "⌥⌘Z", disabled: len(w.rollbackTargets()) == 0, run: w.openRollback})
+		if !conflict {
+			selCopy := append([]changeRow(nil), sel...)
+			_, _, shelfDisplay := collectSelectedChangePaths(selCopy)
+			canShelve := len(shelfDisplay) > 0
+			if w.ws.Caps.Stash != nil {
+				items = append(items, item{
+					title:    w.t(i18n.ShelfMenuStashSelected),
+					icon:     icons.Shelve,
+					disabled: !canShelve,
+					run:      func() { w.openStashPathsDialog(selCopy) },
+				})
+			}
+			items = append(items, item{
+				title:    w.t(i18n.ShelfMenuShelveChanges),
+				icon:     icons.Shelve,
+				disabled: !canShelve,
+				run:      func() { w.openShelveDialog(selCopy) },
+			})
+		}
+		items = append(items, sep())
 		if untrackedOnly && w.ws.Caps.Ignore != nil {
 			ignoreTitle := w.t(i18n.WorkspaceMenuAddToGitignore)
 			if r := w.repo(); r != nil && r.Repo.Kind == domain.KindSVN {
