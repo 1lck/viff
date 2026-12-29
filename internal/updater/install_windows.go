@@ -4,6 +4,8 @@ package updater
 
 import (
 	"archive/zip"
+	"crypto/x509"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -103,9 +105,13 @@ func extractWindowsExecutable(archivePath, dst string) error {
 }
 
 var (
-	modWintrust        = windows.NewLazySystemDLL("wintrust.dll")
-	procWinVerifyTrust = modWintrust.NewProc("WinVerifyTrust")
-	wintrustVerifyV2   = windows.GUID{Data1: 0x00aac56b, Data2: 0xcd44, Data3: 0x11d0, Data4: [8]byte{0x8c, 0xc2, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee}}
+	modWintrust          = windows.NewLazySystemDLL("wintrust.dll")
+	procWinVerifyTrust   = modWintrust.NewProc("WinVerifyTrust")
+	modCrypt32           = windows.NewLazySystemDLL("crypt32.dll")
+	procCryptQueryObject = modCrypt32.NewProc("CryptQueryObject")
+	procCryptMsgGetParam = modCrypt32.NewProc("CryptMsgGetParam")
+	procCryptMsgClose    = modCrypt32.NewProc("CryptMsgClose")
+	wintrustVerifyV2     = windows.GUID{Data1: 0x00aac56b, Data2: 0xcd44, Data3: 0x11d0, Data4: [8]byte{0x8c, 0xc2, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee}}
 )
 
 type winTrustFileInfo struct {
@@ -132,27 +138,47 @@ type winTrustData struct {
 }
 
 // verifyWindowsExecutableSignature enforces that an Authenticode-signed
-// running executable is never replaced by an unsigned or untrusted update
-// binary (ADR 0063). Unsigned portable builds continue updating without
-// requiring Authenticode.
+// running executable is never replaced by an unsigned, untrusted, or
+// foreign-publisher update binary (ADR 0063). Unsigned portable builds
+// continue updating without requiring Authenticode.
 func verifyWindowsExecutableSignature(currentExe, stagedExe string) error {
-	return checkWindowsSignaturePolicy(currentExe, stagedExe, hasValidAuthenticode)
+	return checkWindowsSignaturePolicy(currentExe, stagedExe, authenticodeSignerSubject)
 }
 
-func checkWindowsSignaturePolicy(currentExe, stagedExe string, verify func(string) bool) error {
-	if currentExe == "" || !verify(currentExe) {
+func checkWindowsSignaturePolicy(currentExe, stagedExe string, signer func(string) (string, bool)) error {
+	if currentExe == "" {
 		return nil
 	}
-	if !verify(stagedExe) {
+	curSubj, ok := signer(currentExe)
+	if !ok || curSubj == "" {
+		return nil
+	}
+	stagedSubj, stagedOK := signer(stagedExe)
+	if !stagedOK || stagedSubj == "" {
 		return fmt.Errorf("updater: downloaded executable does not carry a trusted Authenticode signature")
+	}
+	if stagedSubj != curSubj {
+		return fmt.Errorf("updater: downloaded executable signer does not match the installed publisher")
 	}
 	return nil
 }
 
-func hasValidAuthenticode(path string) bool {
+// authenticodeSignerSubject verifies path with WinVerifyTrust and returns the
+// hex-encoded ASN.1 DER Subject DN of the primary Authenticode leaf signer.
+func authenticodeSignerSubject(path string) (string, bool) {
+	for _, proc := range []*windows.LazyProc{
+		procWinVerifyTrust,
+		procCryptQueryObject,
+		procCryptMsgGetParam,
+		procCryptMsgClose,
+	} {
+		if proc.Find() != nil {
+			return "", false
+		}
+	}
 	p16, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return false
+		return "", false
 	}
 	const (
 		wtdUINone                = 2
@@ -186,7 +212,82 @@ func hasValidAuthenticode(path string) bool {
 		uintptr(unsafe.Pointer(&wintrustVerifyV2)),
 		uintptr(unsafe.Pointer(&data)),
 	)
-	return r1 == 0
+	if r1 != 0 {
+		return "", false
+	}
+
+	const (
+		certQueryObjectFile                  = 1
+		certQueryContentFlagPKCS7SignedEmbed = 1 << 10
+		certQueryFormatFlagBinary            = 1 << 1
+		cmsgSignerCertInfoParam              = 7
+		certFindSubjectCert                  = 0x000B0000
+		encodingX509AndPKCS7                 = windows.X509_ASN_ENCODING | windows.PKCS_7_ASN_ENCODING
+	)
+	var encoding, contentType, formatType uint32
+	var store, msg windows.Handle
+	ok, _, _ := procCryptQueryObject.Call(
+		certQueryObjectFile,
+		uintptr(unsafe.Pointer(p16)),
+		certQueryContentFlagPKCS7SignedEmbed,
+		certQueryFormatFlagBinary,
+		0,
+		uintptr(unsafe.Pointer(&encoding)),
+		uintptr(unsafe.Pointer(&contentType)),
+		uintptr(unsafe.Pointer(&formatType)),
+		uintptr(unsafe.Pointer(&store)),
+		uintptr(unsafe.Pointer(&msg)),
+		0,
+	)
+	if ok == 0 {
+		return "", false
+	}
+	defer func() {
+		if msg != 0 {
+			_, _, _ = procCryptMsgClose.Call(uintptr(msg))
+		}
+		if store != 0 {
+			_ = windows.CertCloseStore(store, 0)
+		}
+	}()
+
+	var cb uint32
+	ok, _, _ = procCryptMsgGetParam.Call(uintptr(msg), cmsgSignerCertInfoParam, 0, 0, uintptr(unsafe.Pointer(&cb)))
+	if ok == 0 || cb == 0 || cb > 1<<20 {
+		return "", false
+	}
+	certInfoBuf := make([]byte, cb)
+	ok, _, _ = procCryptMsgGetParam.Call(
+		uintptr(msg),
+		cmsgSignerCertInfoParam,
+		0,
+		uintptr(unsafe.Pointer(&certInfoBuf[0])),
+		uintptr(unsafe.Pointer(&cb)),
+	)
+	if ok == 0 {
+		return "", false
+	}
+	certCtx, err := windows.CertFindCertificateInStore(
+		store,
+		encodingX509AndPKCS7,
+		0,
+		certFindSubjectCert,
+		unsafe.Pointer(&certInfoBuf[0]),
+		nil,
+	)
+	if err != nil || certCtx == nil {
+		return "", false
+	}
+	defer func() { _ = windows.CertFreeCertificateContext(certCtx) }()
+	if certCtx.EncodedCert == nil || certCtx.Length == 0 || certCtx.Length > 1<<20 {
+		return "", false
+	}
+	der := unsafe.Slice(certCtx.EncodedCert, certCtx.Length)
+	parsed, err := x509.ParseCertificate(der)
+	if err != nil || len(parsed.RawSubject) == 0 {
+		return "", false
+	}
+	return hex.EncodeToString(parsed.RawSubject), true
 }
 
 // installPlatform calls installWindows.

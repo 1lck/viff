@@ -3,8 +3,8 @@
 package platform
 
 import (
+	"encoding/binary"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -63,12 +63,7 @@ func Watch(repo domain.Repo, changed func(meta, overflow bool)) (Watcher, error)
 		resolved.CommonDir = real
 	}
 
-	roots := []string{resolved.Root}
-	for _, d := range []string{resolved.MetaDir, resolved.CommonDir} {
-		if d != "" && !strings.HasPrefix(strings.ToLower(filepath.Clean(d))+`\`, strings.ToLower(filepath.Clean(resolved.Root))+`\`) {
-			roots = append(roots, d)
-		}
-	}
+	roots := uniqueWatchRoots(resolved, true)
 
 	var dirs []winDirHandle
 	cleanupHandles := func() {
@@ -100,7 +95,9 @@ func Watch(repo domain.Repo, changed func(meta, overflow bool)) (Watcher, error)
 			cleanupHandles()
 			return startPolling(repo, 5*time.Second, 6, changed), err
 		}
-		ioEv, err := windows.CreateEvent(nil, 0, 0, nil)
+		// OVERLAPPED.HEvent paired with GetOverlappedResult(..., true) requires a
+		// manual-reset event under the Win32 contract.
+		ioEv, err := windows.CreateEvent(nil, 1, 0, nil)
 		if err != nil {
 			_ = windows.CloseHandle(dirH)
 			cleanupHandles()
@@ -131,6 +128,7 @@ func (w *windowsWatch) watchDir(dh winDirHandle) {
 	handles := []windows.Handle{dh.ioEvent, w.stopEv}
 
 	for {
+		_ = windows.ResetEvent(dh.ioEvent)
 		var ov windows.Overlapped
 		ov.HEvent = dh.ioEvent
 		err := windows.ReadDirectoryChanges(
@@ -175,12 +173,17 @@ func (w *windowsWatch) watchDir(dh winDirHandle) {
 
 func (w *windowsWatch) parseBuffer(root string, buf []byte) {
 	offset := uint32(0)
-	const headerSize = uint32(unsafe.Sizeof(windows.FileNotifyInformation{}))
-	for offset+headerSize <= uint32(len(buf)) {
-		info := (*windows.FileNotifyInformation)(unsafe.Pointer(&buf[offset]))
-		nameBytes := info.FileNameLength
-		nameStart := offset + 12 // NextEntryOffset (4) + Action (4) + FileNameLength (4)
-		if nameStart+nameBytes > uint32(len(buf)) {
+	// The fixed Win32 FILE_NOTIFY_INFORMATION header before FileName is 12 bytes
+	// (NextEntryOffset + Action + FileNameLength). Do not use unsafe.Sizeof on
+	// windows.FileNotifyInformation, which Go pads to 16 bytes and would drop a
+	// trailing 1-character UTF-16 entry (14 bytes total).
+	const headerSize = uint32(12)
+	limit := uint32(len(buf))
+	for offset <= limit && limit-offset >= headerSize {
+		nextOffset := binary.LittleEndian.Uint32(buf[offset : offset+4])
+		nameBytes := binary.LittleEndian.Uint32(buf[offset+8 : offset+12])
+		nameStart := offset + headerSize
+		if nameBytes > limit-nameStart {
 			break
 		}
 		if nameBytes >= 2 {
@@ -191,10 +194,10 @@ func (w *windowsWatch) parseBuffer(root string, buf []byte) {
 				w.debounce.event(meta, false)
 			}
 		}
-		if info.NextEntryOffset == 0 {
+		if nextOffset == 0 || nextOffset > limit-offset {
 			break
 		}
-		offset += info.NextEntryOffset
+		offset += nextOffset
 	}
 }
 

@@ -65,15 +65,25 @@ func TestExtractWindowsExecutableRejectsArchiveWithoutBinary(t *testing.T) {
 }
 
 func TestCheckWindowsSignaturePolicy(t *testing.T) {
-	signed := map[string]bool{"C:/Program Files/Viff/viff.exe": true, "C:/Temp/good.exe": true}
-	verify := func(p string) bool { return signed[p] }
-	if err := checkWindowsSignaturePolicy("C:/Portable/viff.exe", "C:/Temp/unsigned.exe", verify); err != nil {
+	signers := map[string]string{
+		"C:/Program Files/Viff/viff.exe": "30153113301106035504030c0a56696666204f776e6572",
+		"C:/Temp/good.exe":               "30153113301106035504030c0a56696666204f776e6572",
+		"C:/Temp/foreign.exe":            "30173115301306035504030c0c4f746865722056656e646f72",
+	}
+	signer := func(p string) (string, bool) {
+		s, ok := signers[p]
+		return s, ok
+	}
+	if err := checkWindowsSignaturePolicy("C:/Portable/viff.exe", "C:/Temp/unsigned.exe", signer); err != nil {
 		t.Fatalf("unsigned install rejected unsigned update: %v", err)
 	}
-	if err := checkWindowsSignaturePolicy("C:/Program Files/Viff/viff.exe", "C:/Temp/good.exe", verify); err != nil {
-		t.Fatalf("signed install rejected signed update: %v", err)
+	if err := checkWindowsSignaturePolicy("C:/Program Files/Viff/viff.exe", "C:/Temp/good.exe", signer); err != nil {
+		t.Fatalf("signed install rejected matching-publisher signed update: %v", err)
 	}
-	if err := checkWindowsSignaturePolicy("C:/Program Files/Viff/viff.exe", "C:/Temp/unsigned.exe", verify); err == nil {
+	if err := checkWindowsSignaturePolicy("C:/Program Files/Viff/viff.exe", "C:/Temp/unsigned.exe", signer); err == nil {
 		t.Fatal("signed install allowed downgrade to unsigned update")
+	}
+	if err := checkWindowsSignaturePolicy("C:/Program Files/Viff/viff.exe", "C:/Temp/foreign.exe", signer); err == nil {
+		t.Fatal("signed install allowed replacement by a different publisher certificate")
 	}
 }

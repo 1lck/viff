@@ -55,7 +55,7 @@ func (r *Runner) wslProgram(ctx context.Context, dir string, program []string) (
 	// and flash its own console window on Windows.
 	process.HideConsoleWindow(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(withoutAmbientEditors(os.Environ()),
+	cmd.Env = append(withoutAmbientEditors(r.inheritedEnv()),
 		// The fixed Git environment reaches the Linux side only through
 		// WSLENV; values are set below so they exist to forward.
 		"WSLENV="+wslEnvForward(os.Getenv("WSLENV")),
@@ -82,7 +82,7 @@ func (r *Runner) wslProgram(ctx context.Context, dir string, program []string) (
 // on purpose: the value comes from the Windows settings and names a Windows
 // program, so the distro keeps its own.
 func wslEnvForward(existing string) string {
-	names := []string{"GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS", "LC_ALL", "LANGUAGE"}
+	names := []string{"GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS", "EDITOR", "LC_ALL", "LANGUAGE"}
 	have := map[string]bool{}
 	for _, e := range strings.Split(existing, ":") {
 		// Each entry is NAME or NAME/flags; compare the name only.

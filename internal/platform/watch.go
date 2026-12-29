@@ -87,6 +87,44 @@ func classify(repo domain.Repo, path string) (relevant, meta bool) {
 	return true, false
 }
 
+// uniqueWatchRoots returns the non-overlapping root directories that need file
+// watches: repo.Root plus MetaDir/CommonDir when they live outside already
+// selected roots (for example linked worktrees or --separate-git-dir).
+func uniqueWatchRoots(repo domain.Repo, caseFold bool) []string {
+	var roots []string
+	sep := string(filepath.Separator)
+	norm := func(p string) string {
+		c := filepath.Clean(p)
+		if caseFold {
+			c = strings.ToLower(c)
+		}
+		return c
+	}
+	for _, candidate := range []string{repo.Root, repo.MetaDir, repo.CommonDir} {
+		if candidate == "" {
+			continue
+		}
+		cn := norm(candidate)
+		covered := false
+		for i, existing := range roots {
+			en := norm(existing)
+			if cn == en || strings.HasPrefix(cn, en+sep) {
+				covered = true
+				break
+			}
+			if strings.HasPrefix(en, cn+sep) {
+				roots[i] = filepath.Clean(candidate)
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			roots = append(roots, filepath.Clean(candidate))
+		}
+	}
+	return roots
+}
+
 // pollWatcher is the bounded fallback: it checks a fingerprint of the Git
 // directory and lets the caller re-run status at a low rate.
 type pollWatcher struct {

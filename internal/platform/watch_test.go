@@ -47,12 +47,16 @@ func TestWatchReportsChangesOnce(t *testing.T) {
 			worktree.Add(1)
 		}
 	})
+	if w != nil {
+		defer w.Close()
+	}
 	if err != nil {
 		t.Skip("native watcher unavailable:", err)
 	}
-	defer w.Close()
 	time.Sleep(300 * time.Millisecond)
-	// A burst of writes is coalesced.
+	// Include a 1-character root filename ("a") plus a burst of writes so both
+	// minimum-size FILE_NOTIFY_INFORMATION packets and coalescing are covered.
+	os.WriteFile(filepath.Join(dir, "a"), []byte("x"), 0o644)
 	for i := 0; i < 50; i++ {
 		os.WriteFile(filepath.Join(dir, "f"+string(rune('a'+i%26))), []byte("x"), 0o644)
 	}
@@ -82,6 +86,7 @@ func TestWatchReportsChangesOnce(t *testing.T) {
 	if meta.Load() == 0 {
 		t.Fatal("no meta event")
 	}
+	time.Sleep(350 * time.Millisecond)
 
 	// Newly created subdirectories must also report file writes without a restart.
 	worktree.Store(0)
@@ -98,5 +103,29 @@ func TestWatchReportsChangesOnce(t *testing.T) {
 	}
 	if worktree.Load() == 0 {
 		t.Fatal("no worktree event for newly created subdirectory")
+	}
+	time.Sleep(350 * time.Millisecond)
+
+	// Renaming a watched directory and recreating the original directory name
+	// must continue delivering events for writes inside the recreated directory.
+	renamed := filepath.Join(dir, "nested-renamed")
+	if err := os.Rename(filepath.Join(dir, "nested"), renamed); err != nil {
+		t.Fatal(err)
+	}
+	recreated := filepath.Join(dir, "nested")
+	if err := os.MkdirAll(recreated, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(350 * time.Millisecond)
+	worktree.Store(0)
+	if err := os.WriteFile(filepath.Join(recreated, "after-rename.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(wait)
+	for worktree.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if worktree.Load() == 0 {
+		t.Fatal("no worktree event after directory rename and recreate")
 	}
 }
