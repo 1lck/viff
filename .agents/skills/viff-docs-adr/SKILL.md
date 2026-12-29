@@ -45,7 +45,7 @@ metadata:
 
 ### 新增或替代 ADR
 
-1. `ls docs/decisions` 取最大编号加一（当前到 `0022`）。
+1. `ls docs/decisions` 取最大编号加一（4 位递增编号）。
 2. 复制最近一条 ADR 的结构，写清五段；「代价」写真实维护成本，「复审条件」写可观察的触发条件。
 3. 替代旧决策时：旧文件只改状态行（如 `- 状态：被 NNNN 替代（YYYY-MM）`）并互加链接，正文保留。
 4. 在 `docs/decisions/README.md` 表格末尾加 `| [NNNN](NNNN-slug.md) | 决策标题 |`。

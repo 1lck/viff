@@ -1,6 +1,6 @@
 # Viff 产品与技术设计草案
 
-版本：0.1；更新：2026-11-05；状态：设计基线，Git 工作流主体已实现并随 v0.1.2 发布，P2/P3 项尚未完成。
+版本：0.4；更新：2026-12-29；状态：设计基线（随 v0.4.14 持续演进），Git 与 Subversion 日常工作流、LFS 状态与按需统计、内置多标签终端、常见文件预览、工作树文本编辑、可编辑冲突结果栏与 Base 栏、内置 AskPass 及只读 SSH 远程仓库均已实现。
 
 本文面向长期开发与维护者。已确认的需求是：完整 Git 客户端、以 Rebased 为 UI 参照、低内存、跨平台；冲突三栏对照并可在应用内编辑合并结果（见 [0051](decisions/0051-editable-conflict-result.md)），代码也可以交给用户的外部 AI 工具修改。Git 之外另有项目浏览（[0024](decisions/0024-file-browser.md)，工作树文本可显式进入编辑模式，见 [0042](decisions/0042-in-app-editing.md)）、中英双语界面（[0026](decisions/0026-i18n.md)）与可选的提交说明生成（[0027](decisions/0027-ai-commit-message.md)）。以下架构、阶段和性能预算均为建议，不代表已验证能力或交付承诺。Viff 暂以当前目录名命名。
 
@@ -14,18 +14,18 @@
 | 历史查看     | 提交图、分支与标签标记、作者/日期/路径/消息筛选、提交详情、提交与分支比较                 | P1                          |
 | 文件查看     | 文件历史、指定版本内容、blame、复制路径/提交 ID、在外部打开                               | P1；blame 已实现（0007）    |
 | Diff         | 双栏/统一视图、行内差异、语法高亮、上下文展开、同步滚动、搜索与复制、空白差异选项         | P1                          |
-| 特殊差异     | 重命名、文件模式、符号链接、二进制说明、图片对比与超大文件受限预览                        | 基础识别 P1；图片已实现    |
-| 工作区与提交 | 未跟踪/已修改/已暂存列表；文件、块、行级暂存与取消暂存；commit、amend、丢弃修改、补丁创建与应用 | P1；行级 P2                 |
-| 分支与标签   | 创建、切换、重命名、删除分支；上游设置；创建、查看、删除标签                              | P1                          |
-| 远程         | remote 管理、fetch/prune、pull 的 merge/rebase 选择、push、推送标签、受保护的强制推送入口 | P1；高级选项 P2             |
-| 历史操作     | merge、rebase、交互式 rebase 的重排/squash/fixup/reword/drop、cherry-pick、revert、reset  | P2                          |
-| 暂存与恢复   | stash 创建/查看/apply/pop/drop、reflog 查看与从历史位置创建恢复分支                       | P2                          |
-| 冲突         | 仓库提示、文件分类、文本冲突块定位、双方版本只读查看、中间结果栏可编辑、外部修改刷新              | P1 识别；P2 完整流程        |
+| 特殊差异     | 重命名、文件模式、符号链接、二进制说明、图片/Markdown/表格预览与超大文件受限预览          | 基础识别 P1；图片与常见预览已实现（0061） |
+| 工作区与提交 | 未跟踪/已修改/已暂存列表；文件、块、行级暂存与取消暂存；勾选文件直提；commit、amend、丢弃修改、补丁创建与应用 | P1/P2 已实现（0009、0050）  |
+| 分支与标签   | 创建、切换、重命名、删除分支；目录树分组与搜索；上游设置；创建、查看、删除标签            | P1 已实现（0060）           |
+| 远程         | remote 管理、fetch/prune、pull 的 merge/rebase 选择、push、推送标签、受保护的强制推送入口 | P1/P2 已实现（0014、0015）  |
+| 历史操作     | merge、rebase、交互式 rebase 的重排/squash/fixup/reword/drop、cherry-pick、revert、reset  | P2 已实现（0011）           |
+| 暂存与恢复   | stash 创建/查看/apply/pop/drop（含日志图展示）、reflog 查看与会话内撤销                   | P2 已实现（0030、0056）     |
+| 冲突         | 仓库提示、文件分类、文本冲突块定位、双方版本与 Base 共同祖先只读对照、中间结果栏可编辑、外部修改刷新 | P1/P2 已实现（0051、0062）  |
 | 操作状态     | 进度、错误与输出摘要、取消适用任务、continue/skip/abort 的按状态入口、重启后恢复展示      | 各操作同步交付              |
-| 扩展仓库     | worktree 创建/删除/切换；submodule 状态、更新与同步；LFS 状态与依赖缺失提示             | worktree 已实现（0012）；submodule 已实现（0010）；LFS P3 |
-| 桌面设置     | 深浅主题、界面字体/缩放、快捷键、面板比例、Git 路径、外部工具、可配置自动 fetch               | P1 基础；逐步补全           |
-| Git 兼容     | 继承用户 Git 配置、credential helper、SSH agent、hooks 和签名工具，显示失败与交互等待     | P1 基础；发布前完成兼容矩阵 |
-| 内置终端     | 当前仓库的本地 shell 工具窗：滚动回看、选择复制、粘贴、缩放、重启；不含 SSH、多标签与鼠标上报 | P3（[0028](decisions/0028-integrated-terminal.md)） |
+| 扩展仓库     | worktree 创建/删除/切换；submodule 状态、更新与同步；LFS 规则检测与按需统计               | 已实现（0010、0012、0031、0047） |
+| 桌面设置     | 深浅主题、界面字体/字号、快捷键、面板比例、Git/SVN 路径、外部工具、可配置自动 fetch       | 基础已实现（0002、0058）；逐步补全 |
+| Git 兼容     | 继承用户 Git 配置、credential helper、SSH/HTTPS AskPass、hooks 和签名工具，显示失败与等待 | 已实现（0016、0054、0057）  |
+| 内置终端     | 当前仓库的本地多标签 shell 工具窗：滚动回看、选择复制、粘贴、清屏、重启；不含鼠标上报     | P3 已实现（[0028](decisions/0028-integrated-terminal.md)、[0053](decisions/0053-terminal-tabs.md)） |
 
 P3 仍属于目标范围，不能在未交付时宣称已完整支持。第一版不做 IDE、语言服务、全项目代码索引（不建持久化索引；按需内容搜索见 [0037](decisions/0037-content-search.md)）、插件市场、内置 AI 编码助手（可选的提交说明生成除外，见 [0027](decisions/0027-ai-commit-message.md)）、托管平台 PR/Issue 工作台；内置终端是本地 shell 工具窗，不是 IDE 的终端替代品，边界见 [0028](decisions/0028-integrated-terminal.md)。工作树纯文本文件与冲突页签的合并结果可以在应用内显式编辑（[0042](decisions/0042-in-app-editing.md)、[0051](decisions/0051-editable-conflict-result.md)），但 diff、历史版本仍只读，也不提供补全、跳转定义、多光标或格式化。提交消息和 rebase 计划的编辑属于 Git 操作。应用内不提供自动 AI 修复；左右版本接受按钮只写入结果栏的缓冲区，保存后才落盘。
 
@@ -61,23 +61,31 @@ flowchart TB
 
 图中的箭头表示运行时调用或数据通知；源码依赖由应用层定义的小接口约束，具体适配器在启动入口组装。初期使用单 Go module 和模块化单体，不创建微服务、通用消息总线或自研组件框架。
 
-自 Subversion 支持起，`app` 不再直接依赖具体适配器，而是依赖 `internal/vcs` 里的契约：依赖方向为 `ui → app → vcs → domain`，`gitcli` 与 `svncli` 都实现 `vcs` 的接口，`cmd/viff` 探测仓库类型后选择后端。`internal/vcs` 只依赖 `domain` 与标准库，不导入 Viva、不起子进程、也不读 `.git`/`.svn`。详见 [0025](decisions/0025-svn-support.md)。
+自 Subversion 支持起，多后端共用能力收敛到 `internal/vcs` 契约：主干依赖方向为 `ui → app → vcs → domain`，`gitcli` 与 `svncli` 都实现 `vcs` 的接口并由 `cmd/viff` 装配（`app` 仅对 LFS、按需搜索、AskPass 等 Git 专有扩展及过渡期类型别名直接引用 `gitcli`，绝不导入 `svncli`）。`internal/vcs` 只依赖 `domain` 与标准库，不导入 Viva、不起子进程、也不读 `.git`/`.svn`。详见 [0025](decisions/0025-svn-support.md)。
 
-| 建议目录            | 职责                                           | 依赖约束                       |
+| 目录                | 职责                                           | 依赖约束                       |
 | ------------------- | ---------------------------------------------- | ------------------------------ |
-| `cmd/viff`          | 启动、依赖组装、退出与资源回收                 | 不承载 Git 业务规则            |
+| `cmd/viff`          | 启动、依赖组装、退出与资源回收                 | 不承载版本控制业务规则         |
+| `cmd/brandassets`   | 品牌图标多尺寸与圆角底板生成工具               | 构建期工具，不进入运行时       |
 | `internal/domain`   | 仓库身份、引用、提交、差异、冲突、操作状态     | 不导入 Viva，不启动进程        |
 | `internal/vcs`      | 后端契约：必备接口、可选能力、共享值类型与错误分类 | 只依赖 `domain` 与标准库，不导入 Viva，不起进程，不读 `.git`/`.svn` |
 | `internal/i18n`     | 界面文案表、语言枚举与缺失回退                 | 零依赖，不导入 Viva / domain   |
+| `internal/version`  | 构建期注入的版本、提交与构建日期标识           | 零内部依赖                     |
 | `internal/ai`       | 提交信息的模型调用与 Git 上下文组装            | 零内部依赖，只出网到配置端点   |
-| `internal/app`      | 用例、查询、命令、调度、状态版本、缓存失效     | 通过窄接口访问外部资源         |
-| `internal/gitcli`   | 参数构造、机器输出解析、进程生命周期、能力检测 | 不返回 UI 节点，不直接更新 UI  |
-| `internal/ui`       | Viva 视图、视图模型、主题、可复用交互组件      | 不拼接 Git 命令，不读取 `.git` |
-| `internal/platform` | 平台文件事件、外部打开、路径、窗口集成         | OS 差异集中于平台文件          |
+| `internal/app`      | 用例、查询、命令、调度、状态版本、缓存失效     | 多后端契约走 `vcs`（Git 专有扩展用 `gitcli`），不导入 `svncli` |
+| `internal/gitcli`   | Git 参数构造、机器输出解析、进程生命周期、探测 | 实现 `vcs`，不返回 UI 节点     |
+| `internal/svncli`   | Subversion 参数构造、XML 解析与进程生命周期    | 实现 `vcs`，不被 `app`/`ui` 直接导入 |
+| `internal/ui`       | Viva 视图、视图模型、主题、可复用交互组件      | 不拼接 Git/SVN 命令，不读 `.git`/`.svn` |
+| `internal/platform` | 平台文件事件、PTY、字体注册、外部打开与窗口集成 | OS 差异集中于平台文件          |
+| `internal/process`  | 子进程平台属性（隐藏控制台与进程树回收）       | 非终端后台子进程经过它（PTY 与外部编辑器除外） |
+| `internal/wslpath`  | `\\wsl.localhost` 与 Linux 路径纯词法转换      | 零内部依赖，不起进程，不碰文件系统 |
+| `internal/sshpath`  | `ssh://` 远程仓库标识与服务器路径纯词法转换    | 零内部依赖，不起进程，不碰文件系统 |
 | `internal/storage`  | 设置、迁移、缓存和日志配额                     | 不保存另一份权威 Git 状态      |
-| `testdata`          | 小型确定性仓库生成输入、视觉场景               | 不提交大仓库与用户数据         |
+| `internal/updater`  | GitHub Releases 更新检查、校验与安装器替换     | 不引入第三方更新框架，仅依赖标准库、`process` 与 `x/sys`（Windows），不导入 Viva |
+| `internal/observability` | 结构化事件日志、崩溃记录、脱敏与内存环    | 脱敏先于落盘                   |
+| `internal/diagnostics`   | 诊断包组装与兜底脱敏                      | 不含仓库内容、凭据、令牌       |
 
-这些是实现时的目录建议，本次只创建文档。接口围绕实际用例划分，避免一个覆盖所有 Git 命令的巨型接口，也不为每个结构体创建接口。领域层保留可测试的状态规则即可，不建设泛化的领域框架。
+接口围绕实际用例划分，避免一个覆盖所有 Git 命令的巨型接口，也不为每个结构体创建接口。领域层保留可测试的状态规则即可，不建设泛化的领域框架。
 
 **官方 Git CLI 是首选执行引擎。** 这样可以沿用用户的认证、签名和 hooks 环境；仍需逐项验证 GUI 启动环境与终端的差异。第一阶段发现并允许配置系统 Git，记录版本和能力；最低支持版本在兼容测试后固定。是否随安装包分发 Git 单独决策，不能宣称当前架构无需外部依赖。
 

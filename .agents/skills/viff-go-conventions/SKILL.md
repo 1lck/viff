@@ -19,16 +19,16 @@ metadata:
 1. `AGENTS.md` 的「目录与依赖方向」「代码规则」「常用命令」：全局硬约束只在那里定义，本 skill 不重复。
 2. `docs/design.md` 的架构小节与「低内存来自受控的数据生命周期」表。
 3. 改动触及已采纳取舍时，读对应 `docs/decisions/NNNN-*.md` 的「代价」与「复审条件」。
-4. `go.mod`：模块 `viff`、Go 1.27.3、直接依赖只有 `github.com/vivaui/viva`。
-5. 参考实现：`internal/app/workspace.go`（线程模型）、`internal/app/repo.go`（代次与写锁）、`internal/gitcli/runner.go`（进程）、`internal/process/doc.go`（平台差异）。
+4. `go.mod`：模块 `viff`、Go 1.27.3、直接依赖为 `github.com/vivaui/viva`、`github.com/creack/pty` 与 `golang.org/x/sys`。
+5. 参考实现：`internal/app/workspace.go`（线程模型）、`internal/app/repo.go`（代次与写锁）、`internal/vcs/backend.go`（后端契约）、`internal/gitcli/runner.go`（进程）、`internal/process/doc.go`（平台差异）。
 
 ## 必须遵守
 
 - 门槛由 CI 执行：quality job 跑 `gofmt -l`、`go mod verify`、`go mod tidy -diff`，测试分片跑 `go vet -tags 'vivahead litheaudit' ./...`（见 `.github/workflows/ci.yml`）。改完本地按 `AGENTS.md`「常用命令」跑。
-- 依赖方向只从外向内：`ui → app → {domain, storage, gitcli, platform, process, observability, diagnostics}`。`domain`、`app`、`gitcli`、`storage`、`process` 不得导入 `github.com/vivaui/viva`；Viva 类型留在 `internal/ui`。
+- 依赖方向只从外向内：`ui → {app, domain, vcs, i18n, ai, platform, platform/pty, storage, version, wslpath, sshpath}`（`dialogs.go`/`lfs.go`/`askpass.go` 另有少量 `gitcli` 值类型/别名引用），`app → {vcs, domain, gitcli, storage, updater, observability, diagnostics, i18n, ai, version, wslpath, sshpath}`（多后端契约走 `vcs`，不导入 `svncli`）；`{gitcli, svncli, platform, updater} → process`。`internal/` 下除 `internal/ui` 外的所有包不得导入 `github.com/vivaui/viva`（入口 `cmd/viff`、构建工具 `cmd/brandassets`/`tools/genicons` 与品牌图标包 `assets/branding` 除外）。
 - `internal/ui` 里的例外保持最小：只有打开/初始化对话框的 `.git` 存在性判断和设置里的 `exec.LookPath` 可用性检查，不要扩散成第二套 Git 层。
-- 外部资源经组合根注入：`cmd/viff/main.go` 构造 `&gitcli.Runner{Path: settings.GitPath}` 传给 `vapp.NewWorkspace`，文件监听经 `Workspace.Watch` 接到 `platform.Watch`。不为每个结构体造接口；`Workspace.Watcher`（只要 `Close`）是「需要关闭语义」的窄接口范例。
-- 错误包装用 `fmt.Errorf("...: %w", err)` 并保留 `errors.Is/As` 链；分类沿用 `internal/gitcli/runner.go` 的 `ErrorKind` 与 `KindOf`，不要用 `strings.Contains(err.Error(), ...)` 判断。用户可见错误附带稳定错误码：`gitcli.CodeOf(err)`，通知走 `Workspace.NotifyError`。
+- 外部资源经组合根注入：`cmd/viff/main.go` 构造 `&gitcli.Runner` 与 `&svncli.Runner` 并经 `ws.SetBackends` 接入 `vapp.NewWorkspace`，文件监听经 `Workspace.Watch` 接到 `platform.Watch`。不为每个结构体造接口；`Workspace.Watcher`（只要 `Close`）是「需要关闭语义」的窄接口范例。
+- 错误包装用 `fmt.Errorf("...: %w", err)` 并保留 `errors.Is/As` 链；分类沿用 `internal/vcs/errors.go` 的 `ErrorKind` 与 `KindOf`，不要用 `strings.Contains(err.Error(), ...)` 判断。用户可见错误附带稳定错误码：`vcs.CodeOf(err)`（或 `gitcli.CodeOf`），通知走 `Workspace.NotifyError`。
 - `context` 沿调用链传递：后台任务用 `context.WithCancel`（`Workspace.startTask`），刷新用 `context.WithTimeout` 限时（`Refresh` 为 2 分钟）。读结果带代次/序号（`RepoState.Gen`、`statusSeq`），过期结果在 `post` 回主线程后直接丢弃。
 - 线程模型固定：`Workspace`/`RepoState` 只在 UI 线程读写；goroutine 只调用 Git，再把闭包交给 `Workspace.post`，由 `Drain` 应用。`setProgress` 也必须走 `post`。
 - 写操作串行：`Workspace.Run` 的写任务取 `writeLock(repo)`（按 `CommonDir`），`RunOptions.Read` 是已有的跳过锁开关（当前调用点都是写命令；只读查询走各自的后台刷新，不要塞进 `Run`）。写任务结束后无论成败都 `Refresh(true)` 重查 Git。
