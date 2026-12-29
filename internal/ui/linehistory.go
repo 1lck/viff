@@ -20,15 +20,21 @@ func (w *Window) openLineHistoryDialog(rev vcs.Revision, path string, startLine,
 	sel := -1
 	listScroll := &scroller{}
 	patchScroll := &scroller{}
+	var dlg *dialog
 
-	w.ws.LineHistory(rev, path, startLine, endLine, func(list []domain.LineHistoryEntry, err error) {
+	cancelQuery := w.ws.LineHistory(rev, path, startLine, endLine, func(list []domain.LineHistoryEntry, err error) {
 		entries, loading, loadErr = list, false, err
 		if err == nil && len(list) > 0 {
 			sel = 0
+			if dlg != nil && w.dialog == dlg {
+				dlg.focus = idLineHistoryList
+				dlg.focused = false
+			}
 		}
 	})
 
 	revealInLog := func() {
+		cancelQuery()
 		if sel < 0 || sel >= len(entries) {
 			return
 		}
@@ -37,6 +43,7 @@ func (w *Window) openLineHistoryDialog(rev vcs.Revision, path string, startLine,
 		w.showInLog(hash)
 	}
 	openCommitDiff := func() {
+		cancelQuery()
 		if sel < 0 || sel >= len(entries) {
 			return
 		}
@@ -63,11 +70,13 @@ func (w *Window) openLineHistoryDialog(rev vcs.Revision, path string, startLine,
 		title = w.t(i18n.LineHistoryTitleSingle, path, startLine)
 	}
 
-	w.openDialog(&dialog{
-		title: title,
-		ok:    w.t(i18n.LineHistoryShowInLog),
-		extra: w.t(i18n.LineHistoryOpenDiff),
-		width: 820,
+	dlg = &dialog{
+		title:         title,
+		ok:            w.t(i18n.LineHistoryShowInLog),
+		extra:         w.t(i18n.LineHistoryOpenDiff),
+		extraDisabled: func() bool { return sel < 0 || sel >= len(entries) },
+		width:         820,
+		onCancel:      cancelQuery,
 		onExtra: func() {
 			openCommitDiff()
 		},
@@ -80,7 +89,8 @@ func (w *Window) openLineHistoryDialog(rev vcs.Revision, path string, startLine,
 					w.p.textCenter(w.t(i18n.LineHistoryLoading), inner, w.uiFont, regular, w.pal.TextSecond)
 					return
 				case loadErr != nil:
-					w.p.textCenter(w.ws.ErrorText(loadErr), inner, w.uiFont, regular, w.pal.Error)
+					msg := strings.ReplaceAll(strings.TrimSpace(w.ws.ErrorText(loadErr)), "\n", "  ")
+					w.p.textCenter(msg, inner, w.uiFont, regular, w.pal.Error)
 					return
 				case len(entries) == 0:
 					w.p.textCenter(w.t(i18n.LineHistoryEmpty), inner, w.uiFont, regular, w.pal.TextSecond)
@@ -197,5 +207,6 @@ func (w *Window) openLineHistoryDialog(rev vcs.Revision, path string, startLine,
 		},
 		okDisabled: func() bool { return sel < 0 || sel >= len(entries) },
 		onOK:       func() bool { revealInLog(); return true },
-	})
+	}
+	w.openDialog(dlg)
 }

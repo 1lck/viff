@@ -425,12 +425,16 @@ func (w *Window) showInLog(hash string) {
 	// when it starts outside the filtered history. The pending reveal selects
 	// it once the reload arrives. Give up when the filter cannot change or the
 	// commit is still missing, so a later reload does not re-apply the search.
-	if rs.Log.Filter.Text == hash || v.revealTries >= 2 {
+	if (rs.Log.Filter.Text == hash && rs.Log.Filter.Pickaxe == vapp.PickaxeNone) || v.revealTries >= 2 {
 		v.reveal, v.revealGen, v.revealTries = "", 0, 0
 		return
 	}
 	v.reveal, v.revealGen = hash, rs.Log.Gen
 	v.revealTries++
 	setText(v.search, hash)
-	w.applyLogText()
+	f := rs.Log.Filter
+	f.Text = hash
+	f.Pickaxe = vapp.PickaxeNone
+	v.queryAt = 0
+	w.ws.SetLogFilter(f)
 }

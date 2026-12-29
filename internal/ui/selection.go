@@ -366,6 +366,9 @@ func (t *diffTab) selectedLineRange() (rev vcs.Revision, path string, startLine,
 		}
 		if t.src.Working {
 			if oldSide {
+				if t.src.Area == domain.AreaUntracked {
+					return vcs.Revision{}, "", false
+				}
 				p := t.src.Path
 				if t.src.OldPath != "" {
 					p = t.src.OldPath
@@ -391,7 +394,7 @@ func (t *diffTab) selectedLineRange() (rev vcs.Revision, path string, startLine,
 			return vcs.RevCommit(t.src.Parent), p, p != ""
 		}
 		if t.src.Commit == "" {
-			return vcs.Revision{}, "", false
+			return vcs.RevWorktree, t.src.Path, t.src.Path != ""
 		}
 		return vcs.RevCommit(t.src.Commit), t.src.Path, t.src.Path != ""
 	}

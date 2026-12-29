@@ -25,7 +25,23 @@ func TestLineHistoryFollowsShiftsRenamesAndWorkingTreeOffsets(t *testing.T) {
 	}, "\n"))
 	tr.commitAll("Create calc.Add")
 
-	// Commit 2: prepend lines above Add and evolve Add's body.
+	// Commit 2: prepend lines above Add and evolve Add's body (including a
+	// comment starting with "-- a/bogus.go" that becomes "--- a/bogus.go" when
+	// deleted, verifying parsePatchPaths stops at "@@ ").
+	tr.write("calc.go", strings.Join([]string{
+		"package calc",
+		"",
+		"// Header doc line 1",
+		"// Header doc line 2",
+		"",
+		"func Add(a, b int) int {",
+		"-- a/bogus.go",
+		"\treturn a + b",
+		"}",
+		"",
+	}, "\n"))
+	tr.commitAll("Add bogus marker line")
+
 	tr.write("calc.go", strings.Join([]string{
 		"package calc",
 		"",
@@ -39,6 +55,11 @@ func TestLineHistoryFollowsShiftsRenamesAndWorkingTreeOffsets(t *testing.T) {
 		"",
 	}, "\n"))
 	tr.commitAll("Refactor Add with sum variable")
+
+	// Enable diff.mnemonicPrefix and diff.noprefix in repo config to ensure
+	// LineHistory forces a/ and b/ prefixes and still recovers pre-rename paths.
+	tr.git("config", "diff.mnemonicPrefix", "true")
+	tr.git("config", "diff.noprefix", "true")
 
 	// Commit 3: rename calc.go -> math/add.go without changing Add.
 	if err := os.MkdirAll(filepath.Join(tr.dir, "math"), 0o755); err != nil {
@@ -84,6 +105,9 @@ func TestLineHistoryFollowsShiftsRenamesAndWorkingTreeOffsets(t *testing.T) {
 	}
 	if entries[0].Commit.Subject != "Refactor Add with sum variable" {
 		t.Fatalf("entries[0].Subject = %q, want Refactor Add with sum variable", entries[0].Commit.Subject)
+	}
+	if entries[0].Path != "calc.go" {
+		t.Fatalf("entries[0].Path = %q, want pre-rename 'calc.go'", entries[0].Path)
 	}
 	last := entries[len(entries)-1]
 	if last.Commit.Subject != "Create calc.Add" {

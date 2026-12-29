@@ -48,7 +48,7 @@ func (r *Runner) LineHistory(ctx context.Context, repo domain.Repo, rev vcs.Revi
 		if err != nil {
 			return nil, fmt.Errorf("line history read HEAD: %w", err)
 		}
-		if !headContent.Exists || headContent.Binary || headContent.Submodule {
+		if !headContent.Exists || headContent.Binary || headContent.TooLarge || headContent.Submodule {
 			return nil, nil
 		}
 		headLines := splitTextLines(headContent.Data)
@@ -59,7 +59,7 @@ func (r *Runner) LineHistory(ctx context.Context, repo domain.Repo, rev vcs.Revi
 		if err != nil {
 			return nil, fmt.Errorf("line history read current: %w", err)
 		}
-		if curContent.Exists && !curContent.Binary && !bytes.Equal(curContent.Data, headContent.Data) {
+		if curContent.Exists && !curContent.Binary && !curContent.TooLarge && !bytes.Equal(curContent.Data, headContent.Data) {
 			curLines := splitTextLines(curContent.Data)
 			var ok bool
 			startLine, endLine, ok = mapLineRangeToBase(headLines, curLines, startLine, endLine)
@@ -72,11 +72,14 @@ func (r *Runner) LineHistory(ctx context.Context, repo domain.Repo, rev vcs.Revi
 		}
 		targetRev = "HEAD"
 	} else {
+		if strings.HasPrefix(targetRev, "-") {
+			return nil, fmt.Errorf("line history: invalid revision %q", targetRev)
+		}
 		revContent, err := r.Read(ctx, repo, vcs.RevCommit(targetRev), cleanPath)
 		if err != nil {
 			return nil, fmt.Errorf("line history read revision: %w", err)
 		}
-		if !revContent.Exists || revContent.Binary || revContent.Submodule {
+		if !revContent.Exists || revContent.Binary || revContent.TooLarge || revContent.Submodule {
 			return nil, nil
 		}
 		revLines := splitTextLines(revContent.Data)
@@ -89,7 +92,13 @@ func (r *Runner) LineHistory(ctx context.Context, repo domain.Repo, rev vcs.Revi
 
 	headerFmt := "%x1e" + strings.TrimSuffix(logFormat, "%x1e") + "%x1d"
 	rangeArg := fmt.Sprintf("-L%d,%d:%s", startLine, endLine, cleanPath)
-	out, err := r.Run(ctx, repo.Root, "log", "-n", strconv.Itoa(limit), "--no-show-signature", "--format="+headerFmt, rangeArg, targetRev)
+	out, err := r.Run(
+		ctx, repo.Root,
+		"log", "-n", strconv.Itoa(limit),
+		"--no-show-signature", "--no-ext-diff", "--no-textconv",
+		"--src-prefix=a/", "--dst-prefix=b/",
+		"--format="+headerFmt, rangeArg, targetRev,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
@@ -230,15 +239,24 @@ func parsePatchPaths(patchText, fallback string) (curPath, oldPath string) {
 	curPath = fallback
 	for _, line := range strings.Split(patchText, "\n") {
 		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, "@@ ") || line == "@@" {
+			break
+		}
 		switch {
+		case strings.HasPrefix(line, "rename from "):
+			if p := strings.TrimPrefix(line, "rename from "); p != "" {
+				oldPath = p
+			}
+		case strings.HasPrefix(line, "rename to "):
+			if p := strings.TrimPrefix(line, "rename to "); p != "" {
+				curPath = p
+			}
 		case strings.HasPrefix(line, "--- a/"):
-			p := strings.TrimPrefix(line, "--- a/")
-			if p != "" {
+			if p := strings.TrimPrefix(line, "--- a/"); p != "" {
 				oldPath = p
 			}
 		case strings.HasPrefix(line, "+++ b/"):
-			p := strings.TrimPrefix(line, "+++ b/")
-			if p != "" {
+			if p := strings.TrimPrefix(line, "+++ b/"); p != "" {
 				curPath = p
 			}
 		}

@@ -11,21 +11,30 @@ import (
 // LineHistory traces the commit-by-commit evolution of the 1-based inclusive
 // line range [startLine, endLine] of path at rev in the background and delivers
 // the result on the UI thread if the active repository session has not changed.
-func (w *Workspace) LineHistory(rev vcs.Revision, path string, startLine, endLine int, done func([]domain.LineHistoryEntry, error)) {
+// The returned CancelFunc stops the in-flight Git query when the caller closes
+// its view.
+func (w *Workspace) LineHistory(rev vcs.Revision, path string, startLine, endLine int, done func([]domain.LineHistoryEntry, error)) context.CancelFunc {
 	rs := w.Repo
 	if rs == nil {
-		return
+		return func() {}
 	}
 	lh := w.Caps.LineHistory
 	if lh == nil {
 		done(nil, ErrUnsupported)
-		return
+		return func() {}
 	}
 	repo := rs.Repo
+	parent := w.lifetime
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, time.Minute)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		entries, err := lh.LineHistory(ctx, repo, rev, path, startLine, endLine, 100)
+		if ctx.Err() == context.Canceled {
+			return
+		}
 		w.post(func() {
 			if w.Repo != rs {
 				return
@@ -33,4 +42,5 @@ func (w *Workspace) LineHistory(rev vcs.Revision, path string, startLine, endLin
 			done(entries, err)
 		})
 	}()
+	return cancel
 }

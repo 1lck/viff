@@ -104,5 +104,18 @@ func TestHeadlessLineHistoryDialogAndPickaxeSearch(t *testing.T) {
 	if f.ws.Repo.Log.Filter.Pickaxe != vapp.PickaxeRegex || len(f.ws.Repo.Log.Commits) != 2 {
 		t.Fatalf("PickaxeRegex in zh-CN commits = %+v", f.ws.Repo.Log.Commits)
 	}
+
+	// Regression: invoking showInLog while Pickaxe mode (-S / -G) is active for a
+	// commit excluded by that pickaxe query must reset Pickaxe to PickaxeNone and
+	// reveal the requested commit rather than leaving the Log blank.
+	msgOnlyHash := strings.TrimSpace(f.git("rev-parse", "HEAD~1"))
+	f.win.showInLog(msgOnlyHash)
+	f.settle()
+	if f.ws.Repo.Log.Filter.Pickaxe != vapp.PickaxeNone {
+		t.Fatalf("showInLog left Pickaxe = %v, want PickaxeNone", f.ws.Repo.Log.Filter.Pickaxe)
+	}
+	if f.win.lg.cursor != msgOnlyHash {
+		t.Fatalf("showInLog cursor = %q, want %q", f.win.lg.cursor, msgOnlyHash)
+	}
 	f.assertIdle()
 }
