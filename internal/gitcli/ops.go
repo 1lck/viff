@@ -469,6 +469,34 @@ func (r *Runner) StashPush(ctx context.Context, repo domain.Repo, message string
 	return r.write(ctx, repo, args...)
 }
 
+// StashPushPaths stashes only the specified repository-relative paths via a
+// NUL-delimited literal pathspec stream on stdin. When paths is empty it falls
+// back to StashPush for the entire working tree.
+func (r *Runner) StashPushPaths(ctx context.Context, repo domain.Repo, message string, untracked, keepIndex bool, paths []string) error {
+	var clean []string
+	seen := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		if p != "" && !seen[p] {
+			seen[p] = true
+			clean = append(clean, p)
+		}
+	}
+	if len(clean) == 0 {
+		return r.StashPush(ctx, repo, message, untracked, keepIndex)
+	}
+	args := []string{"stash", "push"}
+	if message != "" {
+		args = append(args, "-m", message)
+	}
+	if untracked {
+		args = append(args, "--include-untracked")
+	}
+	if keepIndex {
+		args = append(args, "--keep-index")
+	}
+	return r.writePaths(ctx, repo, args, clean)
+}
+
 // StashApply applies (or pops) a stash entry.
 func (r *Runner) StashApply(ctx context.Context, repo domain.Repo, ref string, pop, index bool) (Output, error) {
 	verb := "apply"

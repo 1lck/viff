@@ -14,6 +14,7 @@ import (
 	"viff/internal/i18n"
 	"viff/internal/observability"
 	"viff/internal/sshpath"
+	"viff/internal/storage"
 )
 
 // RepoState is everything known about the open repository. Each field is
@@ -35,6 +36,7 @@ type RepoState struct {
 	Refs         []domain.Ref
 	Remotes      []domain.Remote
 	Stashes      []domain.Stash
+	Shelf        []storage.ShelfSummary
 	RefsLoaded   bool
 	// RemoteHeads maps a remote to the branch its HEAD points at, the default
 	// branch a pull request targets. Git writes refs/remotes/<remote>/HEAD; a
@@ -182,6 +184,7 @@ func (w *Workspace) setRepo(repo domain.Repo) {
 	w.nextGen++
 	w.Repo = &RepoState{Repo: repo, Gen: w.nextGen, rootKey: root}
 	w.restoreRepoSession(w.Repo)
+	w.reloadShelfState()
 	if scan := w.lfsScans[root]; scan != nil && scan.unconfirmed {
 		w.Repo.LFSStats.Status, w.Repo.LFSStats.Code = LFSStatsFailed, gitcli.CodeOf(gitcli.ErrLFSReapUnconfirmed)
 	}

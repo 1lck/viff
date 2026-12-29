@@ -70,3 +70,4 @@
 | [0064](0064-wsl-terminal-and-ripgrep.md) | WSL 仓库的发行版终端直通与 ripgrep 搜索 |
 | [0065](0065-repo-session-and-svn-offline-cache.md) | 有界仓库会话缓存、日志分支去抖复用与 Subversion 离线陈旧态/忽略属性 |
 | [0066](0066-line-history-and-pickaxe-search.md) | 选区行区间演化历史（`git log -L`）与 Pickaxe 差异内容检索（`-S` / `-G`） |
+| [0067](0067-partial-stash-and-local-shelf.md) | 局部路径储藏（Partial Stash）与本地补丁暂存架（Local Shelf） |

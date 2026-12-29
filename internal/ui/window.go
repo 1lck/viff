@@ -105,6 +105,7 @@ type Window struct {
 	ed  editorView
 	lg  logView
 	st  stashView
+	sh  shelfView
 	rf  reflogView
 	con consoleView
 	wel welcomeView
@@ -186,6 +187,7 @@ func New(ws *vapp.Workspace) *Window {
 	w.lg.init()
 	w.wel.init()
 	w.st.sel = -1
+	w.sh.reset()
 	return w
 }
 
@@ -608,6 +610,7 @@ func (w *Window) syncRepo() {
 	w.ed.reset()
 	w.lg.reset()
 	w.st.sel = -1
+	w.sh.reset()
 	w.rf = reflogView{}
 	w.popups = nil
 	w.suspendedDialog = nil

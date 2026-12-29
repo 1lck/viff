@@ -23,6 +23,7 @@ import (
 	"viff/internal/gitcli"
 	"viff/internal/i18n"
 	"viff/internal/observability"
+	"viff/internal/storage"
 	"viff/internal/vcs"
 )
 
@@ -117,6 +118,8 @@ type Workspace struct {
 	// rules the user wrote. Like ChangeLists it is created lazily (prompts.go),
 	// so a workspace that never generates a message keeps it nil.
 	Prompts *PromptManager
+	// shelf is the lazy per-repository local patch-backed shelf store.
+	shelf *storage.ShelfStore
 	// changeListSyncWarned keeps a failing rename sync from notifying on every
 	// status refresh; the next success clears it.
 	changeListSyncWarned bool
@@ -231,6 +234,7 @@ func NewSiblingWorkspace(git Git, source *Workspace, invalidate func()) *Workspa
 	w := newWorkspace(git, source.Settings, invalidate)
 	w.ChangeLists = source.changeLists()
 	w.Prompts = source.prompts()
+	w.shelf = source.shelfStore()
 	w.joinRepositoryCatalog(source.repos.catalog)
 	w.syncRepositoryRoots(source.repos.catalog.store.Repositories)
 	return w

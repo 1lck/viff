@@ -297,6 +297,7 @@ type HistoryWriter interface {
 type StashWriter interface {
 	Stashes(ctx context.Context, repo domain.Repo) ([]domain.Stash, error)
 	StashPush(ctx context.Context, repo domain.Repo, message string, untracked, keepIndex bool) error
+	StashPushPaths(ctx context.Context, repo domain.Repo, message string, untracked, keepIndex bool, paths []string) error
 	StashApply(ctx context.Context, repo domain.Repo, ref string, pop, index bool) (Output, error)
 	StashDrop(ctx context.Context, repo domain.Repo, ref string) error
 	StashBranch(ctx context.Context, repo domain.Repo, branch, ref string) error
