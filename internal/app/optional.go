@@ -127,6 +127,10 @@ func (w *Workspace) Has(feature string) bool {
 		return w.Caps.Properties
 	case "locks":
 		return w.Caps.Locks
+	case "linehistory":
+		return w.Caps.LineHistory != nil
+	case "pickaxe":
+		return w.Caps.PickaxeSearch
 	}
 	return false
 }

@@ -45,12 +45,27 @@ func RevCommit(rev string) Revision { return Revision{Kind: "commit", Rev: rev} 
 // RevStage names one index stage of an unmerged file.
 func RevStage(n int) Revision { return Revision{Kind: "stage", Stage: n} }
 
+// PickaxeMode selects how LogFilter.Text matches history.
+type PickaxeMode uint8
+
+const (
+	// PickaxeNone matches commit messages (and commit hashes in the app layer).
+	PickaxeNone PickaxeMode = iota
+	// PickaxeLiteral matches commits that changed the occurrence count of Text
+	// in diff content (`git log -S`).
+	PickaxeLiteral
+	// PickaxeRegex matches commits whose patch added or removed lines matching
+	// Text as a regular expression (`git log -G`).
+	PickaxeRegex
+)
+
 // LogFilter narrows the log. Empty fields do not filter.
 type LogFilter struct {
 	// Revisions are the starting points; empty means all branches, remote
 	// branches, tags and HEAD.
 	Revisions []string
-	Text      string // matched against messages (and hashes by the caller)
+	Text      string // matched against messages or diff content per Pickaxe
+	Pickaxe   PickaxeMode
 	Author    string
 	Since     time.Time
 	Paths     []string

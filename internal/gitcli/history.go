@@ -23,7 +23,14 @@ const logFormat = "%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%s%x1e"
 func LogArgs(f LogFilter) []string {
 	args := []string{"log", "--date-order", "-z", "--format=" + logFormat, "--no-show-signature"}
 	if f.Text != "" {
-		args = append(args, "--regexp-ignore-case", "--fixed-strings", "--grep="+f.Text)
+		switch f.Pickaxe {
+		case vcs.PickaxeLiteral:
+			args = append(args, "--regexp-ignore-case", "-S"+f.Text)
+		case vcs.PickaxeRegex:
+			args = append(args, "--regexp-ignore-case", "-G"+f.Text)
+		default:
+			args = append(args, "--regexp-ignore-case", "--fixed-strings", "--grep="+f.Text)
+		}
 	}
 	if f.Author != "" {
 		args = append(args, "--regexp-ignore-case", "--author="+f.Author)

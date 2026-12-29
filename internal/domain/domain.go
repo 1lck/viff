@@ -402,3 +402,13 @@ type Worktree struct {
 	Locked   bool
 	Prunable bool
 }
+
+// LineHistoryEntry is one commit step returned by line-range history
+// (`git log -L start,end:path`), paired with the hunk patch that evolved the
+// tracked line range at that revision.
+type LineHistoryEntry struct {
+	Commit  Commit
+	Path    string
+	OldPath string
+	Patch   string
+}

@@ -43,17 +43,34 @@ type LogState struct {
 	pending map[string][]domain.Stash
 }
 
+// PickaxeMode selects how LogFilter.Text matches history.
+type PickaxeMode = vcs.PickaxeMode
+
+const (
+	PickaxeNone    = vcs.PickaxeNone
+	PickaxeLiteral = vcs.PickaxeLiteral
+	PickaxeRegex   = vcs.PickaxeRegex
+)
+
 // LogFilter is the log toolbar's filter.
 type LogFilter struct {
-	Text   string
-	Branch string // "" = all
-	Author string
-	Since  time.Duration // 0 = any time
-	Path   string
+	Text    string
+	Pickaxe PickaxeMode
+	Branch  string // "" = all
+	Author  string
+	Since   time.Duration // 0 = any time
+	Path    string
 }
 
-// Active reports a filter that narrows the log.
+// Active reports whether any filter control differs from the default reset state.
 func (f LogFilter) Active() bool { return f != LogFilter{} }
+
+// narrowed reports whether the filter actually restricts which commits appear.
+// Selecting a non-default Pickaxe mode with an empty query does not narrow the
+// log yet, so stash rows remain visible until Text is entered.
+func (f LogFilter) narrowed() bool {
+	return f.Text != "" || f.Branch != "" || f.Author != "" || f.Since != 0 || f.Path != ""
+}
 
 // Loaded reports a log that was read at least once.
 func (l *LogState) Loaded() bool { return l.loaded }
@@ -155,7 +172,7 @@ func (w *Workspace) ReloadLog() {
 	// A filter narrows the log to matching commits; a stash matches none of
 	// them, and its base may be filtered out, so stashes show only in the full
 	// log.
-	if !l.Filter.Active() {
+	if !l.Filter.narrowed() {
 		l.pending = stashesByBase(rs.Stashes)
 	}
 	l.loaded = true
@@ -191,7 +208,7 @@ func (w *Workspace) LoadMoreLog() {
 			staleAt time.Time
 		)
 		if reader == nil {
-			gf := vcs.LogFilter{Text: filter.Text, Author: filter.Author}
+			gf := vcs.LogFilter{Text: filter.Text, Pickaxe: filter.Pickaxe, Author: filter.Author}
 			if filter.Branch != "" {
 				gf.Revisions = []string{filter.Branch}
 			}
@@ -223,9 +240,9 @@ func (w *Workspace) LoadMoreLog() {
 			reader.Close()
 			reader = nil
 		}
-		// A hash typed in the text filter matches the commit itself as well.
+		// A hash typed in the message text filter matches the commit itself as well.
 		var hashHit *domain.Commit
-		if filter.Text != "" && len(filter.Text) >= 4 && isHex(filter.Text) && firstPage {
+		if filter.Pickaxe == PickaxeNone && filter.Text != "" && len(filter.Text) >= 4 && isHex(filter.Text) && firstPage {
 			if h, e := w.Git.ResolveRef(context.Background(), repo, filter.Text); e == nil && h != "" {
 				if d, e := w.Git.CommitDetail(context.Background(), repo, h); e == nil {
 					c := d.Commit
