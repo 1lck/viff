@@ -22,6 +22,9 @@ func keyChar(e ui.KeyEvent) string {
 
 // globalKey handles named keys nobody else took.
 func (w *Window) globalKey(e ui.KeyEvent) bool {
+	if !w.terminalFocused() && e.Key >= ui.KeyF1 && e.Key <= ui.KeyF12 && w.matchAndRunKeymap(e) {
+		return true
+	}
 	if w.ws.Repo == nil {
 		return false
 	}
@@ -77,22 +80,9 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 	if w.dialog != nil || len(w.popups) > 0 {
 		return false
 	}
-	switch ch {
-	case ",":
-		w.openSettings()
-		return true
-	case "o":
-		if !shift {
-			w.chooseRepoNow()
-			return true
-		}
-		w.openQuickOpen()
-		return true
-	}
 	if w.ws.Repo == nil {
-		return false
+		return w.matchAndRunKeymap(e)
 	}
-	rs := w.repo()
 	if t := w.ed.cur(); t != nil && t.filePreviewActive() && w.focused(idPreviewBody) && !shift && !alt {
 		switch ch {
 		case "a":
@@ -111,20 +101,11 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 			return false
 		}
 	}
+	if w.matchAndRunKeymap(e) {
+		return true
+	}
 	switch {
-	case ch == "k" && shift:
-		w.openPush()
-	case ch == "k":
-		w.focusCommit()
-	case ch == "t":
-		if len(rs.Remotes) > 0 {
-			w.openUpdate()
-		}
-	case ch == "d":
-		w.showDiffForFocus()
-	case ch == "f" && shift:
-		w.openFindInFiles()
-	case ch == "f":
+	case ch == "f" && !shift:
 		if t := w.ed.cur(); t != nil && t.res != nil && !w.focused(idLogTable) && !w.focused(idLogSearch) {
 			w.openDiffSearch()
 		} else {
@@ -164,27 +145,13 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 		if len(w.ed.tabs) > 0 {
 			w.requestCloseTab(w.ed.active)
 		}
-	case ch == "0":
-		w.toggleCommit()
-	case ch == "1":
-		w.toggleProject()
-	case ch == "9":
-		w.toggleGitWindow()
-	case ch == "z" && alt:
-		if len(w.rollbackTargets()) > 0 {
-			w.openRollback()
-		}
-	case ch == "z" && !shift:
+	case ch == "z" && !shift && !alt:
 		// A focused text field keeps Command-Z for its own undo; only the
 		// window outside text editing reverses a repository operation.
 		if _, editing := w.editors[w.c.Focused()]; editing {
 			return false
 		}
 		w.ws.Undo()
-	case ch == "n" && alt:
-		if rs.HasHead() {
-			w.openNewBranch("", rs.HeadLabel())
-		}
 	case ch == "a" && w.focused(idChangesList):
 		for _, r := range w.cm.rows {
 			w.cm.sel[r.key] = true
@@ -236,8 +203,6 @@ func (w *Window) shortcut(e ui.KeyEvent) bool {
 		if n := len(w.ed.tabs); n > 0 {
 			w.ed.activate((w.ed.active + n - 1) % n)
 		}
-	case ch == "r" && !shift:
-		w.ws.RefreshManually()
 	default:
 		return false
 	}

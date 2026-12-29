@@ -342,11 +342,11 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 	}
 	x += actionSize + 2
 	sel := w.selectedEntries()
-	if w.action(idCmRollback, x, y, icons.Revert, w.t(i18n.WorkspaceActionRollback)+"\t⌥⌘Z", actOpts{disabled: w.readOnly() || len(w.rollbackTargets()) == 0}) {
+	if w.action(idCmRollback, x, y, icons.Revert, w.t(i18n.WorkspaceActionRollback)+"\t"+w.actionGlyph(actRollback), actOpts{disabled: w.readOnly() || len(w.rollbackTargets()) == 0}) {
 		w.after(w.openRollback)
 	}
 	x += actionSize + 2
-	if w.action(idCmDiff, x, y, icons.Diff, w.t(i18n.WorkspaceActionShowDiff)+"\t⌘D", actOpts{disabled: len(sel) == 0}) {
+	if w.action(idCmDiff, x, y, icons.Diff, w.t(i18n.WorkspaceActionShowDiff)+"\t"+w.actionGlyph(actShowDiff), actOpts{disabled: len(sel) == 0}) {
 		w.after(func() { w.openSelectedDiff(true) })
 	}
 	x += actionSize + 8
@@ -1373,7 +1373,7 @@ func (w *Window) changesMenu() []item {
 	first := sel[0]
 	full := w.repoPath(first.entry.Path)
 	items := []item{
-		{title: w.t(i18n.WorkspaceActionShowDiff), icon: icons.Diff, shortcut: "⌘D", run: func() { w.showDiff(w.sourceFor(first), true) }},
+		{title: w.t(i18n.WorkspaceActionShowDiff), icon: icons.Diff, shortcut: w.actionGlyph(actShowDiff), run: func() { w.showDiff(w.sourceFor(first), true) }},
 	}
 	if len(sel) == 1 && first.entry.IsSubmodule() {
 		sub := first.entry.Path
@@ -1395,7 +1395,7 @@ func (w *Window) changesMenu() []item {
 		if move := w.changeListMoveItems(sel); len(move) > 0 {
 			items = append(items, item{title: w.t(i18n.WorkspaceMenuMoveToChangeList), icon: icons.Changelist, sub: move})
 		}
-		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: "⌥⌘Z", disabled: len(w.rollbackTargets()) == 0, run: w.openRollback})
+		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: w.actionGlyph(actRollback), disabled: len(w.rollbackTargets()) == 0, run: w.openRollback})
 		if !conflict {
 			selCopy := append([]changeRow(nil), sel...)
 			_, _, shelfDisplay := collectSelectedChangePaths(selCopy)

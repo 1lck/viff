@@ -264,16 +264,16 @@ func (w *Window) paintToolbar(r ui.Rect) {
 	// being shown and doing nothing.
 	separatePush := w.ws.Caps.SeparatePush
 	if separatePush {
-		if w.action(idTbPush, ax, ay, icons.Push, w.t(i18n.ChromeTbPush)+"\t⇧⌘K", actOpts{disabled: readOnly || !rs.HasHead()}) {
+		if w.action(idTbPush, ax, ay, icons.Push, w.t(i18n.ChromeTbPush)+"\t"+w.actionGlyph(actPush), actOpts{disabled: readOnly || !rs.HasHead()}) {
 			w.after(w.openPush)
 		}
 		ax -= actionSize + 4
 	}
-	if w.action(idTbCommit, ax, ay, icons.Commit, w.t(i18n.ChromeTbCommit)+"\t⌘K", actOpts{disabled: readOnly}) {
+	if w.action(idTbCommit, ax, ay, icons.Commit, w.t(i18n.ChromeTbCommit)+"\t"+w.actionGlyph(actCommit), actOpts{disabled: readOnly}) {
 		w.after(w.focusCommit)
 	}
 	ax -= actionSize + 4
-	if w.action(idTbUpdate, ax, ay, icons.Update, w.t(i18n.ChromeTbUpdate)+"\t⌘T", actOpts{disabled: readOnly || len(rs.Remotes) == 0}) {
+	if w.action(idTbUpdate, ax, ay, icons.Update, w.t(i18n.ChromeTbUpdate)+"\t"+w.actionGlyph(actUpdateProject), actOpts{disabled: readOnly || len(rs.Remotes) == 0}) {
 		w.after(w.openUpdate)
 	}
 	if separatePush {
@@ -334,7 +334,10 @@ func (w *Window) taskRunning(prefix string) bool {
 // projectMenu lists recent repositories and the project actions.
 func (w *Window) projectMenu() []item {
 	var out []item
-	out = append(out, item{title: w.t(i18n.ChromeMenuOpen), icon: icons.Open, shortcut: "⌘O", run: w.chooseRepoNow})
+	out = append(out,
+		item{title: w.t(i18n.PaletteMenuOpen), icon: icons.Search, shortcut: w.actionGlyph(actCommandPalette), run: w.openCommandPalette},
+		sep(),
+		item{title: w.t(i18n.ChromeMenuOpen), icon: icons.Open, shortcut: w.actionGlyph(actOpenRepo), run: w.chooseRepoNow})
 	if w.windows != nil {
 		out = append(out, item{title: w.t(i18n.ChromeMenuOpenInNewWindow), icon: icons.Open, run: w.chooseRepoInNewWindow})
 	}
@@ -387,11 +390,11 @@ func (w *Window) projectMenu() []item {
 			undo.run = w.ws.Undo
 		}
 		out = append(out, sep(), undo,
-			item{title: w.t(i18n.ChromeMenuOpenFile), icon: icons.Search, shortcut: "⇧⌘O", run: w.openQuickOpen})
+			item{title: w.t(i18n.ChromeMenuOpenFile), icon: icons.Search, shortcut: w.actionGlyph(actQuickOpen), run: w.openQuickOpen})
 		// Content search is a backend capability; Subversion has no equivalent,
 		// so the entry is absent instead of failing after being pressed.
 		if w.ws.SupportsContentSearch() {
-			out = append(out, item{title: w.t(i18n.SearchMenuFindInFiles), icon: icons.Search, shortcut: "⇧⌘F", run: w.openFindInFiles})
+			out = append(out, item{title: w.t(i18n.SearchMenuFindInFiles), icon: icons.Search, shortcut: w.actionGlyph(actFindInFiles), run: w.openFindInFiles})
 		}
 		isSSH := w.isSSH()
 		out = append(out,
@@ -492,19 +495,19 @@ func (w *Window) paintStripes(left, rightS ui.Rect) {
 	projSelected := w.projectOpen && (!w.leftSplitFallback || w.lastLeftProject)
 	commitSelected := w.commitOpen && (!w.leftSplitFallback || !w.lastLeftProject)
 	y := left.Y + 6
-	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t⌘1", projSelected) {
+	if w.stripeButton(idStripeProject, rect(left.X+5, y, 30, 30), icons.Project, w.t(i18n.ChromeStripeProject)+"\t"+w.actionGlyph(actToggleProject), projSelected) {
 		w.after(w.toggleProject)
 	}
 	y += 36
-	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t⌘0", commitSelected) {
+	if w.stripeButton(idStripeCommit, rect(left.X+5, y, 30, 30), icons.Commit, w.t(i18n.ChromeStripeCommit)+"\t"+w.actionGlyph(actToggleCommit), commitSelected) {
 		w.after(w.toggleCommit)
 	}
 	by := bottom(left) - 36
-	if w.stripeButton(idStripeGit, rect(left.X+5, by, 30, 30), icons.Vcs, w.t(i18n.ChromeStripeGit)+"\t⌘9", w.gitOpen && !w.termOpen) {
+	if w.stripeButton(idStripeGit, rect(left.X+5, by, 30, 30), icons.Vcs, w.t(i18n.ChromeStripeGit)+"\t"+w.actionGlyph(actToggleGit), w.gitOpen && !w.termOpen) {
 		w.after(w.toggleGitWindow)
 	}
 	by -= 36
-	if w.stripeButton(idStripeTerm, rect(left.X+5, by, 30, 30), icons.Shell, w.t(i18n.TermStripe), w.termOpen) {
+	if w.stripeButton(idStripeTerm, rect(left.X+5, by, 30, 30), icons.Shell, w.t(i18n.TermStripe)+"\t"+w.actionGlyph(actToggleTerminal), w.termOpen) {
 		w.after(w.toggleTerminal)
 	}
 	unread := w.nt.unread(w.ws)

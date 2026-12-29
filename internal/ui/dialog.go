@@ -17,11 +17,17 @@ type dialog struct {
 	textarea ui.ID
 	// shortcut, when set, gets Cmd/Ctrl chords while the dialog is open.
 	shortcut func(e ui.KeyEvent) bool
-	title    string
-	width    float32
-	contentH float32
-	body     func(f *form)
-	ok       string
+	// key, when set, gets non-modifier key events before focused controls or
+	// dialog Escape/Enter handling (used while recording a custom shortcut).
+	key func(e ui.KeyEvent) bool
+	// capturing suppresses SetEscapeTarget while a control inside the dialog
+	// owns Escape (e.g. cancelling shortcut recording without closing Settings).
+	capturing func() bool
+	title     string
+	width     float32
+	contentH  float32
+	body      func(f *form)
+	ok        string
 	// okLabel, when set, replaces ok at paint time. Dialogs whose action
 	// depends on live state (the update dialog) change the label without
 	// being reopened. The value must never be empty; openDialog falls back to
@@ -196,7 +202,9 @@ func (w *Window) paintDialog(full ui.Rect) {
 	w.c.HitWithOptions(idDialogPanel, r, d.title, ui.HitOptions{Role: ui.RoleGroup, SkipFocus: true})
 	w.c.PushFocusScope(idDialogPanel)
 	w.c.TrapFocus(idDialogPanel)
-	w.c.SetEscapeTarget(idDialogCancel)
+	if d.capturing == nil || !d.capturing() {
+		w.c.SetEscapeTarget(idDialogCancel)
+	}
 
 	title := rect(r.X+dlgPad, r.Y, r.Width-2*dlgPad-30, 44)
 	w.p.text(d.title, title, w.uiFont, semibold, w.pal.Text)

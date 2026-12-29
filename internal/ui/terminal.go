@@ -357,18 +357,21 @@ func (w *Window) terminalFocused() bool {
 // else falls back to the application, except Control chords that belong to the
 // shell (see terminalOwnsChord).
 func (w *Window) terminalShortcut(e ui.KeyEvent) (ui.EventResult, bool) {
-	if !w.terminalFocused() {
+	if !w.terminalFocused() || w.dialog != nil || len(w.popups) > 0 || e.Release {
 		return ui.EventResult{}, false
+	}
+	handled := ui.EventResult{Handled: true, Repaint: true}
+	if w.terminalInterceptChord(e) {
+		return handled, true
 	}
 	mod := e.Modifiers
 	primary := mod&ui.ModifierMeta != 0
 	if runtime.GOOS != "darwin" {
 		primary = mod&ui.ModifierControl != 0
 	}
-	if !primary || e.Release {
+	if !primary {
 		return ui.EventResult{}, false
 	}
-	handled := ui.EventResult{Handled: true, Repaint: true}
 	shift := mod&ui.ModifierShift != 0
 	switch ch := keyChar(e); {
 	case ch == "c" && !shift:

@@ -39,19 +39,19 @@ func (w *Window) openBranchPopup(anchor ui.Rect) {
 	}
 	hasRemote := len(rs.Remotes) > 0
 	items = append(items,
-		item{title: w.t(i18n.ChromeTbUpdate), icon: icons.Update, shortcut: "⌘T", disabled: readOnly || !hasRemote, run: w.openUpdate},
-		item{title: w.t(i18n.ChromeTbCommit), icon: icons.Commit, shortcut: "⌘K", disabled: readOnly, run: w.focusCommit},
+		item{title: w.t(i18n.ChromeTbUpdate), icon: icons.Update, shortcut: w.actionGlyph(actUpdateProject), disabled: readOnly || !hasRemote, run: w.openUpdate},
+		item{title: w.t(i18n.ChromeTbCommit), icon: icons.Commit, shortcut: w.actionGlyph(actCommit), disabled: readOnly, run: w.focusCommit},
 	)
 	// A backend whose commit is the server operation has nothing to push.
 	if w.ws.Caps.SeparatePush {
 		items = append(items,
-			item{title: w.t(i18n.ChromeTbPush), icon: icons.Push, shortcut: "⇧⌘K", disabled: readOnly || !rs.HasHead(), run: w.openPush},
+			item{title: w.t(i18n.ChromeTbPush), icon: icons.Push, shortcut: w.actionGlyph(actPush), disabled: readOnly || !rs.HasHead(), run: w.openPush},
 			item{title: w.t(i18n.AIPRMenuGenerate), icon: icons.Bot, disabled: !rs.HasHead(), run: func() { w.openPRDescriptionDialog(rs.CurrentBranch()) }},
 		)
 	}
 	items = append(items,
 		sep(),
-		item{title: w.t(i18n.ChromeMenuNewBranch), icon: icons.Add, shortcut: "⌥⌘N", disabled: readOnly || !rs.HasHead() || !w.canWriteBranches(), run: func() { w.openNewBranch("", rs.HeadLabel()) }},
+		item{title: w.t(i18n.ChromeMenuNewBranch), icon: icons.Add, shortcut: w.actionGlyph(actNewBranch), disabled: readOnly || !rs.HasHead() || !w.canWriteBranches(), run: func() { w.openNewBranch("", rs.HeadLabel()) }},
 		item{title: w.t(i18n.ChromeMenuCheckoutTagRev), disabled: readOnly, run: w.openCheckoutRevision},
 	)
 	locals := rs.RefsOf(domain.RefLocal)
