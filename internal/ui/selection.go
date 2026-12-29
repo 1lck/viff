@@ -345,6 +345,93 @@ func (t *diffTab) selectAllText(unified bool) bool {
 	return !t.textSel.empty()
 }
 
+// selectedReviewLocation extracts a repository-relative path, side name,
+// 1-based inclusive line range [startLine, endLine], and raw snippet lines for
+// adding a review note from the active selection or caret.
+func (t *diffTab) selectedReviewLocation() (path, side string, startLine, endLine int, snippet string, ok bool) {
+	if t == nil || t.res == nil || !t.textSel.set || t.src.Area == domain.AreaConflicts || t.res.Image != nil || t.res.Notice != "" || t.src.Path == "" {
+		return "", "", 0, 0, "", false
+	}
+	start, end := t.textSel.normalize()
+	first, last := start.line, end.line
+	if end.cell == 0 && last > first {
+		last--
+	}
+
+	switch t.textSel.kind {
+	case selUnified:
+		if len(t.unified) == 0 || len(t.unifDisp) == 0 {
+			return "", "", 0, 0, "", false
+		}
+		first = max(0, min(first, len(t.unified)-1))
+		last = max(first, min(last, len(t.unified)-1))
+		minNew, maxNew := -1, -1
+		minOld, maxOld := -1, -1
+		var lines []string
+		for i := first; i <= last; i++ {
+			u := t.unified[i]
+			prefix := " "
+			if u.new >= 0 && u.old < 0 {
+				prefix = "+"
+			} else if u.old >= 0 && u.new < 0 {
+				prefix = "-"
+			}
+			if i < len(t.unifDisp) {
+				lines = append(lines, prefix+t.unifDisp[i])
+			}
+			if u.new >= 0 {
+				if minNew < 0 || u.new < minNew {
+					minNew = u.new
+				}
+				if u.new > maxNew {
+					maxNew = u.new
+				}
+			}
+			if u.old >= 0 {
+				if minOld < 0 || u.old < minOld {
+					minOld = u.old
+				}
+				if u.old > maxOld {
+					maxOld = u.old
+				}
+			}
+		}
+		if minNew >= 0 {
+			return t.src.Path, "new", minNew + 1, maxNew + 1, strings.Join(lines, "\n"), true
+		}
+		if minOld >= 0 {
+			p := t.src.Path
+			if t.src.OldPath != "" {
+				p = t.src.OldPath
+			}
+			return p, "old", minOld + 1, maxOld + 1, strings.Join(lines, "\n"), true
+		}
+		return "", "", 0, 0, "", false
+	case selOldPane:
+		if len(t.oldDisp) == 0 {
+			return "", "", 0, 0, "", false
+		}
+		first = max(0, min(first, len(t.oldDisp)-1))
+		last = max(first, min(last, len(t.oldDisp)-1))
+		p := t.src.Path
+		if t.src.OldPath != "" {
+			p = t.src.OldPath
+		}
+		return p, "old", first + 1, last + 1, strings.Join(t.oldDisp[first:last+1], "\n"), true
+	default:
+		if len(t.newDisp) == 0 {
+			return "", "", 0, 0, "", false
+		}
+		first = max(0, min(first, len(t.newDisp)-1))
+		last = max(first, min(last, len(t.newDisp)-1))
+		sideName := "new"
+		if t.src.View {
+			sideName = "file"
+		}
+		return t.src.Path, sideName, first + 1, last + 1, strings.Join(t.newDisp[first:last+1], "\n"), true
+	}
+}
+
 // selectedLineRange resolves the active text selection or caret into a backend
 // revision, repository-relative path, and 1-based inclusive line range
 // [startLine, endLine] suitable for line-range history queries.
@@ -581,6 +668,13 @@ func (w *Window) textPointer(t *diffTab, id ui.ID, disp []string, kind selKind, 
 				icon:     icons.History,
 				disabled: !ok,
 				run:      func() { w.openLineHistoryDialog(rev, path, startLine, endLine) },
+			})
+		}
+		if rPath, rSide, rStart, rEnd, rSnip, rOK := t.selectedReviewLocation(); rOK {
+			items = append(items, item{
+				title: w.t(i18n.ReviewMenuAddNote),
+				icon:  icons.Messages,
+				run:   func() { w.openAddReviewNoteDialog(rPath, rSide, rStart, rEnd, rSnip) },
 			})
 		}
 		w.openMenu(x, y, items)

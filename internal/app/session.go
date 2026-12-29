@@ -34,6 +34,9 @@ type repoSession struct {
 	remotes         []domain.Remote
 	stashes         []domain.Stash
 	shelf           []storage.ShelfSummary
+	reviewDigests   map[string]string
+	reviewNotes     []ReviewNote
+	nextReviewID    uint64
 	refsLoaded      bool
 	refsKey         string
 	remoteHeads     map[string]string
@@ -74,6 +77,12 @@ func estimateSessionBytes(s *repoSession) int {
 			total += 48 + len(f.Path) + len(f.OldPath)
 		}
 	}
+	for k, v := range s.reviewDigests {
+		total += 32 + len(k) + len(v)
+	}
+	for _, rn := range s.reviewNotes {
+		total += 128 + len(rn.Path) + len(rn.Snippet) + len(rn.Comment)
+	}
 	for _, wt := range s.worktrees {
 		total += 96 + len(wt.Path) + len(wt.Branch) + len(wt.Head)
 	}
@@ -95,6 +104,9 @@ func (w *Workspace) parkRepoSession(rs *RepoState) {
 		remotes:         slices.Clone(rs.Remotes),
 		stashes:         slices.Clone(rs.Stashes),
 		shelf:           slices.Clone(rs.Shelf),
+		reviewDigests:   cloneStringMap(rs.ReviewDigests),
+		reviewNotes:     slices.Clone(rs.ReviewNotes),
+		nextReviewID:    rs.nextReviewNoteID,
 		refsLoaded:      rs.RefsLoaded,
 		refsKey:         rs.refsKey,
 		remoteHeads:     cloneStringMap(rs.RemoteHeads),
@@ -141,6 +153,9 @@ func (w *Workspace) restoreRepoSession(rs *RepoState) bool {
 	rs.Remotes = snap.remotes
 	rs.Stashes = snap.stashes
 	rs.Shelf = snap.shelf
+	rs.ReviewDigests = snap.reviewDigests
+	rs.ReviewNotes = snap.reviewNotes
+	rs.nextReviewNoteID = snap.nextReviewID
 	rs.RefsLoaded = snap.refsLoaded
 	rs.refsKey = snap.refsKey
 	rs.RemoteHeads = snap.remoteHeads

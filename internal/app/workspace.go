@@ -120,6 +120,8 @@ type Workspace struct {
 	Prompts *PromptManager
 	// shelf is the lazy per-repository local patch-backed shelf store.
 	shelf *storage.ShelfStore
+	// reviews is the lazy content-hash "Reviewed" file tracking store.
+	reviews *storage.ReviewStore
 	// changeListSyncWarned keeps a failing rename sync from notifying on every
 	// status refresh; the next success clears it.
 	changeListSyncWarned bool
@@ -235,6 +237,7 @@ func NewSiblingWorkspace(git Git, source *Workspace, invalidate func()) *Workspa
 	w.ChangeLists = source.changeLists()
 	w.Prompts = source.prompts()
 	w.shelf = source.shelfStore()
+	w.reviews = source.reviewStore()
 	w.joinRepositoryCatalog(source.repos.catalog)
 	w.syncRepositoryRoots(source.repos.catalog.store.Repositories)
 	return w

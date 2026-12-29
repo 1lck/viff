@@ -6,6 +6,7 @@ import (
 	vapp "viff/internal/app"
 	"viff/internal/domain"
 	"viff/internal/i18n"
+	"viff/internal/ui/icons"
 )
 
 // openCompareCommits lists the files that differ between two commits. from is
@@ -42,7 +43,16 @@ func (w *Window) openCompareCommits(from, to string) {
 				if loading || loadErr != nil {
 					return
 				}
+				revCount := 0
+				for _, ch := range changes {
+					if w.ws.IsCommitFileReviewed(from, to, ch.Path, ch.OldPath, ch.Kind) {
+						revCount++
+					}
+				}
 				info := plural(len(changes), "file changed", "files changed")
+				if len(changes) > 0 {
+					info += "  ·  " + w.t(i18n.ReviewProgressLabel, revCount, len(changes))
+				}
 				iw := w.p.width(info, w.uiFont, regular)
 				if x+16 < right(r)-iw {
 					w.p.text(info, rect(right(r)-iw, r.Y, iw, r.Height), w.uiFont, regular, w.pal.TextSecond)
@@ -80,17 +90,26 @@ func (w *Window) openCompareCommits(from, to string) {
 						w.p.round(row, 4, w.pal.Hover)
 					}
 					x := row.X + 8
+					isRev := w.ws.IsCommitFileReviewed(from, to, ch.Path, ch.OldPath, ch.Kind)
+					chkID := scCompareReviewChecks.At(i)
+					cbX := x
+					x += 24
 					x += w.p.text(ch.Kind.Letter(), rect(x, y, 12, rowH), w.uiFont, semibold, w.statusColor(ch.Kind)) + 8
 					w.p.iconIn(fileIcon(ch.Path), rect(x, y, 16, rowH))
 					x += 22
-					tw := w.p.text(domain.FileName(ch.Path), rect(x, y, right(row)-x-10, rowH), w.uiFont, regular, w.pal.Text)
+					rightEdge := right(row) - 10
+					if isRev {
+						w.p.iconIn(icons.GreenCheckmark, rect(right(row)-24, y, 16, rowH))
+						rightEdge = right(row) - 28
+					}
+					tw := w.p.text(domain.FileName(ch.Path), rect(x, y, max(20, rightEdge-x), rowH), w.uiFont, regular, w.pal.Text)
 					hint := domain.DirName(ch.Path)
 					if ch.OldPath != "" {
 						hint = "← " + ch.OldPath
 					}
-					if hint != "" && x+tw+8 < right(row)-10 {
+					if hint != "" && x+tw+8 < rightEdge {
 						hx := x + tw + 8
-						w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, right(row)-hx-12)), rect(hx, y, right(row)-hx-10, rowH), w.uiFont, regular, w.pal.TextSecond)
+						w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, rightEdge-hx-2)), rect(hx, y, rightEdge-hx, rowH), w.uiFont, regular, w.pal.TextSecond)
 					}
 					w.c.HitWithOptions(id, row, ch.Path, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: sel == i})
 					if w.c.Clicked(id) {
@@ -99,6 +118,12 @@ func (w *Window) openCompareCommits(from, to string) {
 					}
 					ii := i
 					w.onDouble(id, func() { sel = ii; open() })
+					// Register the checkbox after the enclosing row hit area so
+					// pointer clicks toggle Reviewed instead of selecting the row.
+					if w.checkbox(chkID, cbX, y, rowH, "", isRev, false) {
+						chCopy := ch
+						w.after(func() { w.ws.ToggleCommitFileReviewed(from, to, chCopy.Path, chCopy.OldPath, chCopy.Kind) })
+					}
 				}
 				w.c.Unclip()
 				w.vbar(idCompareScroll, inner, scroll, content)
