@@ -21,7 +21,7 @@
    - `internal/ui` 不直接解析 `wslpath`。在 Windows 平台且当前仓库为 WSL 路径时，`TerminalLaunch` 返回 `Shell: "wsl.exe"`、`Args: ["-d", distro, "--cd", linuxPath]`、`Dir: ""`（宿主进程以本机家目录启动，避免 Win32 UNC 工作目录退化），状态栏标签显示 `<distro>:<linuxPath>`。
    - 非 WSL 仓库保持原有本机默认登录 shell 与仓库根工作目录。
 2. **WSL 内容搜索优先使用发行版内 `rg`**：
-   - `Runner.SearchContent` 识别 `wslpath.Is(repo.Root)`：先按发行版探测并缓存 Linux 侧是否安装了 `rg`（`command -v rg`；成功结果按进程期缓存，失败不缓存，与 `probeWSL` 一致）。
+   - `Runner.SearchContent` 识别 `wslpath.Is(repo.Root)`：先按发行版探测并缓存 Linux 侧是否安装了可用的原生 `rg`（排除 `/mnt/<盘符>/*` 的 Windows 互操作包装脚本，并执行 `--version` 确认可执行；成功结果按进程期缓存，失败不缓存，后续若 `execvpe` 失败则自动清除缓存）。
    - `auto` 模式下：发行版内存在 `rg` 时通过 `wsl.exe -d <distro> --cd <linuxPath> --exec rg --json ...` 直接在 Linux 文件系统内搜索；不存在时回退发行版内的 `git grep`（不跨 9P 调用 Windows `rg.exe`）。
    - 显式指定 `rg` 模式时：优先运行发行版内 `rg`；发行版未安装 `rg` 时返回 `ErrRipgrepMissing` 提示安装或切回 `auto`/`git`。设置页配置的 Windows `RipgrepPath` 不注入 WSL，规则与 `GitPath`（[0038](0038-wsl-repositories.md)）一致。
 

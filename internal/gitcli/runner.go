@@ -314,6 +314,12 @@ func (r *Runner) setWSLGit(distro, exe string) {
 	r.wslMu.Unlock()
 }
 
+func (r *Runner) invalidateWSLRipgrep(distro string) {
+	r.wslMu.Lock()
+	delete(r.wslRgReady, distro)
+	r.wslMu.Unlock()
+}
+
 // SetCommandLog installs the hook that records finished commands. The
 // application layer uses it to fill the console and the event log; nil turns
 // recording off.

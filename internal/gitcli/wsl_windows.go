@@ -226,7 +226,10 @@ func (r *Runner) hasWSLRipgrep(ctx context.Context, distro string) bool {
 	}
 	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(pctx, wsl, "-d", distro, "--exec", "sh", "-c", "command -v rg >/dev/null 2>&1")
+	// Reject /mnt/<drive>/* interop shims (e.g. Scoop/MSYS wrappers pointing at
+	// Windows PE rg.exe) and execute --version to verify a working Linux binary.
+	const probeScript = `p=$(command -v rg 2>/dev/null) || exit 1; case "$p" in /mnt/[a-zA-Z]/*) exit 1 ;; esac; exec "$p" --version >/dev/null 2>&1`
+	cmd := exec.CommandContext(pctx, wsl, "-d", distro, "--exec", "sh", "-c", probeScript)
 	process.HideConsoleWindow(cmd)
 	cmd.Env = append(withoutAmbientEditors(os.Environ()), "WSL_UTF8=1")
 	cmd.WaitDelay = 2 * time.Second
