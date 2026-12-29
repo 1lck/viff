@@ -180,16 +180,19 @@ type Runner struct {
 
 	askpassMu sync.RWMutex
 
-	// WSL state: which distros were probed to have a working git, and the
-	// resolved wsl.exe. Guarded by wslMu; wslProbe and wslExeOverride are the
-	// test seams (like LFSCommand).
+	// WSL state: which distros were probed to have a working git/rg, and the
+	// resolved wsl.exe. Guarded by wslMu; wslProbe, wslRgProbe, wslRgCmd and
+	// wslExeOverride are the test seams (like LFSCommand).
 	wslMu          sync.Mutex
 	wslReady       map[string]bool
 	wslGitPath     map[string]string
+	wslRgReady     map[string]bool
 	wslExe         string
 	wslExeKnown    bool
 	wslExeErr      error
 	wslProbe       func(ctx context.Context, distro string) error
+	wslRgProbe     func(ctx context.Context, distro string) bool
+	wslRgCmd       func(ctx context.Context, dir string, program []string) (*exec.Cmd, error)
 	wslExeOverride string
 }
 
@@ -308,6 +311,12 @@ func (r *Runner) setWSLGit(distro, exe string) {
 	}
 	r.wslGitPath[distro] = exe
 	r.wslReady[distro] = true
+	r.wslMu.Unlock()
+}
+
+func (r *Runner) invalidateWSLRipgrep(distro string) {
+	r.wslMu.Lock()
+	delete(r.wslRgReady, distro)
 	r.wslMu.Unlock()
 }
 

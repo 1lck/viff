@@ -90,6 +90,39 @@ func (r *Runner) SearchContent(ctx context.Context, repo domain.Repo, query stri
 		opts.Max = DefaultSearchMax
 	}
 	tool := strings.TrimSpace(opts.Tool)
+	if distro := wslDistroOf(repo.Root); distro != "" {
+		// A WSL repository runs its search inside the distro rather than reading
+		// files across the 9P redirector with a Windows rg.exe (ADR 0064).
+		if tool == "" || tool == SearchAuto {
+			hasRg := r.hasWSLRipgrep(ctx, distro)
+			if err := ctx.Err(); err != nil {
+				return SearchResult{}, err
+			}
+			if hasRg {
+				res, err := r.searchWSLRipgrep(ctx, repo.Root, distro, q, opts)
+				if !errors.Is(err, ErrRipgrepMissing) {
+					return res, err
+				}
+			}
+			return r.searchGit(ctx, repo.Root, q, opts)
+		}
+		if tool == SearchRipgrep {
+			hasRg := r.hasWSLRipgrep(ctx, distro)
+			if err := ctx.Err(); err != nil {
+				return SearchResult{}, err
+			}
+			if !hasRg {
+				if r.wslRgProbe == nil {
+					if err := r.probeWSL(ctx, distro); err != nil {
+						return SearchResult{}, err
+					}
+				}
+				return SearchResult{}, fmt.Errorf("search contents: %w", ErrRipgrepMissing)
+			}
+			return r.searchWSLRipgrep(ctx, repo.Root, distro, q, opts)
+		}
+		return r.searchGit(ctx, repo.Root, q, opts)
+	}
 	if tool == "" || tool == SearchAuto {
 		tool = SearchGit
 		if _, err := FindRipgrep(opts.RipgrepPath); err == nil {
@@ -248,6 +281,61 @@ func (r *Runner) searchRipgrep(ctx context.Context, root, bin, query string, opt
 			return res, nil
 		}
 		return SearchResult{}, fmt.Errorf("ripgrep: %w: %s", waitErr, strings.TrimSpace(stderr.buf.String()))
+	}
+	return res, nil
+}
+
+// searchWSLRipgrep runs `rg` inside the WSL distribution so the working tree is
+// scanned natively on the Linux file system instead of round-tripping 9P.
+func (r *Runner) searchWSLRipgrep(ctx context.Context, root, distro, query string, opts SearchOptions) (SearchResult, error) {
+	program := []string{
+		"rg", "--json", "-F", "--hidden",
+		"-g", "!.git", "-g", "!.git/**",
+		"--max-filesize", searchFileMax,
+		"-e", query, ".",
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		cmd *exec.Cmd
+		err error
+	)
+	if r.wslRgCmd != nil {
+		cmd, err = r.wslRgCmd(ctx, root, program)
+	} else {
+		cmd, err = r.wslProgram(ctx, root, program)
+	}
+	if err != nil {
+		return SearchResult{}, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return SearchResult{}, fmt.Errorf("wsl ripgrep: %w", err)
+	}
+	stderr := &limitedBuffer{limit: stderrLimit}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		return SearchResult{}, fmt.Errorf("wsl ripgrep: %w", err)
+	}
+	res := SearchResult{Tool: SearchRipgrep}
+	res.Hits, res.Truncated = readRipgrep(out, opts.Max)
+	if res.Truncated {
+		cancel()
+	}
+	waitErr := cmd.Wait()
+	if waitErr != nil && !res.Truncated && ctx.Err() == nil {
+		stderrText := strings.TrimSpace(decodeWSLText(stderr.buf.String()))
+		// ripgrep exits 1 with empty stderr when nothing matched. wsl.exe --exec
+		// also exits 1 when execvpe fails (ADR 0038), so non-empty stderr must
+		// never be swallowed as zero matches.
+		if code, ok := exitStatus(waitErr); ok && code == 1 && stderrText == "" {
+			return res, nil
+		}
+		if classifyWSLError(stderrText) == ErrNoWSLGit {
+			r.invalidateWSLRipgrep(distro)
+			return SearchResult{}, fmt.Errorf("search contents: %w", ErrRipgrepMissing)
+		}
+		return SearchResult{}, fmt.Errorf("wsl ripgrep: %w: %s", waitErr, stderrText)
 	}
 	return res, nil
 }

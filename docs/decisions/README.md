@@ -67,3 +67,4 @@
 | [0061](0061-file-preview.md) | 单文件常见格式原生预览（图片、Markdown、CSV/TSV） |
 | [0062](0062-conflict-base-pane.md) | 冲突查看器中的可折叠 Base 共同祖先栏 |
 | [0063](0063-native-watchers-and-update-signature-verification.md) | Linux/Windows 原生文件监听、更新防降级验签与编辑器环境隔离 |
+| [0064](0064-wsl-terminal-and-ripgrep.md) | WSL 仓库的发行版终端直通与 ripgrep 搜索 |

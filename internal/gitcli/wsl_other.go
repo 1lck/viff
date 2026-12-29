@@ -33,3 +33,10 @@ func (r *Runner) wslProgram(ctx context.Context, dir string, _ []string) (*exec.
 func (r *Runner) probeWSL(ctx context.Context, distro string) error {
 	return &Error{Kind: ErrNoWSL, Err: errors.New("WSL repositories can only be opened from Windows (distro " + distro + ")")}
 }
+
+func (r *Runner) hasWSLRipgrep(ctx context.Context, distro string) bool {
+	if r.wslRgProbe != nil {
+		return r.wslRgProbe(ctx, distro)
+	}
+	return false
+}

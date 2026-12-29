@@ -30,6 +30,11 @@ func startBackend(config Config) (backend, error) {
 	if program == "" {
 		program = defaultShell()
 	}
+	resolvedProgram, err := exec.LookPath(program)
+	if err != nil {
+		return backend{}, fmt.Errorf("pty: resolve %s: %w", program, err)
+	}
+	program = resolvedProgram
 	args := config.Args
 	if args == nil {
 		args = ArgsFor(program)
@@ -80,6 +85,10 @@ func startBackend(config Config) (backend, error) {
 	// the pseudo console, which then shows nothing.
 	startup.StartupInfo.Flags |= windows.STARTF_USESTDHANDLES
 
+	appName, err := windows.UTF16PtrFromString(program)
+	if err != nil {
+		return fail(err)
+	}
 	commandLine, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{program}, args...)))
 	if err != nil {
 		return fail(err)
@@ -113,7 +122,7 @@ func startBackend(config Config) (backend, error) {
 		return fail(err)
 	}
 	var process windows.ProcessInformation
-	if err := windows.CreateProcess(nil, commandLine, nil, nil, false,
+	if err := windows.CreateProcess(appName, commandLine, nil, nil, false,
 		windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT,
 		&block[0], directory, &startup.StartupInfo, &process); err != nil {
 		return fail(fmt.Errorf("pty: start %s: %w", program, err))

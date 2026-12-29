@@ -205,3 +205,42 @@ func (r *Runner) wslExecutable() (string, error) {
 	r.wslExe = p
 	return p, nil
 }
+
+// hasWSLRipgrep reports whether distro has `rg` installed on its PATH. Positive
+// answers are cached for the process lifetime; missing `rg` is not cached so
+// installing ripgrep in the distro takes effect without restarting Viff.
+func (r *Runner) hasWSLRipgrep(ctx context.Context, distro string) bool {
+	if r.wslRgProbe != nil {
+		return r.wslRgProbe(ctx, distro)
+	}
+	r.wslMu.Lock()
+	if r.wslRgReady[distro] {
+		r.wslMu.Unlock()
+		return true
+	}
+	r.wslMu.Unlock()
+
+	wsl, err := r.wslExecutable()
+	if err != nil {
+		return false
+	}
+	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	// Reject /mnt/<drive>/* interop shims (e.g. Scoop/MSYS wrappers pointing at
+	// Windows PE rg.exe) and execute --version to verify a working Linux binary.
+	const probeScript = `p=$(command -v rg 2>/dev/null) || exit 1; case "$p" in /mnt/[a-zA-Z]/*) exit 1 ;; esac; exec "$p" --version >/dev/null 2>&1`
+	cmd := exec.CommandContext(pctx, wsl, "-d", distro, "--exec", "sh", "-c", probeScript)
+	process.HideConsoleWindow(cmd)
+	cmd.Env = append(withoutAmbientEditors(os.Environ()), "WSL_UTF8=1")
+	cmd.WaitDelay = 2 * time.Second
+	if err := cmd.Run(); err != nil {
+		return false
+	}
+	r.wslMu.Lock()
+	if r.wslRgReady == nil {
+		r.wslRgReady = map[string]bool{}
+	}
+	r.wslRgReady[distro] = true
+	r.wslMu.Unlock()
+	return true
+}
