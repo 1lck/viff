@@ -23,6 +23,11 @@ type LogState struct {
 	Done     bool
 	Loading  bool
 	Err      error
+	// Stale marks a history served from an offline cache because the remote
+	// repository (Subversion) could not be reached; StaleAt is when the cached
+	// snapshot was originally fetched.
+	Stale   bool
+	StaleAt time.Time
 	// Gen increases with each reload so the UI can reset its selection.
 	Gen uint64
 
@@ -142,6 +147,7 @@ func (w *Workspace) ReloadLog() {
 	// new reader starts. Its stale result is dropped by the seq check.
 	l.Loading = false
 	l.Commits, l.Rows, l.MaxWidth, l.Done, l.Err = nil, nil, 0, false, nil
+	l.Stale, l.StaleAt = false, time.Time{}
 	l.layout = domain.GraphLayout{}
 	l.index = map[string]int{}
 	l.stashes = map[string]domain.Stash{}
@@ -179,7 +185,11 @@ func (w *Workspace) LoadMoreLog() {
 		l.cancel = cancel
 	}
 	go func() {
-		var err error
+		var (
+			err     error
+			stale   bool
+			staleAt time.Time
+		)
 		if reader == nil {
 			gf := vcs.LogFilter{Text: filter.Text, Author: filter.Author}
 			if filter.Branch != "" {
@@ -192,6 +202,11 @@ func (w *Workspace) LoadMoreLog() {
 				gf.Paths = []string{filter.Path}
 			}
 			reader, err = w.Git.OpenLog(ctx, repo, gf)
+			if err == nil {
+				if sr, ok := reader.(vcs.StaleLogReader); ok {
+					stale, staleAt = sr.Stale()
+				}
+			}
 		}
 		var commits []domain.Commit
 		done := true
@@ -227,6 +242,9 @@ func (w *Workspace) LoadMoreLog() {
 			}
 			l.reader = reader
 			l.Loading = false
+			if firstPage {
+				l.Stale, l.StaleAt = stale, staleAt
+			}
 			if err != nil {
 				l.Err = err
 				l.Done = true
@@ -254,12 +272,63 @@ func isHex(s string) bool {
 	return true
 }
 
+const (
+	maxBranchCacheEntries      = 128
+	defaultBranchQueryDebounce = 40 * time.Millisecond
+)
+
+func (w *Workspace) branchQueryDelay() time.Duration {
+	if w.BranchQueryDebounce < 0 {
+		return 0
+	}
+	if w.BranchQueryDebounce == 0 {
+		return defaultBranchQueryDebounce
+	}
+	return w.BranchQueryDebounce
+}
+
+func (rs *RepoState) lookupContainingBranches(hash string) ([]string, bool) {
+	if rs == nil || hash == "" || rs.refsKey == "" || rs.branchCacheKey != rs.refsKey || rs.branchCache == nil {
+		return nil, false
+	}
+	branches, ok := rs.branchCache[hash]
+	if !ok {
+		return nil, false
+	}
+	out := make([]string, len(branches))
+	copy(out, branches)
+	return out, true
+}
+
+func (rs *RepoState) storeContainingBranches(refsKey, hash string, branches []string) {
+	if rs == nil || hash == "" || refsKey == "" || rs.refsKey != refsKey {
+		return
+	}
+	if rs.branchCacheKey != refsKey || rs.branchCache == nil {
+		rs.branchCacheKey = refsKey
+		rs.branchCache = make(map[string][]string)
+		rs.branchCacheKeys = nil
+	}
+	if _, exists := rs.branchCache[hash]; !exists {
+		if len(rs.branchCacheKeys) >= maxBranchCacheEntries {
+			oldest := rs.branchCacheKeys[0]
+			rs.branchCacheKeys = rs.branchCacheKeys[1:]
+			delete(rs.branchCache, oldest)
+		}
+		rs.branchCacheKeys = append(rs.branchCacheKeys, hash)
+	}
+	stored := make([]string, len(branches))
+	copy(stored, branches)
+	rs.branchCache[hash] = stored
+}
+
 // SelectCommit loads the detail of a commit for the log's detail panel.
 //
 // The detail is published as soon as Git has it. Listing the branches that
 // contain the commit walks the repository's history and takes seconds on a
-// large repository, so it runs afterwards and fills DetailBranches when it
-// finishes instead of holding the panel on its loading state.
+// large repository, so it runs after a short debounce and memoizes answers by
+// the current refs fingerprint instead of churning `--contains` processes on
+// rapid arrow-key navigation.
 func (w *Workspace) SelectCommit(hash string) {
 	rs := w.Repo
 	if rs == nil || rs.DetailHash == hash {
@@ -275,6 +344,12 @@ func (w *Workspace) SelectCommit(hash string) {
 		rs.DetailLoading = false
 		return
 	}
+	cachedBranches, hasCachedBranches := rs.lookupContainingBranches(hash)
+	if hasCachedBranches {
+		rs.DetailBranches = cachedBranches
+	}
+	refsKey := rs.refsKey
+	delay := w.branchQueryDelay()
 	rs.DetailLoading = true
 	repo := rs.Repo
 	// The same context covers both queries, so selecting another commit (or
@@ -296,15 +371,28 @@ func (w *Workspace) SelectCommit(hash string) {
 			}
 			rs.Detail = &d
 		})
-		if err != nil {
+		if err != nil || hasCachedBranches {
 			return
 		}
-		branches, _ := w.Git.ContainingBranches(ctx, repo, hash, 20)
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
+		branches, berr := w.Git.ContainingBranches(ctx, repo, hash, 20)
+		if berr != nil || ctx.Err() != nil {
+			return
+		}
 		w.post(func() {
 			if w.Repo != rs || rs.detailSeq != seq {
 				return
 			}
 			rs.DetailBranches = branches
+			rs.storeContainingBranches(refsKey, hash, branches)
 		})
 	}()
 }

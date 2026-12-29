@@ -130,7 +130,7 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
 - 应用内更新在默认未签名/ad-hoc 构建下只做 HTTPS + SHA-256 与基础格式/ad-hoc 完整性校验，宿主的系统安全提示仍可能出现；若当前运行实例带有正式 Apple Developer ID（`TeamIdentifier`）或 Windows Authenticode 签名，更新器会强制要求新版本具备同等级且同团队标识的有效签名，拒绝签名降级，见 [0023](decisions/0023-app-update.md) 与 [0063](decisions/0063-native-watchers-and-update-signature-verification.md)。DEB 安装受权限限制只能提示手动安装；随包文档在 Windows/Linux 自替换后保持旧版本。旧版本（v0.1.0 及更早）没有更新器，升级到第一个带更新器的版本需要手动下载一次。
 - Subversion 支持见 [0025](decisions/0025-svn-support.md)，其限制与 Git 不同：
   - 依赖本机安装的 `svn`。留空路径时先查找 `PATH`，macOS 上再查找 Homebrew 的默认安装路径。「设置 → 常规 → Subversion 可执行文件」随时可以配置。
-  - 历史查询需要访问仓库（网络或 `file://`），因此保留本地缓存；离线时显示缓存并显式标注为陈旧，此时看到的历史不是最新。
+  - 历史查询需要访问仓库（网络或 `file://`），因此保留有界本地缓存（最多 8 个缓存文件、单文件最多 1,000 条记录）；离线且存在缓存时在日志栏显式标注「离线缓存（可能过期）」，此时看到的历史不是最新。支持对未跟踪文件右键添加 `svn:ignore` 属性（修改所在目录的版本化属性，随下次提交生效），其余 SVN 属性编辑与 `lock`/`unlock` 尚未实现，见 [0065](decisions/0065-repo-session-and-svn-offline-cache.md)。
   - 没有暂存区，提交改用显式的提交目标集；`Ahead` 恒为 0，「有远程更新」由工作副本 BASE 与仓库 HEAD 比较得出。
   - 提交是远程原子操作，没有本地提交；提交完成后无法在本地撤销，中断后须重新查询工作副本确认是否已提交，不自动重试。目录过期时 SVN 自身会拒绝提交，需要先 update。
   - 不支持 rebase、stash、worktree、reflog、submodule；这些入口按能力位隐藏，而不是显示后报错。

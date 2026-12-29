@@ -31,6 +31,10 @@ var nonInteractive = []string{"--non-interactive"}
 type Runner struct {
 	// Path is the svn executable; "" enables automatic lookup.
 	Path string
+	// CacheDir is the optional directory for bounded offline history snapshots.
+	// Empty keeps history caching strictly in memory (used by isolated tests
+	// unless a temporary directory is explicitly configured).
+	CacheDir string
 	// Env is added to the inherited environment.
 	Env []string
 	// Log, when set, receives one line per finished command.

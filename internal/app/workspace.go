@@ -153,6 +153,12 @@ type Workspace struct {
 
 	// repos is the private state behind Repositories; see repositories.go.
 	repos repositoriesState
+	// sessions holds bounded lightweight navigation snapshots for recently
+	// active repositories while another repository owns the window.
+	sessions sessionCache
+	// BranchQueryDebounce is the pause before SelectCommit runs the slow
+	// ContainingBranches walk (0 uses the 40ms default; <0 disables the delay).
+	BranchQueryDebounce time.Duration
 	// undos is the session undo history, newest last; undoing marks a running
 	// Undo task. Both are UI-thread state and are cleared when the repository
 	// changes (see undo.go).
@@ -321,6 +327,7 @@ func (w *Workspace) Dispose() {
 	w.cancelAllAskpass()
 	w.DismissUpdate()
 	w.Close()
+	w.clearRepoSessions()
 	w.Tasks = nil
 }
 

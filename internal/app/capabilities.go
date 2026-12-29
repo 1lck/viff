@@ -104,5 +104,8 @@ func CapabilitiesOf(g Git) Capabilities {
 	if c, ok := g.(vcs.ConflictResolver); ok {
 		caps.Conflicts = c
 	}
+	if ig, ok := g.(vcs.IgnoreWriter); ok {
+		caps.Ignore = ig
+	}
 	return caps
 }

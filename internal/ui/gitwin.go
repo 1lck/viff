@@ -168,6 +168,19 @@ func (w *Window) paintLog(r ui.Rect) {
 	w.p.hline(r.X, r.Y, r.Width, w.pal.Border)
 	r.Y++
 	r.Height--
+	if rs := w.repo(); rs != nil && rs.Log.Stale {
+		sb := splitTop(&r, 26)
+		w.p.fill(sb, w.pal.BannerWarn)
+		w.p.hline(sb.X, bottom(sb)-1, sb.Width, w.pal.BannerWarnBorder)
+		badge := w.t(i18n.LogStaleBadge)
+		detail := badge
+		if !rs.Log.StaleAt.IsZero() {
+			detail = badge + " — " + w.t(i18n.LogStaleTip, rs.Log.StaleAt.Local().Format("2006-01-02 "+w.clockLayout()))
+		}
+		w.p.text(detail, rect(sb.X+10, sb.Y, max(0, sb.Width-20), sb.Height), w.uiSmall, regular, w.pal.Warning)
+		w.c.HitWithOptions(idLogStale, sb, badge, ui.HitOptions{SkipFocus: true})
+		w.tip(idLogStale, detail)
+	}
 	w.paintLogTable(r)
 }
 

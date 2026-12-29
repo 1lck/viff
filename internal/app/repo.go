@@ -67,8 +67,11 @@ type RepoState struct {
 	DetailBranches []string
 	// detailSeq stamps each detail load so a late result for the same commit
 	// cannot replace a newer one; detailCancel stops its queries.
-	detailSeq    uint64
-	detailCancel context.CancelFunc
+	detailSeq       uint64
+	detailCancel    context.CancelFunc
+	branchCacheKey  string
+	branchCache     map[string][]string
+	branchCacheKeys []string
 
 	statusSeq   uint64 // increments for each status query
 	refreshing  bool
@@ -175,21 +178,10 @@ func (w *Workspace) setRepo(repo domain.Repo) {
 	// The repository becomes part of the explicit workspace list and the
 	// active one; this also persists the list before any command runs.
 	root := w.noteActiveRepository(repo)
-	oldRoot := ""
-	if w.Repo != nil {
-		oldRoot = w.Repo.Repo.Root
-		w.Repo.Log.close()
-		w.Repo.cancelDetail()
-		w.cancelLFS(w.Repo)
-	}
-	w.closeWatcher(oldRoot)
-	// A content search belongs to the repository that started it.
-	w.cancelSearch()
-	// The undo history describes one checkout's HEAD and branches; a switch
-	// makes every record describe a state that is no longer current.
-	w.clearUndo()
+	w.teardownActiveRepo()
 	w.nextGen++
 	w.Repo = &RepoState{Repo: repo, Gen: w.nextGen, rootKey: root}
+	w.restoreRepoSession(w.Repo)
 	if scan := w.lfsScans[root]; scan != nil && scan.unconfirmed {
 		w.Repo.LFSStats.Status, w.Repo.LFSStats.Code = LFSStatsFailed, gitcli.CodeOf(gitcli.ErrLFSReapUnconfirmed)
 	}
@@ -267,25 +259,18 @@ func (w *Workspace) Close() {
 	// Invalidate opens and switches that are still discovering: a repository
 	// that is being opened must not reopen the window after it was closed.
 	w.repos.activateSeq++
-	root := ""
 	if w.Repo != nil {
-		root = w.Repo.Repo.Root
 		w.record(observability.Event{
 			Event: observability.EventRepoClose, Level: observability.LevelInfo,
-			Repo: root, Op: "close",
+			Repo: w.Repo.Repo.Root, Op: "close",
 			Fields: map[string]any{
 				"op_state":      operationStateName(w.Repo.Operation),
 				"tasks_running": len(w.Tasks),
 				"watcher":       w.watcher != nil,
 			},
 		})
-		w.Repo.Log.close()
-		w.Repo.cancelDetail()
-		w.cancelLFS(w.Repo)
 	}
-	w.closeWatcher(root)
-	w.clearUndo()
-	w.cancelSearch()
+	w.teardownActiveRepo()
 	w.Repo = nil
 }
 

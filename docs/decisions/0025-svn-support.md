@@ -1,6 +1,6 @@
 # 0025 增加 Subversion 日常客户端支持
 
-- 状态：已采用（2026-11；Git 与 Subversion 双后端已实现，界面验收见 [svn-acceptance.md](../svn-acceptance.md)）
+- 状态：已采用（2026-11；Git 与 Subversion 双后端已实现，界面验收见 [svn-acceptance.md](../svn-acceptance.md)；有界落盘历史缓存、离线陈旧标注与 `svn:ignore` 追加已由 [0065](0065-repo-session-and-svn-offline-cache.md) 落地）
 - 相关：[0001](0001-git-cli.md)、[0005](0005-read-only-conflicts.md)、[0020](0020-repositories-changelists.md)
 
 ## 背景
