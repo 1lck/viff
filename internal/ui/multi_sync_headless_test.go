@@ -29,6 +29,7 @@ func clickHitCenter(t *testing.T, f *uiFixture, id ui.ID) {
 func TestHeadlessWorktreeCockpitAndMultiRepoSync(t *testing.T) {
 	f := newUIFixture(t)
 	root, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Cleanup(func() { removeUITree(t, root) })
 
 	// Bare remote A for f.dir (Repo A).
 	remoteA := filepath.Join(root, "remote-a.git")

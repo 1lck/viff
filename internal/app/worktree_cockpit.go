@@ -100,8 +100,6 @@ func (w *Workspace) InspectWorktrees(done func(map[string]WorktreeInsight)) cont
 						ins.Conflicted = c
 						ins.Loaded = true
 					}
-				} else {
-					ins.Loaded = true
 				}
 				if !isCur && currentHead != "" && wt.Head != "" && wt.Head != currentHead {
 					if ahead, behind, rerr := wtCap.RevCounts(ctx, repo, currentHead, wt.Head); rerr == nil {

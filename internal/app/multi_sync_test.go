@@ -14,6 +14,10 @@ import (
 func TestInspectWorktreesAndMultiRepoBatchSync(t *testing.T) {
 	f := newFixture(t)
 	root, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Cleanup(func() {
+		f.w.Close()
+		removeTree(t, root)
+	})
 
 	// Set up bare remote 1 for f.dir (Repo A) and seed initial commit + push.
 	remoteA := filepath.Join(root, "remote-a.git")
@@ -72,7 +76,14 @@ func TestInspectWorktreesAndMultiRepoBatchSync(t *testing.T) {
 		insights, inspected = m, true
 	})
 	f.settle(func() bool { return inspected })
-	ins, ok := insights[wtDir]
+	var ins WorktreeInsight
+	var ok bool
+	for k, v := range insights {
+		if samePath(k, wtDir) {
+			ins, ok = v, true
+			break
+		}
+	}
 	if !ok {
 		t.Fatalf("missing insight for %s in %+v", wtDir, insights)
 	}
@@ -124,11 +135,29 @@ func TestInspectWorktreesAndMultiRepoBatchSync(t *testing.T) {
 		t.Fatalf("remoteB tip = %q, want 'Repo B outgoing'", msgB)
 	}
 
-	// Verify PushRepositories rejects a stale candidate if the checked-out branch changed externally.
+	// Verify PushRepositories rejects a stale candidate if the checked-out branch changed externally,
+	// OR if an external commit advanced HEAD on the same branch!
+	staleHead := strings.TrimSpace(runGitInEnv(t, f.env, repoB, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(repoB, "b.txt"), []byte("repo B unreviewed external edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGitInEnv(t, f.env, repoB, "add", "-A")
+	runGitInEnv(t, f.env, repoB, "commit", "-q", "-m", "External commit on main")
+	var headStaleRes []MultiRepoResult
+	headStaleDone := false
+	f.w.PushRepositories([]PushCandidate{{Root: repoB, Branch: "main", Head: staleHead, Remote: "origin", RemoteBranch: "main"}}, false, func(res []MultiRepoResult) {
+		headStaleRes, headStaleDone = res, true
+	})
+	f.settle(func() bool { return headStaleDone && f.idle() })
+	if len(headStaleRes) != 1 || !errors.Is(headStaleRes[0].Err, ErrStale) {
+		t.Fatalf("stale HEAD PushRepositories = %+v, want ErrStale", headStaleRes)
+	}
+	runGitInEnv(t, f.env, repoB, "reset", "-q", "--hard", staleHead)
+
 	runGitInEnv(t, f.env, repoB, "checkout", "-q", "-b", "scratch")
 	var staleRes []MultiRepoResult
 	staleDone := false
-	f.w.PushRepositories([]PushCandidate{{Root: repoB, Branch: "main", Remote: "origin", RemoteBranch: "main"}}, false, func(res []MultiRepoResult) {
+	f.w.PushRepositories([]PushCandidate{{Root: repoB, Branch: "main", Head: staleHead, Remote: "origin", RemoteBranch: "main"}}, false, func(res []MultiRepoResult) {
 		staleRes, staleDone = res, true
 	})
 	f.settle(func() bool { return staleDone && f.idle() })

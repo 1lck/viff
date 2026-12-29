@@ -30,7 +30,7 @@
    - `RefreshRepositories` 通过各仓库自身后端（`Discover` + `Status`）刷新摘要；Repositories 总览列表与详情头同时展示各仓库分支的 `↑Ahead ↓Behind` 计数。
    - Repositories 总览底部新增 `Fetch All`、`Update All`（遵循设置中的 `PullMode`，自动跳过存在未解决冲突或无上游的仓库）与 `Push All…`（多仓库工作区下亦可在左上角项目菜单直接打开）。
    - `LoadPushCandidates` 在后台可取消地扫描工作区中所有可写 Git 仓库，识别 `Ahead > 0` 的已关联上游分支以及远端尚无同哈希提交的未关联上游本地分支；`PushWorkspaceRepositories` 对话框支持按仓库勾选、可选 `Include tags`，并明确禁止在批量推送中隐式开启强制推送（`ForceWithLease` 始终关闭）。
-   - `PushRepositories` 按仓库顺序串行执行，每个仓库获取其 `writeLock(repo)` 后**先重查 `Status`**——若外部终端在此期间切换了分支或进入 detached `HEAD`，立即对该仓库返回 `ErrStale` 并跳过推送，绝不把非预期分支推向远端；完成后统一刷新活动仓库与工作区摘要并汇总成功/跳过/失败通知。
+   - `PushRepositories` 按仓库顺序串行执行，每个仓库获取其 `writeLock(repo)` 后**先重查 `Status` 的当前检出分支与 `HEAD` 提交哈希**——若外部终端或 AI 代理在此期间切换了分支、进入 detached `HEAD` 或在该分支新增/改写了提交，立即对该仓库返回 `ErrStale` 并跳过推送，绝不把未经确认的提交或非预期分支推向远端；完成后统一刷新活动仓库与工作区摘要并汇总成功/跳过/失败通知。
 
 ## 代价
 

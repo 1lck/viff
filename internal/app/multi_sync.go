@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,7 @@ type MultiRepoResult struct {
 type PushCandidate struct {
 	Root         string
 	Branch       string
+	Head         string
 	Remote       string
 	RemoteBranch string
 	SetUpstream  bool
@@ -119,6 +121,7 @@ func (w *Workspace) LoadPushCandidates(done func([]PushCandidate, error)) contex
 				out = append(out, PushCandidate{
 					Root:         t.root,
 					Branch:       st.Branch.Branch,
+					Head:         st.Branch.Head,
 					Remote:       rem,
 					RemoteBranch: rbr,
 					Ahead:        st.Branch.Ahead,
@@ -143,6 +146,7 @@ func (w *Workspace) LoadPushCandidates(done func([]PushCandidate, error)) contex
 				out = append(out, PushCandidate{
 					Root:         t.root,
 					Branch:       st.Branch.Branch,
+					Head:         st.Branch.Head,
 					Remote:       rem,
 					RemoteBranch: st.Branch.Branch,
 					SetUpstream:  true,
@@ -151,7 +155,15 @@ func (w *Workspace) LoadPushCandidates(done func([]PushCandidate, error)) contex
 				})
 			}
 		}
-		if ctx.Err() == context.Canceled {
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.Canceled) {
+				return
+			}
+			w.post(func() {
+				if done != nil {
+					done(nil, err)
+				}
+			})
 			return
 		}
 		w.post(func() {
@@ -249,9 +261,10 @@ func (w *Workspace) FetchAllRepositories(done func([]MultiRepoResult)) {
 			lock.Unlock()
 			results = append(results, MultiRepoResult{Root: it.root, Err: ferr})
 		}
+		cancelled := ctx.Err() != nil
 		w.post(func() {
 			finish()
-			w.finishMultiSync(w.tr(i18n.MultiSyncFetchAll), results, done)
+			w.finishMultiSync(w.tr(i18n.MultiSyncFetchAll), results, cancelled, done)
 		})
 	}()
 }
@@ -298,32 +311,41 @@ func (w *Workspace) UpdateAllRepositories(mode vcs.PullMode, done func([]MultiRe
 				continue
 			}
 			caps := CapabilitiesOf(it.backend)
+			w.setProgress(task, filepath.Base(it.root))
+			lock := writeLock(repo)
+			lock.Lock()
+			if it.backend.Operation(ctx, repo).Active() {
+				lock.Unlock()
+				results = append(results, MultiRepoResult{Root: it.root, Skipped: true, Reason: "operation in progress"})
+				continue
+			}
 			st, err := it.backend.Status(ctx, repo)
 			if err != nil {
+				lock.Unlock()
 				results = append(results, MultiRepoResult{Root: it.root, Err: err})
 				continue
 			}
 			_, _, _, conflicts := st.Counts()
 			if conflicts > 0 {
+				lock.Unlock()
 				results = append(results, MultiRepoResult{Root: it.root, Branch: st.Branch.Branch, Skipped: true, Reason: "unresolved conflicts"})
 				continue
 			}
 			if caps.SeparatePush && st.Branch.Upstream == "" {
+				lock.Unlock()
 				results = append(results, MultiRepoResult{Root: it.root, Branch: st.Branch.Branch, Skipped: true, Reason: "no upstream"})
 				continue
 			}
-			w.setProgress(task, filepath.Base(it.root))
-			lock := writeLock(repo)
-			lock.Lock()
 			_, perr := it.backend.Pull(ctx, repo, mode, func(line string) {
 				w.setProgress(task, filepath.Base(it.root)+": "+line)
 			})
 			lock.Unlock()
 			results = append(results, MultiRepoResult{Root: it.root, Branch: st.Branch.Branch, Err: perr})
 		}
+		cancelled := ctx.Err() != nil
 		w.post(func() {
 			finish()
-			w.finishMultiSync(w.tr(i18n.MultiSyncUpdateAll), results, done)
+			w.finishMultiSync(w.tr(i18n.MultiSyncUpdateAll), results, cancelled, done)
 		})
 	}()
 }
@@ -396,6 +418,15 @@ func (w *Workspace) PushRepositories(targets []PushCandidate, pushTags bool, don
 				})
 				continue
 			}
+			if st.Branch.Head == "" || (c.Head != "" && st.Branch.Head != c.Head) {
+				lock.Unlock()
+				results = append(results, MultiRepoResult{
+					Root:   c.Root,
+					Branch: c.Branch,
+					Err:    fmt.Errorf("branch %s HEAD changed from %s to %s: %w", c.Branch, domain.ShortHash(c.Head), domain.ShortHash(st.Branch.Head), ErrStale),
+				})
+				continue
+			}
 			_, perr := it.backend.Push(ctx, repo, vcs.PushOptions{
 				Remote:      c.Remote,
 				Branch:      c.Branch,
@@ -408,14 +439,15 @@ func (w *Workspace) PushRepositories(targets []PushCandidate, pushTags bool, don
 			lock.Unlock()
 			results = append(results, MultiRepoResult{Root: c.Root, Branch: c.Branch, Err: perr})
 		}
+		cancelled := ctx.Err() != nil
 		w.post(func() {
 			finish()
-			w.finishMultiSync(w.tr(i18n.MultiSyncPushAll), results, done)
+			w.finishMultiSync(w.tr(i18n.MultiSyncPushAll), results, cancelled, done)
 		})
 	}()
 }
 
-func (w *Workspace) finishMultiSync(actionLabel string, results []MultiRepoResult, done func([]MultiRepoResult)) {
+func (w *Workspace) finishMultiSync(actionLabel string, results []MultiRepoResult, cancelled bool, done func([]MultiRepoResult)) {
 	if w.Repo != nil {
 		w.Refresh(true)
 	}
@@ -427,6 +459,7 @@ func (w *Workspace) finishMultiSync(actionLabel string, results []MultiRepoResul
 	okCount, skipCount, failCount, cancelCount := 0, 0, 0, 0
 	var failedNames []string
 	var firstFailedRoot string
+	var firstFailedErr error
 	for _, r := range results {
 		switch {
 		case r.Err != nil:
@@ -437,6 +470,7 @@ func (w *Workspace) finishMultiSync(actionLabel string, results []MultiRepoResul
 			failCount++
 			if firstFailedRoot == "" {
 				firstFailedRoot = filepath.Base(r.Root)
+				firstFailedErr = r.Err
 			}
 			failedNames = append(failedNames, fmt.Sprintf("%s: %s", filepath.Base(r.Root), w.ErrorText(r.Err)))
 		case r.Skipped:
@@ -447,8 +481,8 @@ func (w *Workspace) finishMultiSync(actionLabel string, results []MultiRepoResul
 	}
 	switch {
 	case failCount > 0:
-		w.Notify(NoticeWarning, w.tr(i18n.MultiSyncNoticeFailed, actionLabel, okCount, failCount, firstFailedRoot), strings.Join(failedNames, "\n"))
-	case cancelCount > 0:
+		w.notify(NoticeWarning, w.tr(i18n.MultiSyncNoticeFailed, actionLabel, okCount, failCount, firstFailedRoot), strings.Join(failedNames, "\n"), vcs.CodeOf(firstFailedErr))
+	case cancelled || cancelCount > 0:
 		w.Notify(NoticeInfo, actionLabel, w.tr(i18n.AppNoticeCancelled))
 	case okCount > 0 || skipCount > 0:
 		w.Notify(NoticeSuccess, w.tr(i18n.MultiSyncNoticeSummary, actionLabel, okCount, skipCount), "")

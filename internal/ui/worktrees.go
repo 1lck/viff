@@ -52,9 +52,12 @@ func (w *Window) showWorktrees() {
 	var (
 		insights      map[string]vapp.WorktreeInsight
 		inspecting    bool
+		inspectSeq    uint64
 		cancelInspect context.CancelFunc
 	)
 	stopInspect := func() {
+		inspectSeq++
+		inspecting = false
 		if cancelInspect != nil {
 			cancelInspect()
 			cancelInspect = nil
@@ -62,8 +65,12 @@ func (w *Window) showWorktrees() {
 	}
 	reloadInsights := func() {
 		stopInspect()
+		seq := inspectSeq
 		inspecting = true
 		cancelInspect = w.ws.InspectWorktrees(func(m map[string]vapp.WorktreeInsight) {
+			if inspectSeq != seq {
+				return
+			}
 			insights, inspecting = m, false
 			w.Invalidate()
 		})
@@ -71,7 +78,8 @@ func (w *Window) showWorktrees() {
 	reloadInsights()
 
 	w.openDialog(&dialog{
-		title: w.t(i18n.WorktreeTitle), ok: w.t(i18n.CommonClose), width: 820, noCancel: true,
+		title: w.t(i18n.WorktreeTitle), ok: w.t(i18n.CommonClose), width: 860, noCancel: true,
+		focus:    idWorktreeList,
 		onCancel: stopInspect,
 		onOK: func() bool {
 			stopInspect()
@@ -176,7 +184,7 @@ func (w *Window) showWorktrees() {
 				isCur := rs != nil && rs.IsCurrentWorktree(chosen)
 				canOpen := picked && w.openableWorktree(chosen)
 				canCompare := picked && !chosen.Bare && !isCur && rs != nil && rs.Status.Branch.Head != "" && chosen.Head != ""
-				canMerge := canCompare && !w.readOnly() && !w.ws.Busy() && chosen.Head != rs.Status.Branch.Head
+				canMerge := canCompare && !w.readOnly() && !w.ws.Busy() && !rs.Operation.Active() && chosen.Head != rs.Status.Branch.Head
 				canDelete := picked && !w.readOnly() && !chosen.Bare && !isCur
 
 				type actionBtn struct {
@@ -346,7 +354,7 @@ func (w *Window) paintWorktreeRow(wt domain.Worktree, ins vapp.WorktreeInsight, 
 		w.p.text("  ·  "+note, rect(tx+pw, row.Y+27, max(0, pillRight-tx-pw), 16), w.uiSmall, regular, w.pal.Warning)
 	}
 
-	w.c.HitWithOptions(id, row, worktreeLabel(wt), ui.HitOptions{Role: ui.RoleOption, SkipFocus: true})
+	w.c.HitWithOptions(id, row, worktreeLabel(wt), ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: sel == i})
 	clicked := w.c.Clicked(id)
 	if w.openableWorktree(wt) {
 		wt := wt

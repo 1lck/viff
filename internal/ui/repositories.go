@@ -1036,16 +1036,21 @@ func (w *Window) openMultiPushDialog(returnToOverview bool) {
 		loadErr    error
 		sel        = 0
 		pushTags   = false
+		closed     = false
 		listScroll scroller
 		cancelLoad context.CancelFunc
 	)
 	stopLoad := func() {
+		closed = true
 		if cancelLoad != nil {
 			cancelLoad()
 			cancelLoad = nil
 		}
 	}
 	cancelLoad = w.ws.LoadPushCandidates(func(list []vapp.PushCandidate, err error) {
+		if closed {
+			return
+		}
 		cands, loading, loadErr = list, false, err
 		checked = make([]bool, len(list))
 		for i := range checked {
