@@ -391,7 +391,7 @@ var quietReads = map[string]bool{
 // or the working tree. Ambiguous families (branch, tag, stash, remote, config,
 // worktree, submodule) are decided per invocation in commandWrites.
 var writeCommands = map[string]bool{
-	"add": true, "am": true, "apply": true, "checkout": true,
+	"add": true, "am": true, "apply": true, "bisect": true, "checkout": true,
 	"cherry-pick": true, "clean": true, "clone": true, "commit": true,
 	"fetch": true, "filter-branch": true, "gc": true, "init": true,
 	"merge": true, "mv": true, "pull": true, "push": true, "rebase": true,

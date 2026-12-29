@@ -7,6 +7,7 @@ import (
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 
+	vapp "viff/internal/app"
 	"viff/internal/domain"
 	"viff/internal/gitcli"
 	"viff/internal/i18n"
@@ -45,6 +46,10 @@ var rebaseActions = []struct {
 // openInteractiveRebase loads the commits from c to HEAD and opens the plan
 // editor, as IntelliJ's "Interactively Rebase from Here".
 func (w *Window) openInteractiveRebase(c domain.Commit) {
+	w.openInteractiveRebaseMode(c, false)
+}
+
+func (w *Window) openInteractiveRebaseMode(c domain.Commit, autosquash bool) {
 	if w.guardReadOnly() {
 		return
 	}
@@ -63,6 +68,9 @@ func (w *Window) openInteractiveRebase(c domain.Commit) {
 		for _, x := range list {
 			v.rows = append(v.rows, rebaseRow{c: x, action: gitcli.RebasePick, msg: text.NewEditor(x.Message)})
 			v.orig = append(v.orig, x.Hash)
+		}
+		if autosquash && !v.applyAutosquash() {
+			w.ws.Notify(vapp.NoticeInfo, w.t(i18n.FixupNoticeNothingMatches), "")
 		}
 		w.openRebaseDialog(v)
 	})
@@ -128,6 +136,46 @@ func (v *rebaseView) reset() {
 	for i, h := range v.orig {
 		v.rows[i] = byHash[h]
 	}
+}
+
+func (v *rebaseView) canAutosquash() bool {
+	commits := make([]gitcli.RebaseCommit, len(v.rows))
+	for i, r := range v.rows {
+		commits[i] = r.c
+	}
+	ordered, actions, changed := vapp.AutosquashOrder(commits)
+	if !changed {
+		return false
+	}
+	for i := range ordered {
+		if ordered[i].Hash != v.rows[i].c.Hash || actions[i] != v.rows[i].action {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *rebaseView) applyAutosquash() bool {
+	commits := make([]gitcli.RebaseCommit, len(v.rows))
+	byHash := make(map[string]rebaseRow, len(v.rows))
+	for i, r := range v.rows {
+		commits[i] = r.c
+		byHash[r.c.Hash] = r
+	}
+	ordered, actions, changed := vapp.AutosquashOrder(commits)
+	if !changed {
+		return false
+	}
+	applied := false
+	for i, c := range ordered {
+		if v.rows[i].c.Hash != c.Hash || v.rows[i].action != actions[i] {
+			applied = true
+		}
+		row := byHash[c.Hash]
+		row.action = actions[i]
+		v.rows[i] = row
+	}
+	return applied
 }
 
 const rebaseRowH = float32(26)
@@ -208,9 +256,17 @@ func (w *Window) paintRebaseToolbar(v *rebaseView, r ui.Rect) {
 		w.after(func() { v.move(1) })
 	}
 	x += actionSize + 10
-	if w.button(scRebaseActions.At(12), rect(x, r.Y+3, w.p.width("Reset", w.uiFont, regular)+20, 26), "Reset", btnBorderless, !v.changed()) {
+	resetW := w.p.width("Reset", w.uiFont, regular) + 20
+	if w.button(scRebaseActions.At(12), rect(x, r.Y+3, resetW, 26), "Reset", btnBorderless, !v.changed()) {
 		w.after(v.reset)
 	}
+	x += resetW + 4
+	autoLabel := w.t(i18n.FixupButtonAutosquash)
+	autoW := w.p.width(autoLabel, w.uiFont, regular) + 20
+	if w.button(idRebaseAutosquash, rect(x, r.Y+3, autoW, 26), autoLabel, btnBorderless, !v.canAutosquash()) {
+		w.after(func() { v.applyAutosquash() })
+	}
+	w.tip(idRebaseAutosquash, w.t(i18n.FixupTipAutosquash))
 }
 
 func (w *Window) paintRebaseList(v *rebaseView, r ui.Rect) {

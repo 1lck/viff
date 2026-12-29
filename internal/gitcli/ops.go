@@ -105,20 +105,51 @@ func (r *Runner) writePaths(ctx context.Context, repo domain.Repo, args []string
 // A failed or cancelled commit removes those entries again, leaving the file
 // untracked; the index then looks exactly as it did before the attempt.
 func (r *Runner) Commit(ctx context.Context, repo domain.Repo, o CommitOptions) (Output, error) {
-	args := commitArgs(o)
+	args, useStdin, err := commitArgs(o)
+	if err != nil {
+		return Output{}, err
+	}
 	paths := uniquePaths(o.Paths)
 	if len(paths) == 0 {
-		out, err := r.RunInput(ctx, repo.Root, []byte(o.Message), args...)
+		var out []byte
+		if useStdin {
+			out, err = r.RunInput(ctx, repo.Root, []byte(o.Message), args...)
+		} else {
+			out, err = r.Run(ctx, repo.Root, args...)
+		}
 		return Output{Stdout: string(out)}, err
 	}
-	return r.commitPaths(ctx, repo, o, paths, args)
+	return r.commitPaths(ctx, repo, o, paths, args, useStdin)
 }
 
 // commitArgs is the option set both commit paths share.
-func commitArgs(o CommitOptions) []string {
-	args := []string{"commit", "--file=-", "--cleanup=strip"}
-	if o.Amend {
-		args = append(args, "--amend")
+func commitArgs(o CommitOptions) ([]string, bool, error) {
+	if strings.HasPrefix(o.Fixup, "-") || strings.HasPrefix(o.Squash, "-") {
+		return nil, false, fmt.Errorf("invalid target revision")
+	}
+	if o.Fixup != "" && o.Squash != "" {
+		return nil, false, fmt.Errorf("cannot combine --fixup and --squash")
+	}
+	if o.Amend && (o.Fixup != "" || o.Squash != "") {
+		return nil, false, fmt.Errorf("cannot combine --amend with --fixup or --squash")
+	}
+	args := []string{"commit"}
+	useStdin := false
+	switch {
+	case o.Fixup != "":
+		args = append(args, "--fixup="+o.Fixup, "--no-edit")
+	case o.Squash != "":
+		args = append(args, "--squash="+o.Squash, "--no-edit")
+		if strings.TrimSpace(o.Message) != "" {
+			args = append(args, "--file=-", "--cleanup=strip")
+			useStdin = true
+		}
+	default:
+		args = append(args, "--file=-", "--cleanup=strip")
+		useStdin = true
+		if o.Amend {
+			args = append(args, "--amend")
+		}
 	}
 	if o.SignOff {
 		args = append(args, "--signoff")
@@ -126,14 +157,14 @@ func commitArgs(o CommitOptions) []string {
 	if o.NoVerify {
 		args = append(args, "--no-verify")
 	}
-	return args
+	return args, useStdin, nil
 }
 
 // commitPaths runs the partial commit. The commit message keeps stdin (it can
 // be long and must not appear in argv), so the pathspec goes through a NUL
 // file instead; that keeps any number of paths with spaces, quotes or leading
 // dashes literal.
-func (r *Runner) commitPaths(ctx context.Context, repo domain.Repo, o CommitOptions, paths, args []string) (Output, error) {
+func (r *Runner) commitPaths(ctx context.Context, repo domain.Repo, o CommitOptions, paths, args []string, useStdin bool) (Output, error) {
 	wanted := make(map[string]bool, len(paths))
 	for _, p := range paths {
 		wanted[p] = true
@@ -181,7 +212,12 @@ func (r *Runner) commitPaths(ctx context.Context, repo domain.Repo, o CommitOpti
 	}
 	full := append([]string{"--literal-pathspecs"}, args...)
 	full = append(full, "--only", "--pathspec-from-file="+name, "--pathspec-file-nul")
-	out, err := r.RunInput(ctx, repo.Root, []byte(o.Message), full...)
+	var out []byte
+	if useStdin {
+		out, err = r.RunInput(ctx, repo.Root, []byte(o.Message), full...)
+	} else {
+		out, err = r.Run(ctx, repo.Root, full...)
+	}
 	if err != nil {
 		// Replace the entries the failed commit needed with the untracked
 		// state the user saw. A cancelled commit still runs the cleanup on a

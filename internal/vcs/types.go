@@ -102,6 +102,12 @@ type CommitOptions struct {
 	Amend    bool
 	SignOff  bool
 	NoVerify bool
+	// Fixup, when non-empty, passes `--fixup=<rev> --no-edit` to Git instead of
+	// reading a commit message from stdin.
+	Fixup string
+	// Squash, when non-empty, passes `--squash=<rev> --no-edit` to Git, using
+	// Message as optional supplemental body text when non-empty.
+	Squash string
 	// Paths, when set, is the commit's scope: exactly these paths, using
 	// their current working-copy content. For Git this is
 	// `git commit --only`, which leaves staged changes to paths outside the

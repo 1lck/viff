@@ -464,11 +464,25 @@ func (w *Window) paintOperationBanner(r ui.Rect) ui.Rect {
 		if op.Incoming != "" {
 			detail = domain.ShortHash(op.Incoming) + " " + op.IncomingSubject
 		}
+	case domain.OpBisect:
+		bs := rs.Bisect
+		switch {
+		case bs.FirstBad != "":
+			title = w.t(i18n.BisectBannerFoundTitle, domain.ShortHash(bs.FirstBad))
+			detail = bs.FirstBadSubject
+		case !bs.ReadyToStep():
+			detail = w.t(i18n.BisectBannerWaiting, bs.BadCount, bs.GoodCount)
+		default:
+			detail = w.t(i18n.BisectBannerTesting, domain.ShortHash(rs.Status.Branch.Head), bs.GoodCount, bs.BadCount)
+		}
 	}
 	if conflicts > 0 {
 		detail = strings.TrimSpace(detail + " · " + w.pluralT(conflicts, i18n.WorkspaceCountConflictsOne, i18n.WorkspaceCountConflictsMany))
 	}
 	h := float32(78)
+	if op.Kind == domain.OpBisect && r.Width < 310 {
+		h = 108
+	}
 	b := splitTop(&r, h+12)
 	br := rect(b.X+8, b.Y+4, b.Width-16, h)
 	bg, border := w.pal.Banner, w.pal.BannerBorder
@@ -485,6 +499,44 @@ func (w *Window) paintOperationBanner(r ui.Rect) ui.Rect {
 	w.p.text(detail, rect(br.X+32, br.Y+26, br.Width-40, 18), w.uiSmall, regular, w.pal.TextMuted)
 	bx, by := br.X+32, br.Y+h-34
 	if w.readOnly() {
+		return r
+	}
+	if op.Kind == domain.OpBisect {
+		bs := rs.Bisect
+		canStep := bs.ReadyToStep() && !w.ws.Busy()
+		by = br.Y + 46
+		place := func(bw float32) (float32, float32) {
+			if bx+bw > right(br)-8 && bx > br.X+32 {
+				bx = br.X + 32
+				by += 28
+			}
+			px, py := bx, by
+			bx += bw + 6
+			return px, py
+		}
+		for _, btn := range []struct {
+			id      ui.ID
+			label   string
+			kind    btnKind
+			verdict domain.BisectVerdict
+		}{
+			{idCmBisectGood, w.t(i18n.BisectButtonGood), btnDefault, domain.BisectGood},
+			{idCmBisectBad, w.t(i18n.BisectButtonBad), btnNormal, domain.BisectBad},
+			{idCmBisectSkip, w.t(i18n.BisectButtonSkip), btnNormal, domain.BisectSkip},
+		} {
+			bw := w.buttonWidth(btn.label)
+			px, py := place(bw)
+			if w.button(btn.id, rect(px, py, bw, 26), btn.label, btn.kind, !canStep) {
+				v := btn.verdict
+				w.after(func() { w.ws.BisectMark(v, "") })
+			}
+		}
+		resetLabel := w.t(i18n.BisectButtonReset)
+		rw := w.buttonWidth(resetLabel)
+		px, py := place(rw)
+		if w.button(idCmAbort, rect(px, py, rw, 26), resetLabel, btnNormal, w.ws.Busy()) {
+			w.after(w.ws.BisectReset)
+		}
 		return r
 	}
 	if op.CanContinue() {

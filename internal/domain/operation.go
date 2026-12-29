@@ -78,6 +78,35 @@ func (o Operation) CanSkip() bool {
 // CanAbort reports whether the operation has an --abort (or bisect reset).
 func (o Operation) CanAbort() bool { return o.Kind != OpNone }
 
+// BisectVerdict classifies a commit marked during a git bisect session.
+type BisectVerdict uint8
+
+const (
+	BisectUnmarked BisectVerdict = iota
+	BisectGood
+	BisectBad
+	BisectSkip
+)
+
+// BisectStatus summarizes the active git bisect state reconstructed from Git's
+// BISECT_LOG, BISECT_START and refs/bisect/*.
+type BisectStatus struct {
+	Active          bool
+	StartHead       string
+	GoodCount       int
+	BadCount        int
+	SkipCount       int
+	FirstBad        string
+	FirstBadSubject string
+	Marks           map[string]BisectVerdict
+}
+
+// ReadyToStep reports whether bisect has at least one good and one bad commit
+// and has not yet narrowed down to the first bad commit.
+func (b BisectStatus) ReadyToStep() bool {
+	return b.Active && b.GoodCount > 0 && b.BadCount > 0 && b.FirstBad == ""
+}
+
 // SideLabels names the two sides of a conflict as Git defines them for the
 // operation. In a rebase "ours" is the commit being built on (the upstream)
 // and "theirs" is the commit being replayed, so the labels never claim a
