@@ -44,7 +44,10 @@ func (w *Window) openBranchPopup(anchor ui.Rect) {
 	)
 	// A backend whose commit is the server operation has nothing to push.
 	if w.ws.Caps.SeparatePush {
-		items = append(items, item{title: w.t(i18n.ChromeTbPush), icon: icons.Push, shortcut: "⇧⌘K", disabled: readOnly || !rs.HasHead(), run: w.openPush})
+		items = append(items,
+			item{title: w.t(i18n.ChromeTbPush), icon: icons.Push, shortcut: "⇧⌘K", disabled: readOnly || !rs.HasHead(), run: w.openPush},
+			item{title: w.t(i18n.AIPRMenuGenerate), icon: icons.Bot, disabled: !rs.HasHead(), run: func() { w.openPRDescriptionDialog(rs.CurrentBranch()) }},
+		)
 	}
 	items = append(items,
 		sep(),
@@ -164,6 +167,9 @@ func (w *Window) refActions(r domain.Ref) []item {
 			item{title: w.t(i18n.ChromeMenuShowChanged), icon: icons.Diff, disabled: r.Target == "", run: func() { w.compareBranchFiles(r) }},
 			item{title: w.t(i18n.ChromeMenuShowDiffWorking), icon: icons.Diff, run: func() { w.compareWithWorking(r.Name) }},
 		)
+		if r.Kind == domain.RefLocal && w.ws.Caps.SeparatePush {
+			items = append(items, item{title: w.t(i18n.AIPRMenuGenerate), icon: icons.Bot, disabled: !rs.HasHead(), run: func() { w.openPRDescriptionDialog(r.Short) }})
+		}
 		return w.withBranchLinks(items, r)
 	}
 	cur := rs.CurrentBranch()
@@ -199,6 +205,9 @@ func (w *Window) refActions(r domain.Ref) []item {
 		if r.Upstream == "" && len(rs.Remotes) > 0 {
 			items = append(items, item{title: w.t(i18n.ChromeMenuSetUpstream), run: func() { w.openSetUpstream(r) }})
 		}
+		if w.ws.Caps.SeparatePush {
+			items = append(items, sep(), item{title: w.t(i18n.AIPRMenuGenerate), icon: icons.Bot, disabled: !rs.HasHead(), run: func() { w.openPRDescriptionDialog(r.Short) }})
+		}
 		return w.withBranchLinks(items, r)
 	}
 	items = append(items,
@@ -227,7 +236,10 @@ func (w *Window) refActions(r domain.Ref) []item {
 	}
 	if r.Kind == domain.RefLocal {
 		if w.ws.Caps.SeparatePush {
-			items = append(items, item{title: w.t(i18n.ChromeTbPush), icon: icons.Push, disabled: len(rs.Remotes) == 0, run: func() { w.openPushFor(r) }})
+			items = append(items,
+				item{title: w.t(i18n.ChromeTbPush), icon: icons.Push, disabled: len(rs.Remotes) == 0, run: func() { w.openPushFor(r) }},
+				item{title: w.t(i18n.AIPRMenuGenerate), icon: icons.Bot, disabled: !rs.HasHead(), run: func() { w.openPRDescriptionDialog(r.Short) }},
+			)
 		}
 		items = append(items,
 			copyName,

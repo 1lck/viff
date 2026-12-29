@@ -59,7 +59,7 @@ periodically; if it no longer works, open an issue and we will refresh it.</sub>
 | Work                  | What Viff provides                                                                                                                                            |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Review changes        | Side-by-side diffs with resizable panes and collapsible unchanged stretches, unified diffs, `Compare with Clipboard` and `Compare Two Files`, syntax, word, and moved-block highlighting, content-hash `Reviewed` file progress (auto-cleared when an external tool edits the file on disk) and a Diff Review Notes basket (`Copy Review Prompt` for external AI agents), search, synchronized scrolling, tabs, 4-mode picture diffs (`Side by Side`, `Swipe`, `Onion Skin`, `Pixel Diff`) for PNG/JPEG/GIF/WebP/SVG (with `Visual` / `XML Source` toggle for SVG), change marks on the right edge |
-| Build a commit        | Check files, folders (hierarchical directory tree with compacted single-child paths), or groups to commit exactly those files from the working tree, or stage files, hunks, or lines and commit the index; stash selected paths or shelve files to a local patch-backed Shelf (with per-file preview and selective unshelve); roll back, amend, sign off, and commit/push; fold the editor or write the message with a model |
+| Build a commit        | Check files, folders (hierarchical directory tree with compacted single-child paths), or groups to commit exactly those files from the working tree, or stage files, hunks, or lines and commit the index; stash selected paths or shelve files to a local patch-backed Shelf (with per-file preview and selective unshelve); roll back, amend, sign off, and commit/push; fold the editor, run an optional AI pre-commit diff Spot Check, or write the commit message and branch PR description with a model |
 | Organize work         | Multiple repositories with per-repository commit drafts, `↑Ahead / ↓Behind` badges, and batch `Fetch All` / `Update All` / `Push All…` across workspace repositories; separate repository windows from the project menu, a Project panel that groups the workspace and switches the active repository, directory grouping, named ChangeLists, and discovery of repositories below a parent folder |
 | Read history          | Commit graph with stashes drawn off their base commit (apply or drop them from the context menu), message or Pickaxe diff search (`-S` / `-G`), branch/author/path filters, single- and multi-commit changed-file lists with directory tree grouping, selected line-range history (`git log -L`), blame, reflog, and revision tree browsing |
 | Browse and edit files | Project tool window with folders, status colours, Quick Open, read-only viewing with an optional code map, PNG/JPEG/GIF/WebP/SVG previews, Markdown rendering, CSV/TSV tables, blame, file history, and editing of working-tree UTF-8 text files (up to 1 MiB, saved text included) |
@@ -104,10 +104,12 @@ version will be committed and asks first; a merge or cherry-pick in progress
 can only commit the whole index, so it asks you to uncheck the files or finish
 the operation.
 
-**AI commit messages are optional and off by default.** When enabled, the changed
-files and their diffs are sent to the endpoint you configure, together with the
-commit message rules you wrote or the built-in ones; see the
-[privacy guide](docs/privacy.md).
+**AI features are optional and off by default.** When enabled, commit message
+generation, branch `Generate PR Description…`, and advisory pre-commit `Spot
+Check Changes` send bounded diffs (up to 8 non-lock text files, 4,000 characters
+each) only to the endpoint you configure, honoring the before-send confirmation
+switch; see the [privacy guide](docs/privacy.md) and
+[ADR 0073](docs/decisions/0073-ai-pr-description-and-spot-check.md).
 
 **The conflict viewer edits the merged result in place.** The middle Result pane
 takes typing and per-block Ours/Theirs/Both choices; `Save Merge Result` (⌘S)

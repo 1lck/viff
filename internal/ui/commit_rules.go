@@ -100,7 +100,17 @@ func (w *Window) promptRulesItems() []item {
 			switchOn:    w.confirmAIGenerate(),
 			switchOnSet: func(on bool) { w.setAIConfirm(on) },
 		},
+		sep(),
+		item{title: w.t(i18n.AISpotCheckMenu), icon: icons.Problems, disabled: w.cm.spotBusy, run: w.startAISpotCheck},
 	)
+	if rs := w.repo(); rs != nil && w.ws.Caps.SeparatePush {
+		items = append(items, item{
+			title:    w.t(i18n.AIPRMenuGenerate),
+			icon:     icons.Bot,
+			disabled: !rs.HasHead(),
+			run:      func() { w.openPRDescriptionDialog(rs.CurrentBranch()) },
+		})
+	}
 	return items
 }
 

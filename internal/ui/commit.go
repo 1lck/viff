@@ -38,11 +38,15 @@ type commitView struct {
 	msgH         float32
 	msgCollapsed bool
 	aiBusy       bool
+	spotBusy     bool
+	spotCancel   context.CancelFunc
+	spotSeq      uint64
 	aiLast       string // last generated message, so a rerun asks for other wording
 	// aiRect is where the AI button was last painted. The confirmation bubble
 	// opens just above it, so the anchor is the button the user actually
 	// clicked rather than a fixed guess at its position.
-	aiRect ui.Rect
+	aiRect   ui.Rect
+	spotRect ui.Rect
 	// listID filters the changes tree by change list. "" shows every list,
 	// which keeps the historical behavior; any other value is the selected
 	// list's ID.
@@ -195,7 +199,17 @@ func (v *commitView) init() {
 	v.msgH = 116
 }
 
+func (v *commitView) cancelSpotCheck() {
+	if v.spotCancel != nil {
+		v.spotCancel()
+		v.spotCancel = nil
+	}
+	v.spotSeq++
+	v.spotBusy = false
+}
+
 func (v *commitView) reset() {
+	v.cancelSpotCheck()
 	setText(v.msg, "")
 	v.msg.ClearHistory()
 	v.amend = false
@@ -1593,10 +1607,13 @@ func (w *Window) paintCommitMessage(r ui.Rect, msgH float32, scope commitScope, 
 	// (Subversion) does not offer Amend at all, so the checkbox is absent and
 	// v.amend can never be set from the window.
 	top := rect(r.X+10, r.Y+6, r.Width-20, 28)
+	amendEndX := top.X
 	if w.ws.Caps.Amend {
-		if w.checkbox(idCmAmend, top.X, top.Y, top.Height, w.t(i18n.WorkspaceCheckAmend), v.amend, !rs.HasHead()) {
+		amendLabel := w.t(i18n.WorkspaceCheckAmend)
+		if w.checkbox(idCmAmend, top.X, top.Y, top.Height, amendLabel, v.amend, !rs.HasHead()) {
 			w.after(w.toggleAmend)
 		}
+		amendEndX = top.X + 24 + w.p.width(amendLabel, w.uiFont, regular) + 6
 	}
 	aiTip := w.promptRuleTip()
 	if v.aiBusy {
@@ -1604,6 +1621,19 @@ func (w *Window) paintCommitMessage(r ui.Rect, msgH float32, scope commitScope, 
 	}
 	aiRect := rect(right(top)-actionSize*3-12, top.Y+1, actionSize, actionSize)
 	v.aiRect = aiRect
+	spotX := aiRect.X - actionSize - 4
+	v.spotRect = ui.Rect{}
+	if spotX >= amendEndX {
+		spotRect := rect(spotX, top.Y+1, actionSize, actionSize)
+		v.spotRect = spotRect
+		spotTip := w.t(i18n.AISpotCheckTip)
+		if v.spotBusy {
+			spotTip = w.t(i18n.AISpotCheckRunning)
+		}
+		if w.action(idCmSpotCheck, spotRect.X, spotRect.Y, icons.Problems, spotTip, actOpts{disabled: v.spotBusy}) {
+			w.after(w.startAISpotCheck)
+		}
+	}
 	if w.action(idCmAI, aiRect.X, aiRect.Y, icons.Bot, aiTip, actOpts{disabled: v.aiBusy}) {
 		w.after(w.generateAICommitMessage)
 	}
@@ -1822,6 +1852,8 @@ func (w *Window) commitOptionsMenu() []item {
 		header(w.t(i18n.WorkspaceMenuCommitChecks)),
 		{title: w.t(i18n.WorkspaceCheckRunHooks), checked: !v.noVerify, run: func() { v.noVerify = !v.noVerify }},
 		{title: w.t(i18n.WorkspaceCheckSignOff), checked: v.signOff, run: func() { v.signOff = !v.signOff }},
+		sep(),
+		{title: w.t(i18n.AISpotCheckMenu), icon: icons.Problems, disabled: v.spotBusy, run: w.startAISpotCheck},
 	}
 }
 

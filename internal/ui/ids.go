@@ -92,6 +92,7 @@ var (
 	idCmOptions         = tree.ID(fCommit, "commit-options")
 	idCmOptionsDropdown = tree.ID(fCommit, "commit-options-dropdown")
 	idCmAI              = tree.ID(fCommit, "commit-ai")
+	idCmSpotCheck       = tree.ID(fCommit, "commit-spot-check")
 	idAIFetchModels     = tree.ID(fCommit, "ai-fetch-models")
 	idAIEye             = tree.ID(fCommit, "ai-eye")
 	idCmCommit          = tree.ID(fCommit, "commit-button")
@@ -318,6 +319,13 @@ var (
 	scLineHistoryRows        = tree.Sub(fDialog, tree.Name("line-history-rows"))
 	idLineHistoryScroll      = tree.ID(fDialog, "line-history-scroll")
 	idLineHistoryPatchScroll = tree.ID(fDialog, "line-history-patch-scroll")
+
+	// AI PR description & pre-commit spot-check dialogs.
+	idAIPRGenerate      = tree.ID(fDialog, "ai-pr-generate")
+	idAIPRConfirmOK     = tree.ID(fDialog, "ai-pr-confirm-ok")
+	idAIPRConfirmCancel = tree.ID(fDialog, "ai-pr-confirm-cancel")
+	idAIPRBody          = tree.ID(fDialog, "ai-pr-body")
+	idAISpotCheckScroll = tree.ID(fDialog, "ai-spot-check-scroll")
 )
 
 // Editing history from the log.

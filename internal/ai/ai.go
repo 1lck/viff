@@ -69,16 +69,57 @@ type Client struct {
 
 const requestTimeout = 45 * time.Second
 
+// PRDraft holds a generated pull request title and Markdown body.
+type PRDraft struct {
+	Title string
+	Body  string
+}
+
 // CommitMessage asks the endpoint for a message for user, the assembled Git
 // context, and returns it cleaned for pasting into the commit box.
 func (c *Client) CommitMessage(ctx context.Context, cfg Config, user string) (string, error) {
+	raw, err := c.completeRaw(ctx, cfg, SystemPrompt(cfg.Rules, cfg.Language), user, 1024)
+	if err != nil {
+		return "", err
+	}
+	return finish(raw)
+}
+
+// PRDescription asks the endpoint for a pull request title and Markdown body
+// summarizing the commits and diffs on a branch.
+func (c *Client) PRDescription(ctx context.Context, cfg Config, user string) (PRDraft, error) {
+	raw, err := c.completeRaw(ctx, cfg, PRSystemPrompt(cfg.Language), user, 1536)
+	if err != nil {
+		return PRDraft{}, err
+	}
+	cleaned := cleanMarkdownResponse(raw)
+	if cleaned == "" {
+		return PRDraft{}, fmt.Errorf("ai: the endpoint returned an empty message")
+	}
+	return ParsePRDraft(cleaned), nil
+}
+
+// SpotCheck asks the endpoint for a concise, non-blocking pre-commit review of
+// the assembled diff context.
+func (c *Client) SpotCheck(ctx context.Context, cfg Config, user string) (string, error) {
+	raw, err := c.completeRaw(ctx, cfg, SpotCheckSystemPrompt(cfg.Language), user, 1024)
+	if err != nil {
+		return "", err
+	}
+	cleaned := cleanMarkdownResponse(raw)
+	if cleaned == "" {
+		return "", fmt.Errorf("ai: the endpoint returned an empty message")
+	}
+	return cleaned, nil
+}
+
+func (c *Client) completeRaw(ctx context.Context, cfg Config, system, user string, maxTokens int) (string, error) {
 	if !cfg.Ready() {
 		return "", fmt.Errorf("ai: endpoint and model are required")
 	}
-	system := SystemPrompt(cfg.Rules, cfg.Language)
 	switch cfg.Protocol {
 	case ProtocolAnthropic:
-		return c.anthropicMessage(ctx, cfg, system, user)
+		return c.anthropicMessage(ctx, cfg, system, user, maxTokens)
 	case ProtocolResponses:
 		return c.responsesMessage(ctx, cfg, system, user)
 	}
@@ -124,15 +165,18 @@ func (c *Client) openAIMessage(ctx context.Context, cfg Config, system, user str
 	if len(decoded.Choices) == 0 {
 		return "", fmt.Errorf("ai: the endpoint returned no choices")
 	}
-	return finish(decoded.Choices[0].Message.Content)
+	return decoded.Choices[0].Message.Content, nil
 }
 
 // anthropicMessage posts to an Anthropic-compatible messages endpoint, where
 // the system prompt is a field of its own and the key travels in a header.
-func (c *Client) anthropicMessage(ctx context.Context, cfg Config, system, user string) (string, error) {
+func (c *Client) anthropicMessage(ctx context.Context, cfg Config, system, user string, maxTokens int) (string, error) {
+	if maxTokens <= 0 {
+		maxTokens = 1024
+	}
 	body := map[string]any{
 		"model":       cfg.Model,
-		"max_tokens":  1024,
+		"max_tokens":  maxTokens,
 		"temperature": 0.3,
 		"system":      system,
 		"messages": []map[string]string{
@@ -171,7 +215,7 @@ func (c *Client) anthropicMessage(ctx context.Context, cfg Config, system, user 
 			text.WriteString(part.Text)
 		}
 	}
-	return finish(text.String())
+	return text.String(), nil
 }
 
 // messagesURL keeps a base URL that already ends in /v1 from growing a second
@@ -229,7 +273,7 @@ func (c *Client) responsesMessage(ctx context.Context, cfg Config, system, user 
 			}
 		}
 	}
-	return finish(text.String())
+	return text.String(), nil
 }
 
 // ListModels asks the endpoint for the model names it serves. Only
@@ -366,4 +410,90 @@ func Clean(s string) string {
 		}
 	}
 	return s
+}
+
+func leadingBackticks(line string) int {
+	n := 0
+	for n < len(line) && line[n] == '`' {
+		n++
+	}
+	return n
+}
+
+func isAllowedOuterFenceTag(tag string) bool {
+	switch strings.ToLower(strings.TrimSpace(tag)) {
+	case "", "markdown", "md", "text", "plaintext":
+		return true
+	default:
+		return false
+	}
+}
+
+// cleanMarkdownResponse trims whitespace and unwraps a single outer Markdown
+// code fence only when that fence wraps the entire answer, preserving any inner
+// fenced code blocks inside the Markdown body.
+func cleanMarkdownResponse(s string) string {
+	s = strings.TrimSpace(s)
+	lines := strings.Split(s, "\n")
+	if len(lines) < 3 {
+		return s
+	}
+	first := strings.TrimSpace(lines[0])
+	openTicks := leadingBackticks(first)
+	if openTicks < 3 || !isAllowedOuterFenceTag(first[openTicks:]) {
+		return s
+	}
+	last := strings.TrimSpace(lines[len(lines)-1])
+	closeTicks := leadingBackticks(last)
+	if closeTicks < openTicks || strings.TrimSpace(last[closeTicks:]) != "" {
+		return s
+	}
+	inInner := 0
+	for _, rawLine := range lines[1 : len(lines)-1] {
+		line := strings.TrimSpace(rawLine)
+		ticks := leadingBackticks(line)
+		if ticks < 3 {
+			continue
+		}
+		rest := strings.TrimSpace(line[ticks:])
+		if inInner == 0 {
+			if rest == "" && ticks >= openTicks {
+				return s
+			}
+			inInner = ticks
+		} else if rest == "" && ticks >= inInner {
+			inInner = 0
+		}
+	}
+	if inInner != 0 {
+		return s
+	}
+	return strings.TrimSpace(strings.Join(lines[1:len(lines)-1], "\n"))
+}
+
+// ParsePRDraft splits a model response into a PR title and Markdown body.
+func ParsePRDraft(raw string) PRDraft {
+	s := cleanMarkdownResponse(raw)
+	if s == "" {
+		return PRDraft{}
+	}
+	lines := strings.Split(s, "\n")
+	first := strings.TrimSpace(lines[0])
+	switch {
+	case len(first) >= 6 && strings.EqualFold(first[:6], "title:"):
+		title := Clean(strings.TrimSpace(first[6:]))
+		body := strings.TrimSpace(strings.Join(lines[1:], "\n"))
+		return PRDraft{Title: title, Body: body}
+	case strings.HasPrefix(first, "# ") && !strings.HasPrefix(first, "## "):
+		title := Clean(strings.TrimSpace(strings.TrimPrefix(first, "# ")))
+		body := strings.TrimSpace(strings.Join(lines[1:], "\n"))
+		return PRDraft{Title: title, Body: body}
+	case len(lines) >= 3 && strings.TrimSpace(lines[1]) == "" && !strings.HasPrefix(first, "#"):
+		return PRDraft{
+			Title: Clean(first),
+			Body:  strings.TrimSpace(strings.Join(lines[2:], "\n")),
+		}
+	default:
+		return PRDraft{Body: s}
+	}
 }
