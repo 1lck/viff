@@ -1,18 +1,19 @@
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 
 import package
 import package_manifests
 
 
 SAMPLE_SUMS = """\
-1111111111111111111111111111111111111111111111111111111111111111  viff-v0.4.14-darwin-arm64.dmg
-2222222222222222222222222222222222222222222222222222222222222222  viff-v0.4.14-darwin-amd64.dmg
+1111111111111111111111111111111111111111111111111111111111111111  ./viff-v0.4.14-darwin-arm64.dmg
+2222222222222222222222222222222222222222222222222222222222222222  *./viff-v0.4.14-darwin-amd64.dmg
 3333333333333333333333333333333333333333333333333333333333333333  viff-v0.4.14-windows-amd64-setup.exe
-4444444444444444444444444444444444444444444444444444444444444444  viff-v0.4.14-windows-amd64.zip
-5555555555555555555555555555555555555555555555555555555555555555  viff-v0.4.14-linux-amd64.deb
-6666666666666666666666666666666666666666666666666666666666666666  viff-v0.4.14-linux-amd64.tar.gz
+4444444444444444444444444444444444444444444444444444444444444444  *viff-v0.4.14-windows-amd64.zip
+5555555555555555555555555555555555555555555555555555555555555555  ./viff-v0.4.14-linux-amd64.deb
+6666666666666666666666666666666666666666666666666666666666666666  ./viff-v0.4.14-linux-amd64.tar.gz
 """
 
 
@@ -158,6 +159,20 @@ class PackageSigningHelpersTest(unittest.TestCase):
                 "C:/viff.exe",
             ],
         )
+
+
+    def test_sign_windows_binary_redacts_password_on_error(self):
+        with unittest.mock.patch.dict(
+            "os.environ",
+            {"WINDOWS_SIGN_PFX": "C:/cert.pfx", "WINDOWS_SIGN_PFX_PASSWORD": "TopSecretPassword123"},
+            clear=False,
+        ), unittest.mock.patch("package.shutil.which", return_value="signtool.exe"), unittest.mock.patch(
+            "package.run",
+            side_effect=package.subprocess.CalledProcessError(1, ["signtool.exe", "/p", "TopSecretPassword123"]),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                package.sign_windows_binary("C:/viff.exe")
+            self.assertNotIn("TopSecretPassword123", str(ctx.exception))
 
 
 if __name__ == "__main__":

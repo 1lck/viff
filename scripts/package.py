@@ -102,7 +102,11 @@ def sign_windows_binary(target):
                 signtool = str(candidates[0])
     if not signtool:
         raise RuntimeError("Authenticode signing requested, but signtool.exe was not found")
-    run(*windows_signtool_args(target, signtool=signtool))
+    try:
+        run(*windows_signtool_args(target, signtool=signtool))
+    except subprocess.CalledProcessError as err:
+        # Redact argv so WINDOWS_SIGN_PFX_PASSWORD is never leaked in tracebacks.
+        raise RuntimeError(f"signtool sign failed for {target} (exit code {err.returncode})") from None
     run(signtool, "verify", "/pa", target)
 
 

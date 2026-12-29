@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 SEMVER_TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)(?:-([A-Za-z0-9.-]+))?$")
-SHA256_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s+\*?([^\s/\\]+)\s*$")
+SHA256_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s+\*?(?:\./)?([^\s/\\]+)\s*$")
 
 
 def parse_version_tag(tag):
@@ -28,6 +28,8 @@ def parse_sha256sums(text):
         if not match:
             raise ValueError(f"Malformed SHA256SUMS line: {raw!r}")
         digest, name = match.group(1).lower(), match.group(2)
+        if name in {".", ".."}:
+            raise ValueError(f"Malformed SHA256SUMS line: {raw!r}")
         if name in digests:
             raise ValueError(f"Duplicate asset in SHA256SUMS: {name}")
         digests[name] = digest
@@ -125,8 +127,6 @@ def render_winget_manifests(tag, digests, repo="1lck/viff"):
         "InstallerType: nullsoft\n"
         "Scope: user\n"
         "UpgradeBehavior: install\n"
-        "Commands:\n"
-        "  - viff\n"
         "Installers:\n"
         "  - Architecture: x64\n"
         f"    InstallerUrl: {url}\n"

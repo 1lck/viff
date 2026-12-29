@@ -41,7 +41,7 @@ jobs:
       matrix:
         os: [macos-15, windows-2022, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -79,25 +79,41 @@ jobs:
           WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
         run: |
           set -euo pipefail
-          if [ "$RUNNER_OS" = macOS ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_SIGNING_CERT_P12_BASE64" ]; then
-            KEYCHAIN="$RUNNER_TEMP/viff-signing.keychain-db"
-            KEYCHAIN_PASS="$(uuidgen)"
-            CERT_P12="$RUNNER_TEMP/viff-signing.p12"
-            printf '%s' "$APPLE_SIGNING_CERT_P12_BASE64" | base64 --decode > "$CERT_P12"
-            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
-            security set-keychain-settings -lut 21600 "$KEYCHAIN"
-            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
-            security import "$CERT_P12" -P "$APPLE_SIGNING_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN"
-            security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
-            rm -f "$CERT_P12"
-            printf 'APPLE_SIGNING_IDENTITY=%s\nVIFF_SIGNING_KEYCHAIN=%s\n' "$APPLE_SIGNING_IDENTITY" "$KEYCHAIN" >> "$GITHUB_ENV"
-            if [ -n "$APPLE_NOTARY_KEY_BASE64" ] && [ -n "$APPLE_NOTARY_KEY_ID" ] && [ -n "$APPLE_NOTARY_ISSUER_ID" ]; then
-              NOTARY_KEY="$RUNNER_TEMP/viff-notary.p8"
-              printf '%s' "$APPLE_NOTARY_KEY_BASE64" | base64 --decode > "$NOTARY_KEY"
-              chmod 600 "$NOTARY_KEY"
-              printf 'APPLE_NOTARY_KEY_PATH=%s\nAPPLE_NOTARY_KEY_ID=%s\nAPPLE_NOTARY_ISSUER_ID=%s\n' \
-                "$NOTARY_KEY" "$APPLE_NOTARY_KEY_ID" "$APPLE_NOTARY_ISSUER_ID" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = macOS ]; then
+            if { [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -z "$APPLE_SIGNING_CERT_P12_BASE64" ]; } || { [ -z "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_SIGNING_CERT_P12_BASE64" ]; }; then
+              echo "::error::APPLE_SIGNING_IDENTITY and APPLE_SIGNING_CERT_P12_BASE64 must be set together"
+              exit 1
+            fi
+            if [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_SIGNING_CERT_P12_BASE64" ]; then
+              KEYCHAIN="$RUNNER_TEMP/viff-signing.keychain-db"
+              KEYCHAIN_PASS="$(uuidgen)"
+              CERT_P12="$RUNNER_TEMP/viff-signing.p12"
+              trap 'rm -f "$CERT_P12"' EXIT
+              P12_OUT="$CERT_P12" python3 -c "import base64, os, pathlib; pathlib.Path(os.environ['P12_OUT']).write_bytes(base64.b64decode(os.environ['APPLE_SIGNING_CERT_P12_BASE64']))"
+              chmod 600 "$CERT_P12"
+              security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+              security set-keychain-settings -lut 21600 "$KEYCHAIN"
+              security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+              security import "$CERT_P12" -P "$APPLE_SIGNING_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+              security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN"
+              security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+              rm -f "$CERT_P12"
+              printf 'APPLE_SIGNING_IDENTITY=%s\n' "$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+              notary_count=0
+              [ -n "$APPLE_NOTARY_KEY_BASE64" ] && notary_count=$((notary_count + 1))
+              [ -n "$APPLE_NOTARY_KEY_ID" ] && notary_count=$((notary_count + 1))
+              [ -n "$APPLE_NOTARY_ISSUER_ID" ] && notary_count=$((notary_count + 1))
+              if [ "$notary_count" -ne 0 ] && [ "$notary_count" -ne 3 ]; then
+                echo "::error::APPLE_NOTARY_KEY_BASE64, APPLE_NOTARY_KEY_ID, and APPLE_NOTARY_ISSUER_ID must all be set together"
+                exit 1
+              fi
+              if [ "$notary_count" -eq 3 ]; then
+                NOTARY_KEY="$RUNNER_TEMP/viff-notary.p8"
+                P8_OUT="$NOTARY_KEY" python3 -c "import base64, os, pathlib; pathlib.Path(os.environ['P8_OUT']).write_bytes(base64.b64decode(os.environ['APPLE_NOTARY_KEY_BASE64']))"
+                chmod 600 "$NOTARY_KEY"
+                printf 'APPLE_NOTARY_KEY_PATH=%s\nAPPLE_NOTARY_KEY_ID=%s\nAPPLE_NOTARY_ISSUER_ID=%s\n' \
+                  "$NOTARY_KEY" "$APPLE_NOTARY_KEY_ID" "$APPLE_NOTARY_ISSUER_ID" >> "$GITHUB_ENV"
+              fi
             fi
           fi
           if [ "$RUNNER_OS" = Windows ] && [ -n "$WINDOWS_SIGN_PFX_BASE64" ]; then
@@ -146,10 +162,13 @@ jobs:
       - name: Clean up temporary signing credentials
         if: always() && (runner.os == 'macOS' || runner.os == 'Windows')
         run: |
-          if [ -n "${VIFF_SIGNING_KEYCHAIN:-}" ]; then
-            security delete-keychain "$VIFF_SIGNING_KEYCHAIN" || true
+          if [ "$RUNNER_OS" = macOS ]; then
+            security list-keychains -d user -s login.keychain-db || true
+            if [ -f "$RUNNER_TEMP/viff-signing.keychain-db" ]; then
+              security delete-keychain "$RUNNER_TEMP/viff-signing.keychain-db" || true
+            fi
           fi
-          rm -f "${APPLE_NOTARY_KEY_PATH:-}" "${WINDOWS_SIGN_PFX:-}"
+          rm -f "$RUNNER_TEMP/viff-signing.p12" "$RUNNER_TEMP/viff-notary.p8" "$RUNNER_TEMP/viff-signing.pfx"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ matrix.os }}
@@ -180,6 +199,6 @@ jobs:
           python scripts/publish-release.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: package-manifests-${{ github.ref_name }}
+          name: release-manifests-${{ github.ref_name }}
           path: manifests/**
           if-no-files-found: error
