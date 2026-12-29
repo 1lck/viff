@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/ui"
 
 	"viff/internal/i18n"
 	"viff/internal/storage"
@@ -276,6 +277,19 @@ func TestHeadlessCommandPaletteAndCustomKeymap(t *testing.T) {
 	}
 	f.win.closeDialog()
 	f.win.setPaletteLanguage("en")
+	f.win.Invalidate()
+	f.settle()
+
+	// 6. Verify macOS terminal leaves Control-only chords to the PTY while Linux/Windows intercept Control primary chords.
+	f.ws.Settings.KeymapPreset = storage.KeymapVSCode // Toggle Terminal = primary+`
+	if f.win.terminalInterceptChordForOS(ui.KeyEvent{Modifiers: ui.ModifierControl, Text: "`"}, "darwin") {
+		t.Fatal("macOS terminal must not hijack Control-only chord without Command")
+	}
+	if !f.win.terminalInterceptChordForOS(ui.KeyEvent{Modifiers: ui.ModifierControl, Text: "`"}, "linux") {
+		t.Fatal("Linux terminal must intercept Ctrl+` Toggle Terminal chord")
+	}
+	f.win.stopTerminals()
+	f.win.termOpen = false
 	f.win.Invalidate()
 	f.settle()
 

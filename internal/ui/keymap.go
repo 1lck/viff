@@ -2,6 +2,7 @@ package viffui
 
 import (
 	"maps"
+	"runtime"
 	"strings"
 
 	"github.com/vivaui/viva/ui"
@@ -279,6 +280,13 @@ func (w *Window) isChordBound(chord string) bool {
 // Palette and Toggle Terminal).
 func (w *Window) terminalInterceptChord(e ui.KeyEvent) bool {
 	if w.dialog != nil || len(w.popups) > 0 || e.Release {
+		return false
+	}
+	return w.terminalInterceptChordForOS(e, runtime.GOOS)
+}
+
+func (w *Window) terminalInterceptChordForOS(e ui.KeyEvent, goos string) bool {
+	if goos == "darwin" && e.Modifiers&ui.ModifierControl != 0 && e.Modifiers&ui.ModifierMeta == 0 {
 		return false
 	}
 	chord, ok := chordFromKeyEvent(e)

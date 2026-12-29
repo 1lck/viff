@@ -288,8 +288,13 @@ func (w *Window) collectPaletteEntries() []paletteEntry {
 			w.toggleGitWindow()
 			w.Invalidate()
 		})
-		if !ro {
-			addCmd(catView, w.t(i18n.KeymapActToggleTerminal), "", "terminal shell console pty", actToggleTerminal, icons.Shell, w.toggleTerminal)
+		addCmd(catView, w.t(i18n.KeymapActToggleTerminal), "", "terminal shell console pty ssh", actToggleTerminal, icons.Shell, w.toggleTerminal)
+		if isSSH {
+			if ro {
+				addCmd(catGit, w.t(i18n.RemoteUnlockButton), w.remoteDisplayHost(), "ssh remote enable unlock writes", "", icons.Vcs, w.confirmEnableRemoteWrites)
+			} else {
+				addCmd(catGit, w.t(i18n.RemoteLockButton), w.remoteDisplayHost(), "ssh remote lock read-only", "", icons.Vcs, w.lockRemoteWrites)
+			}
 		}
 		addCmd(catView, w.t(i18n.WorkspaceActionSplitProjectCommit), "", "split side by side project commit", "", icons.SideBySide, func() {
 			w.setProjectCommitSplit(!w.projectCommitSplit(), false)
