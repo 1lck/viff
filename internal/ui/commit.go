@@ -480,8 +480,24 @@ func (w *Window) paintOperationBanner(r ui.Rect) ui.Rect {
 		detail = strings.TrimSpace(detail + " · " + w.pluralT(conflicts, i18n.WorkspaceCountConflictsOne, i18n.WorkspaceCountConflictsMany))
 	}
 	h := float32(78)
-	if op.Kind == domain.OpBisect && r.Width < 310 {
-		h = 108
+	if op.Kind == domain.OpBisect && !w.readOnly() {
+		availW := max(0, (r.Width-16)-32-8)
+		rows := 1
+		cx := float32(0)
+		for _, lbl := range []string{
+			w.t(i18n.BisectButtonGood),
+			w.t(i18n.BisectButtonBad),
+			w.t(i18n.BisectButtonSkip),
+			w.t(i18n.BisectButtonReset),
+		} {
+			bw := w.buttonWidth(lbl)
+			if cx > 0 && cx+bw > availW {
+				rows++
+				cx = 0
+			}
+			cx += bw + 6
+		}
+		h = 46 + float32(rows)*28 + 4
 	}
 	b := splitTop(&r, h+12)
 	br := rect(b.X+8, b.Y+4, b.Width-16, h)

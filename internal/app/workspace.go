@@ -206,6 +206,9 @@ type Workspace struct {
 	// OpenGitSettings opens the Settings dialog on the Git page when wired by
 	// the UI; nil in headless app-only tests.
 	OpenGitSettings func()
+	// ShowCommitInLog reveals and selects a commit hash in the Git Log UI when
+	// wired by Window; nil in app-only tests falls back to SelectCommit.
+	ShowCommitInLog func(string)
 	// Now is the clock (replaceable in tests).
 	Now func() time.Time
 	// startedAt anchors startup duration measurement (app.ready).

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"viff/internal/domain"
 )
@@ -122,7 +123,8 @@ func ParseBisectCulprit(stdout string) string {
 }
 
 // BisectStart begins a bisect session, marking badRev as bad and optionally
-// goodRev as good in one atomic command.
+// goodRev as good in one atomic command. Both revisions are verified before
+// starting so invalid user input never leaves partial BISECT_* state behind.
 func (r *Runner) BisectStart(ctx context.Context, repo domain.Repo, badRev, goodRev string) (Output, error) {
 	if err := readOnlyRemote(repo, "bisect"); err != nil {
 		return Output{}, err
@@ -132,14 +134,37 @@ func (r *Runner) BisectStart(ctx context.Context, repo domain.Repo, badRev, good
 	if badRev == "" || strings.HasPrefix(badRev, "-") || strings.HasPrefix(goodRev, "-") {
 		return Output{}, fmt.Errorf("invalid bisect revision")
 	}
+	if _, err := r.Run(ctx, repo.Root, "rev-parse", "--verify", "-q", badRev+"^{commit}"); err != nil {
+		return Output{}, err
+	}
+	if goodRev != "" {
+		if _, err := r.Run(ctx, repo.Root, "rev-parse", "--verify", "-q", goodRev+"^{commit}"); err != nil {
+			return Output{}, err
+		}
+	}
+	wasActive := r.Operation(ctx, repo).Kind == domain.OpBisect
+	rollback := func() {
+		if wasActive {
+			return
+		}
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_, _ = r.Run(cleanupCtx, repo.Root, "bisect", "reset")
+	}
 	if goodRev != "" {
 		out, err := r.Run(ctx, repo.Root, "bisect", "start", badRev, goodRev, "--")
+		if err != nil {
+			rollback()
+		}
 		return Output{Stdout: string(out)}, err
 	}
 	if _, err := r.Run(ctx, repo.Root, "bisect", "start"); err != nil {
 		return Output{}, err
 	}
 	out, err := r.Run(ctx, repo.Root, "bisect", "bad", badRev)
+	if err != nil {
+		rollback()
+	}
 	return Output{Stdout: string(out)}, err
 }
 

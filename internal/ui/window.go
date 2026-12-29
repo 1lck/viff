@@ -179,6 +179,7 @@ func New(ws *vapp.Workspace) *Window {
 	ws.ConfirmCheckout = w.confirmStashCheckout
 	ws.ConfirmDeleteRemoteBranch = w.confirmDeleteRemoteBranch
 	ws.OpenGitSettings = func() { w.openSettingsAt(1) }
+	ws.ShowCommitInLog = w.showInLog
 	w.applyFont()
 	w.applyLanguage()
 	w.applyTheme()

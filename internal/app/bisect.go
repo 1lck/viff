@@ -74,7 +74,13 @@ func (w *Workspace) notifyBisectCulprit(hash string) {
 	w.Notify(NoticeSuccess, w.tr(i18n.BisectNoticeFound, short), "",
 		NoticeAction{
 			Title: w.tr(i18n.BisectActionShowCulprit),
-			Run:   func() { w.SelectCommit(hash) },
+			Run: func() {
+				if w.ShowCommitInLog != nil {
+					w.ShowCommitInLog(hash)
+					return
+				}
+				w.SelectCommit(hash)
+			},
 		})
 }
 
@@ -98,9 +104,17 @@ func (w *Workspace) CommitFixup(targetHash string, squash bool, extraMessage str
 	body := w.trPlural(committed, i18n.AppNoticeCommittedBody, i18n.AppNoticeCommittedBodyMany, committed, subject)
 
 	w.run("Commit", &undoSpec{kind: undoCommit}, func(ctx context.Context, repo domain.Repo, _ func(string)) error {
+		if _, err := w.history(); err != nil {
+			return err
+		}
 		if len(paths) > 0 && w.Caps.Index {
 			if err := w.checkCommitScope(ctx, repo, paths); err != nil {
 				return err
+			}
+		} else {
+			switch w.Git.Operation(ctx, repo).Kind {
+			case domain.OpMerge, domain.OpCherryPick:
+				return errCommitScopeBlocked
 			}
 		}
 		opts := gitcli.CommitOptions{

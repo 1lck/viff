@@ -115,7 +115,7 @@ func init() {
 		FixupSquashDialogOK:         "提交 Squash",
 		FixupSquashDialogLabel:      "可选的补充说明：",
 		FixupSquashDialogHint:       "将创建针对 %q 的 squash! 提交，后续可通过 Autosquash 变基自动归并。",
-		FixupButtonAutosquash:       "自动整理（Autosquash）",
+		FixupButtonAutosquash:       "自动整理",
 		FixupTipAutosquash:          "将 fixup! 与 squash! 提交自动移动到目标提交之后并设为合并",
 		FixupNoticeNothingMatches:   "当前范围内没有匹配更早提交的 fixup! 或 squash! 提交",
 	})

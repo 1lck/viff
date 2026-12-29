@@ -66,6 +66,28 @@ func TestHeadlessBisectWizardAndAutosquashRebase(t *testing.T) {
 		t.Fatalf("Operation.Kind = %v, want OpBisect", f.ws.Repo.Operation.Kind)
 	}
 
+	// Verify banner buttons never overflow or overlap the Commit toolbar at both
+	// default LeftPanelWidth (340) and minimum LeftPanelWidth (200).
+	assertBannerAboveToolbar := func(width float32) {
+		f.ws.Settings.LeftPanelWidth = width
+		f.win.Invalidate()
+		f.s.Settle(40*time.Millisecond, time.Second)
+		snap := f.s.Snapshot()
+		abortHit, okA := findHitByID(snap.Hits, idCmAbort)
+		refreshHit, okR := findHitByID(snap.Hits, idCmRefresh)
+		if !okA || !okR {
+			t.Fatalf("width=%.0f missing idCmAbort (%v) or idCmRefresh (%v)", width, okA, okR)
+		}
+		if abortHit.Bounds.Y+abortHit.Bounds.Height > refreshHit.Bounds.Y {
+			t.Fatalf("width=%.0f bisect banner overflowed into toolbar: abort=%+v refresh=%+v", width, abortHit.Bounds, refreshHit.Bounds)
+		}
+	}
+	assertBannerAboveToolbar(340)
+	assertBannerAboveToolbar(200)
+	f.ws.Settings.LeftPanelWidth = 340
+	f.win.Invalidate()
+	f.s.Settle(40*time.Millisecond, time.Second)
+
 	for guard := 0; guard < 5 && f.ws.Repo.Bisect.FirstBad == ""; guard++ {
 		content := f.git("show", "HEAD:probe.txt")
 		if strings.Contains(content, "status=broken") {
@@ -78,6 +100,13 @@ func TestHeadlessBisectWizardAndAutosquashRebase(t *testing.T) {
 
 	if f.ws.Repo.Bisect.FirstBad != stepHashes[2] {
 		t.Fatalf("Bisect.FirstBad = %q, want %q", f.ws.Repo.Bisect.FirstBad, stepHashes[2])
+	}
+
+	// Verify clicking "Select in Log" on the culprit notification selects stepHashes[2] in Window.lg.sel!
+	f.click(f.win.t(i18n.BisectActionShowCulprit))
+	f.s.Settle(60*time.Millisecond, 2*time.Second)
+	if !f.win.lg.sel[stepHashes[2]] || f.ws.Repo.DetailHash != stepHashes[2] {
+		t.Fatalf("ShowCulprit did not select culprit in Log: sel=%+v detailHash=%q", f.win.lg.sel, f.ws.Repo.DetailHash)
 	}
 
 	// Switch to Simplified Chinese and verify localized banner & Log badge render cleanly, then Reset Bisect.

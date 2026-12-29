@@ -138,24 +138,7 @@ func (v *rebaseView) reset() {
 	}
 }
 
-func (v *rebaseView) canAutosquash() bool {
-	commits := make([]gitcli.RebaseCommit, len(v.rows))
-	for i, r := range v.rows {
-		commits[i] = r.c
-	}
-	ordered, actions, changed := vapp.AutosquashOrder(commits)
-	if !changed {
-		return false
-	}
-	for i := range ordered {
-		if ordered[i].Hash != v.rows[i].c.Hash || actions[i] != v.rows[i].action {
-			return true
-		}
-	}
-	return false
-}
-
-func (v *rebaseView) applyAutosquash() bool {
+func (v *rebaseView) autosquashRows() ([]rebaseRow, bool) {
 	commits := make([]gitcli.RebaseCommit, len(v.rows))
 	byHash := make(map[string]rebaseRow, len(v.rows))
 	for i, r := range v.rows {
@@ -164,18 +147,52 @@ func (v *rebaseView) applyAutosquash() bool {
 	}
 	ordered, actions, changed := vapp.AutosquashOrder(commits)
 	if !changed {
+		return nil, false
+	}
+	cand := make([]rebaseRow, len(ordered))
+	for i, c := range ordered {
+		row := byHash[c.Hash]
+		if actions[i] != gitcli.RebasePick {
+			row.action = actions[i]
+		}
+		cand[i] = row
+	}
+	steps := make([]gitcli.RebaseStep, len(cand))
+	for i, r := range cand {
+		steps[i] = gitcli.RebaseStep{Action: r.action, Hash: r.c.Hash}
+		if r.action == gitcli.RebaseReword {
+			steps[i].Message = r.msg.String()
+		}
+	}
+	if gitcli.ValidateRebasePlan(steps) != nil {
+		for i, c := range ordered {
+			row := byHash[c.Hash]
+			row.action = actions[i]
+			cand[i] = row
+		}
+	}
+	differs := false
+	for i := range cand {
+		if cand[i].c.Hash != v.rows[i].c.Hash || cand[i].action != v.rows[i].action {
+			differs = true
+			break
+		}
+	}
+	return cand, differs
+}
+
+func (v *rebaseView) canAutosquash() bool {
+	_, ok := v.autosquashRows()
+	return ok
+}
+
+func (v *rebaseView) applyAutosquash() bool {
+	cand, ok := v.autosquashRows()
+	if !ok {
 		return false
 	}
-	applied := false
-	for i, c := range ordered {
-		if v.rows[i].c.Hash != c.Hash || v.rows[i].action != actions[i] {
-			applied = true
-		}
-		row := byHash[c.Hash]
-		row.action = actions[i]
-		v.rows[i] = row
-	}
-	return applied
+	copy(v.rows, cand)
+	return true
 }
 
 const rebaseRowH = float32(26)
@@ -186,7 +203,7 @@ func (w *Window) openRebaseDialog(v *rebaseView) {
 	w.openDialog(&dialog{
 		title:    "Rebasing " + plural(len(v.rows), "Commit", "Commits") + " onto " + rebaseBaseTitle(v.base),
 		ok:       "Start Rebasing",
-		width:    760,
+		width:    780,
 		contentH: 34 + listH + 12 + 22 + 110 + 26,
 		textarea: idRebaseMessage,
 		shortcut: v.shortcut,

@@ -28,6 +28,13 @@ func TestBisectLifecycleAndAutosquash(t *testing.T) {
 
 	f.open()
 
+	// 0. Invalid BisectStart revision must fail closed without leaving partial BISECT_* state.
+	f.w.BisectStart("nonexistent-rev-deadbeef", "")
+	f.settle(func() bool { return f.idle() })
+	if f.w.Repo.Operation.Kind != domain.OpNone {
+		t.Fatalf("failed BisectStart left active operation: %+v", f.w.Repo.Operation)
+	}
+
 	// 1. Start bisect with c[5] bad and c[0] good, then step automatically
 	// according to whether HEAD contains "state=regression" until FirstBad == hashes[3].
 	f.w.BisectStart(hashes[5], hashes[0])

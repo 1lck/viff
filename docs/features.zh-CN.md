@@ -136,7 +136,7 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
   - 历史查询需要访问仓库（网络或 `file://`），因此保留有界本地缓存（最多 8 个缓存文件、单文件最多 1,000 条记录）；离线且存在缓存时在日志栏显式标注「离线缓存（可能过期）」，此时看到的历史不是最新。支持对未跟踪文件右键添加 `svn:ignore` 属性（修改所在目录的版本化属性，随下次提交生效），其余 SVN 属性编辑与 `lock`/`unlock` 尚未实现，见 [0065](decisions/0065-repo-session-and-svn-offline-cache.md)。
   - 没有暂存区，提交改用显式的提交目标集；`Ahead` 恒为 0，「有远程更新」由工作副本 BASE 与仓库 HEAD 比较得出。
   - 提交是远程原子操作，没有本地提交；提交完成后无法在本地撤销，中断后须重新查询工作副本确认是否已提交，不自动重试。目录过期时 SVN 自身会拒绝提交，需要先 update。
-  - 不支持 rebase、stash、worktree、reflog、submodule；这些入口按能力位隐藏，而不是显示后报错。
+  - 不支持 rebase、bisect、stash、worktree、reflog、submodule；这些入口按能力位隐藏，而不是显示后报错。
   - 分支是目录约定加 `switch` 语义，不是轻量引用，所以「分支」操作的效果与 Git 不同。
   - 冲突解决后会在工作副本留下 `.mine` / `.r2` / `.r3` 辅助文件；Viff 已把它们从状态列表中过滤，但用户仍可能在文件系统里看到。
 - 远程仓库是只读观察模式：只能使用 key/agent 认证，不弹密码/口令；服务器需为 Linux/macOS 并安装 Git，不支持 Windows 的 OpenSSH 服务器；本机设置里的 Git 路径、签名、凭据助手与 SSH 命令对远程仓库不生效。fetch/pull/push、应用内编辑、冲突结果编辑、终端、外部打开、ripgrep、交互式 rebase 与 worktree/submodule 增删均不可用（worktree/submodule 面板可只读查看）；刷新依赖 5 秒轮询并每 30 秒补一次元数据刷新，未做连接复用。见 [0043](decisions/0043-remote-ssh-readonly.md)。
