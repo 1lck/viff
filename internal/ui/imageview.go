@@ -302,7 +302,7 @@ func (w *Window) paintCheckerboard(dst ui.Rect) {
 	w.c.Unclip()
 }
 
-func (w *Window) paintImageModeTab(id ui.ID, r ui.Rect, label string, selected, disabled bool) bool {
+func (w *Window) paintImageModeTab(id ui.ID, r ui.Rect, label string, selected, disabled bool, onActivate func()) {
 	switch {
 	case selected:
 		w.p.outline(r, radiusCtl, 1, w.pal.TabSelectedBorder, w.pal.TabSelected)
@@ -327,15 +327,16 @@ func (w *Window) paintImageModeTab(id ui.ID, r ui.Rect, label string, selected, 
 		Disabled: disabled,
 		Cursor:   ui.PointerCursorHand,
 	})
-	activate := !disabled && w.c.Clicked(id)
+	if !disabled && w.c.Clicked(id) {
+		w.after(onActivate)
+	}
 	w.onKeys(id, func(e ui.KeyEvent) bool {
 		if !disabled && (e.Key == ui.KeyEnter || e.Key == ui.KeySpace) {
-			activate = true
+			w.after(onActivate)
 			return true
 		}
 		return false
 	})
-	return activate
 }
 
 // paintImageDiff draws the interactive picture comparison view: Side by Side,
@@ -376,10 +377,10 @@ func (w *Window) paintImageDiff(t *diffTab, r ui.Rect) {
 	by := bar.Y + (bar.Height-24)/2
 	for i, m := range modes {
 		bw := w.p.width(m.label, w.uiSmall, semibold) + 20
-		if w.paintImageModeTab(scImgMode.At(i), rect(x, by, bw, 24), m.label, mode == m.mode, m.dis) {
-			nextMode := m.mode
-			w.after(func() { t.imgMode = nextMode })
-		}
+		nextMode := m.mode
+		w.paintImageModeTab(scImgMode.At(i), rect(x, by, bw, 24), m.label, mode == m.mode, m.dis, func() {
+			t.imgMode = nextMode
+		})
 		x += bw + 4
 	}
 

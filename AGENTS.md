@@ -71,6 +71,7 @@ skill 是必读步骤，不是可选参考。按改动类型加载，跨类型�
 | `internal/process` | 子进程平台属性（Windows 隐藏控制台与进程树回收等） | 非终端后台子进程必须经过它（内置终端 PTY 与外部编辑器除外） |
 | `internal/wslpath` | `\\wsl.localhost` 与 Linux 路径之间的纯词法转换 | 零内部依赖，不起进程，不碰文件系统 |
 | `internal/sshpath` | `ssh://` 远程仓库标识与服务器路径之间的纯词法转换 | 零内部依赖，不起进程，不碰文件系统 |
+| `internal/svgrender` | 有界离线纯 Go SVG 矢量光栅器（预览与图像对比使用） | 零内部依赖，不导入 Viva，不起进程，不发起网络或文件读取 |
 | `internal/storage` | 设置、迁移、缓存、日志配额 | 不保存另一份权威 Git 状态 |
 | `internal/updater` | GitHub Releases 更新检查、校验与安装器替换 | 不引入第三方更新框架，仅依赖标准库、`process` 与 `x/sys`（Windows），不导入 Viva |
 | `internal/observability` | 结构化事件日志、崩溃记录、诊断导出 | 脱敏先于落盘 |
@@ -80,7 +81,7 @@ skill 是必读步骤，不是可选参考。按改动类型加载，跨类型�
   - `ui → {app, domain, vcs, i18n, ai, platform, platform/pty, storage, version, wslpath, sshpath}`（`dialogs.go`、`lfs.go`、`askpass.go` 另有对 `gitcli` 过渡别名及 LFS/AskPass 值类型的只读引用，新增界面代码一律优先经 `app`/`vcs`，不得导入 `svncli`）；
   - `app → {vcs, domain, gitcli, storage, updater, observability, diagnostics, i18n, ai, version, wslpath, sshpath}`（多后端契约走 `vcs`，不导入 `svncli`；文件监听由 `cmd/viff` 注入 `platform.Watch`）；
   - `{gitcli, svncli, platform, updater} → process`；
-  - 叶子包 `domain`、`i18n`、`version`、`ai`、`process`、`wslpath`、`sshpath`、`storage`、`observability` 不依赖其他内部业务包。反向导入不允许。
+  - 叶子包 `domain`、`i18n`、`version`、`ai`、`process`、`wslpath`、`sshpath`、`svgrender`、`storage`、`observability` 不依赖其他内部业务包。反向导入不允许。
 - `internal/` 下除 `internal/ui` 外的所有包**不得导入 Viva**（入口 `cmd/viff`、构建工具 `cmd/brandassets`/`tools/genicons` 与品牌图标包 `assets/branding` 除外）。
 - `ui` 不把 Git 业务规则搬进界面：不拼 Git 业务命令、不解析 Git 输出。现存例外只有打开/初始化对话框里的 `.git` 存在性判断和设置里的 `exec.LookPath` 可用性检查，改动这类代码时保持轻量，不要扩散成第二套 Git 层。
 - 箭头是调用/通知关系；源码依赖由 `app` 定义的小接口约束，适配器在 `cmd/viff` 组装。

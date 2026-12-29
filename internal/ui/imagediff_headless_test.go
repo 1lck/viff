@@ -86,14 +86,15 @@ func TestHeadlessImageDiffFourModesSVGSourceAndWebP(t *testing.T) {
 		t.Fatalf("expected all 4 image diff mode tabs, texts=%v", f.s.Texts())
 	}
 
-	// Switch to Swipe mode and move divider via keyboard & pointer.
-	if err := f.s.ClickLabel("Swipe"); err != nil {
-		t.Fatal(err)
-	}
+	// Switch to Swipe mode via keyboard Enter on focused mode tab, then back & test pointer/keys.
+	f.win.focusNext = scImgMode.At(1)
+	f.win.Invalidate()
+	f.s.Settle(40*time.Millisecond, time.Second)
+	f.s.Keys("enter")
 	f.settle()
 	tab := f.win.ed.cur()
 	if tab.imgMode != imgModeSwipe {
-		t.Fatalf("imgMode = %d, want Swipe (%d)", tab.imgMode, imgModeSwipe)
+		t.Fatalf("imgMode after keyboard Enter = %d, want Swipe (%d)", tab.imgMode, imgModeSwipe)
 	}
 	swipeHit, ok := findHitByID(f.s.Snapshot().Hits, idImgSwipeStage)
 	if !ok {
@@ -164,6 +165,18 @@ func TestHeadlessImageDiffFourModesSVGSourceAndWebP(t *testing.T) {
 	f.settle()
 	if webpTab.picDiffChanged != 12 || webpTab.picDiffTotal != 12 {
 		t.Fatalf("webp pixel diff = %d / %d, want 12 / 12", webpTab.picDiffChanged, webpTab.picDiffTotal)
+	}
+	f.win.openFileView("banner.webp", "", false)
+	f.win.Invalidate()
+	if err := f.s.WaitFor(func(app.Snapshot) bool {
+		cur := f.win.ed.cur()
+		return cur != nil && cur.src.View && cur.src.Path == "banner.webp" && !cur.loading && cur.res != nil && cur.res.Image != nil
+	}, 5*time.Second); err != nil {
+		t.Fatalf("webp single-file preview did not load: %v", err)
+	}
+	f.settle()
+	if cur := f.win.ed.cur(); cur.picNew == nil || cur.picNewErr != "" {
+		t.Fatalf("webp single-file preview decode: bmp=%v err=%q", cur.picNew != nil, cur.picNewErr)
 	}
 
 	// 4. SVG diff: Visual 4-mode vector diff <-> XML Source line diff.

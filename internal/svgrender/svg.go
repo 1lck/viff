@@ -28,6 +28,10 @@ const (
 	MaxSVGDepth = 64
 	// MaxSVGPixels caps logical width*height.
 	MaxSVGPixels = 16 << 20
+	// MaxSVGPixelOps bounds total inner pixel evaluations/blends per Render call
+	// so pathological overlapping shapes or thousands of full-canvas diagonal
+	// strokes always finish in milliseconds on the UI thread.
+	MaxSVGPixelOps = 32 << 20
 )
 
 var (
@@ -158,6 +162,7 @@ func Render(data []byte, maxSide int) (*image.RGBA, error) {
 		stack     []paintState
 		elemCount int
 		segBudget = MaxSVGPathSegments
+		opsBudget = MaxSVGPixelOps
 		skipDepth int
 	)
 
@@ -256,8 +261,8 @@ func Render(data []byte, maxSide int) (*image.RGBA, error) {
 			case "path":
 				paths = parsePathD(attrVal(t.Attr, "d"), &segBudget)
 			}
-			if len(paths) > 0 {
-				drawSubpaths(img, st, paths)
+			if len(paths) > 0 && opsBudget > 0 {
+				drawSubpaths(img, st, paths, &opsBudget)
 			}
 		case xml.EndElement:
 			if skipDepth > 0 {
@@ -279,11 +284,43 @@ func stripBOM(b []byte) []byte {
 	return bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 }
 
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+func clampIntFloor(v float64, lo, hi int) int {
+	if !isFinite(v) {
+		return lo
+	}
+	f := math.Floor(v)
+	if f <= float64(lo) {
+		return lo
+	}
+	if f >= float64(hi) {
+		return hi
+	}
+	return int(f)
+}
+
+func clampIntCeil(v float64, lo, hi int) int {
+	if !isFinite(v) {
+		return hi
+	}
+	c := math.Ceil(v)
+	if c <= float64(lo) {
+		return lo
+	}
+	if c >= float64(hi) {
+		return hi
+	}
+	return int(c)
+}
+
 func rootMetrics(attrs []xml.Attr) (w, h int, vbX, vbY, vbW, vbH float64, err error) {
 	hasVB := false
 	if vb := strings.TrimSpace(attrVal(attrs, "viewBox")); vb != "" {
 		nums := parseNumbers(vb)
-		if len(nums) == 4 && nums[2] > 0 && nums[3] > 0 {
+		if len(nums) == 4 && isFinite(nums[0]) && isFinite(nums[1]) && isFinite(nums[2]) && isFinite(nums[3]) && nums[2] > 0 && nums[3] > 0 {
 			vbX, vbY, vbW, vbH = nums[0], nums[1], nums[2], nums[3]
 			hasVB = true
 		}
@@ -301,21 +338,28 @@ func rootMetrics(attrs []xml.Attr) (w, h int, vbX, vbY, vbW, vbH float64, err er
 	default:
 		wf, hf = 256, 256
 	}
+	if !isFinite(wf) || !isFinite(hf) || wf <= 0 || hf <= 0 {
+		return 0, 0, 0, 0, 0, 0, fmt.Errorf("invalid svg dimensions")
+	}
+	rw, rh := math.Round(wf), math.Round(hf)
+	if !isFinite(rw) || !isFinite(rh) || rw > float64(MaxSVGPixels) || rh > float64(MaxSVGPixels) {
+		return 0, 0, 0, 0, 0, 0, fmt.Errorf("svg dimensions exceed %d-pixel limit", MaxSVGPixels)
+	}
 	if !hasVB {
 		vbX, vbY, vbW, vbH = 0, 0, wf, hf
 	}
-	w = max(1, int(math.Round(wf)))
-	h = max(1, int(math.Round(hf)))
+	w = max(1, int(rw))
+	h = max(1, int(rh))
 	if w <= 0 || h <= 0 || w > MaxSVGPixels/h {
 		return 0, 0, 0, 0, 0, 0, fmt.Errorf("svg dimensions %dx%d exceed %d-pixel limit", w, h, MaxSVGPixels)
 	}
 	return w, h, vbX, vbY, vbW, vbH, nil
 }
 
-func parseLength(s string) float64 {
+func parseNonNegLength(s string) (float64, bool) {
 	s = strings.TrimSpace(strings.ToLower(s))
 	if s == "" || strings.HasSuffix(s, "%") {
-		return 0
+		return 0, false
 	}
 	mult := 1.0
 	for _, u := range []struct {
@@ -332,23 +376,52 @@ func parseLength(s string) float64 {
 		}
 	}
 	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+	if err != nil || v < 0 || !isFinite(v) {
+		return 0, false
+	}
+	res := v * mult
+	if !isFinite(res) {
+		return 0, false
+	}
+	return res, true
+}
+
+func parseLength(s string) float64 {
+	v, ok := parseNonNegLength(s)
+	if !ok || v <= 0 {
 		return 0
 	}
-	return v * mult
+	return v
 }
 
 func applyAttrs(st paintState, attrs []xml.Attr) paintState {
-	// Parse inline style="..." first, then explicit attributes, or vice-versa
-	// (in CSS, inline style overrides presentation attributes).
+	// Resolve color="..." first (both presentation attribute and inline style)
+	// so fill="currentColor" and stroke="currentColor" on the same element use
+	// the updated currentColor regardless of XML attribute order.
+	for _, a := range attrs {
+		if strings.EqualFold(a.Name.Local, "color") {
+			if c, has, ok := parseColor(a.Value, st.currentColor); ok && has {
+				st.currentColor = c
+			}
+		}
+	}
+	for _, a := range attrs {
+		if strings.EqualFold(a.Name.Local, "style") {
+			for _, decl := range strings.Split(a.Value, ";") {
+				if k, v, ok := strings.Cut(decl, ":"); ok && strings.EqualFold(strings.TrimSpace(k), "color") {
+					if c, has, ok := parseColor(v, st.currentColor); ok && has {
+						st.currentColor = c
+					}
+				}
+			}
+		}
+	}
+
 	applyKV := func(k, v string) {
 		k = strings.ToLower(strings.TrimSpace(k))
 		v = strings.TrimSpace(v)
 		switch k {
 		case "color":
-			if c, has, ok := parseColor(v, st.currentColor); ok && has {
-				st.currentColor = c
-			}
 		case "fill":
 			if c, has, ok := parseColor(v, st.currentColor); ok {
 				st.fill, st.hasFill = c, has
@@ -358,12 +431,8 @@ func applyAttrs(st paintState, attrs []xml.Attr) paintState {
 				st.stroke, st.hasStroke = c, has
 			}
 		case "stroke-width":
-			if f := parseLength(v); f >= 0 {
-				if v == "0" {
-					st.strokeWidth = 0
-				} else if f > 0 {
-					st.strokeWidth = f
-				}
+			if f, ok := parseNonNegLength(v); ok {
+				st.strokeWidth = f
 			}
 		case "opacity":
 			if f, ok := parseUnitAlpha(v); ok {
@@ -1040,35 +1109,51 @@ func flattenArc(x1, y1, rx, ry, phiDeg float64, largeArc, sweep bool, x2, y2 flo
 	}
 }
 
-func drawSubpaths(img *image.RGBA, st paintState, paths []subpath) {
-	if st.opacity <= 0 {
+func drawSubpaths(img *image.RGBA, st paintState, paths []subpath, opsBudget *int) {
+	if st.opacity <= 0 || *opsBudget <= 0 {
 		return
 	}
-	// Transform all vertices into device coordinates once.
-	xpaths := make([]subpath, len(paths))
-	for i, sp := range paths {
+	scale := st.xform.scaleFactor()
+	if !isFinite(scale) {
+		return
+	}
+	// Transform all vertices into device coordinates once, dropping any subpath
+	// whose coordinates overflow to NaN/Inf.
+	xpaths := make([]subpath, 0, len(paths))
+	for _, sp := range paths {
 		pts := make([]pt, len(sp.pts))
+		valid := true
 		for j, p := range sp.pts {
-			pts[j].x, pts[j].y = st.xform.apply(p.x, p.y)
+			x, y := st.xform.apply(p.x, p.y)
+			if !isFinite(x) || !isFinite(y) {
+				valid = false
+				break
+			}
+			pts[j] = pt{x: x, y: y}
 		}
-		xpaths[i] = subpath{pts: pts, closed: sp.closed}
+		if valid {
+			xpaths = append(xpaths, subpath{pts: pts, closed: sp.closed})
+		}
+	}
+	if len(xpaths) == 0 {
+		return
 	}
 
-	if st.hasFill {
+	if st.hasFill && *opsBudget > 0 {
 		fc := st.fill
 		fa := clamp01(float64(fc.A) / 255.0 * st.opacity * st.fillOpacity)
 		if fa > 0 {
 			fc.A = uint8(math.Round(fa * 255))
-			fillPolygon2x2(img, xpaths, fc, st.evenOdd)
+			fillPolygon2x2(img, xpaths, fc, st.evenOdd, opsBudget)
 		}
 	}
-	if st.hasStroke && st.strokeWidth > 0 {
+	if st.hasStroke && st.strokeWidth > 0 && *opsBudget > 0 {
 		sc := st.stroke
 		sa := clamp01(float64(sc.A) / 255.0 * st.opacity * st.strokeOpacity)
-		sw := st.strokeWidth * st.xform.scaleFactor()
-		if sa > 0 && sw > 0.05 {
+		sw := st.strokeWidth * scale
+		if isFinite(sw) && sa > 0 && sw > 0.05 {
 			sc.A = uint8(math.Round(sa * 255))
-			strokePaths(img, xpaths, sc, math.Max(0.75, sw))
+			strokePaths(img, xpaths, sc, math.Max(0.75, sw), opsBudget)
 		}
 	}
 }
@@ -1078,7 +1163,7 @@ type edge struct {
 	dir            int
 }
 
-func fillPolygon2x2(img *image.RGBA, paths []subpath, col color.NRGBA, evenOdd bool) {
+func fillPolygon2x2(img *image.RGBA, paths []subpath, col color.NRGBA, evenOdd bool, opsBudget *int) {
 	b := img.Bounds()
 	var edges []edge
 	minY, maxY := float64(b.Max.Y), float64(b.Min.Y)
@@ -1105,11 +1190,11 @@ func fillPolygon2x2(img *image.RGBA, paths []subpath, col color.NRGBA, evenOdd b
 			edges = append(edges, e)
 		}
 	}
-	if len(edges) == 0 {
+	if len(edges) == 0 || maxY < float64(b.Min.Y) || minY >= float64(b.Max.Y) {
 		return
 	}
-	yStart := max(b.Min.Y, int(math.Floor(minY)))
-	yEnd := min(b.Max.Y-1, int(math.Ceil(maxY)))
+	yStart := clampIntFloor(minY, b.Min.Y, b.Max.Y-1)
+	yEnd := clampIntCeil(maxY, b.Min.Y, b.Max.Y-1)
 
 	type xCross struct {
 		x   float64
@@ -1120,6 +1205,9 @@ func fillPolygon2x2(img *image.RGBA, paths []subpath, col color.NRGBA, evenOdd b
 	subOffsets := [2]float64{0.25, 0.75}
 
 	for py := yStart; py <= yEnd; py++ {
+		if *opsBudget <= 0 {
+			return
+		}
 		clear(covRow)
 		touched := false
 		for _, syOff := range subOffsets {
@@ -1128,7 +1216,10 @@ func fillPolygon2x2(img *image.RGBA, paths []subpath, col color.NRGBA, evenOdd b
 			for _, e := range edges {
 				if sy >= e.y0 && sy < e.y1 {
 					t := (sy - e.y0) / (e.y1 - e.y0)
-					xs = append(xs, xCross{x: e.x0 + t*(e.x1-e.x0), dir: e.dir})
+					xc := e.x0 + t*(e.x1-e.x0)
+					if isFinite(xc) {
+						xs = append(xs, xCross{x: xc, dir: e.dir})
+					}
 				}
 			}
 			if len(xs) < 2 {
@@ -1150,9 +1241,16 @@ func fillPolygon2x2(img *image.RGBA, paths []subpath, col color.NRGBA, evenOdd b
 				if !prevFill && inFill {
 					spanStart = c.x
 				} else if prevFill && !inFill {
-					x0 := max(b.Min.X, int(math.Floor(spanStart)))
-					x1 := min(b.Max.X-1, int(math.Ceil(c.x)))
+					if c.x < float64(b.Min.X) || spanStart >= float64(b.Max.X) {
+						continue
+					}
+					x0 := clampIntFloor(spanStart, b.Min.X, b.Max.X-1)
+					x1 := clampIntCeil(c.x, b.Min.X, b.Max.X-1)
 					for px := x0; px <= x1; px++ {
+						if *opsBudget <= 0 {
+							break
+						}
+						*opsBudget--
 						for _, sxOff := range subOffsets {
 							sx := float64(px) + sxOff
 							if sx >= spanStart && sx < c.x {
@@ -1178,39 +1276,77 @@ func fillPolygon2x2(img *image.RGBA, paths []subpath, col color.NRGBA, evenOdd b
 	}
 }
 
-func strokePaths(img *image.RGBA, paths []subpath, col color.NRGBA, width float64) {
+func strokeSegment(img *image.RGBA, b image.Rectangle, p0, p1 pt, col color.NRGBA, rad, aa float64, opsBudget *int) {
+	if *opsBudget <= 0 {
+		return
+	}
+	loX, hiX := math.Min(p0.x, p1.x)-aa, math.Max(p0.x, p1.x)+aa
+	loY, hiY := math.Min(p0.y, p1.y)-aa, math.Max(p0.y, p1.y)+aa
+	if hiX < float64(b.Min.X) || loX >= float64(b.Max.X) || hiY < float64(b.Min.Y) || loY >= float64(b.Max.Y) {
+		return
+	}
+	minX := clampIntFloor(loX, b.Min.X, b.Max.X-1)
+	maxX := clampIntCeil(hiX, b.Min.X, b.Max.X-1)
+	minY := clampIntFloor(loY, b.Min.Y, b.Max.Y-1)
+	maxY := clampIntCeil(hiY, b.Min.Y, b.Max.Y-1)
+	vx, vy := p1.x-p0.x, p1.y-p0.y
+	lenSq := vx*vx + vy*vy
+	absVy := math.Abs(vy)
+	halfSpan := 0.0
+	if absVy > 1e-6 {
+		halfSpan = aa * math.Sqrt(lenSq) / absVy
+	}
+	for py := minY; py <= maxY; py++ {
+		if *opsBudget <= 0 {
+			return
+		}
+		cy := float64(py) + 0.5
+		rowMinX, rowMaxX := minX, maxX
+		if absVy > 1e-6 {
+			xAtY := p0.x + (cy-p0.y)*(vx/vy)
+			if xAtY+halfSpan < float64(minX) || xAtY-halfSpan > float64(maxX) {
+				continue
+			}
+			rowMinX = clampIntFloor(xAtY-halfSpan, minX, maxX)
+			rowMaxX = clampIntCeil(xAtY+halfSpan, minX, maxX)
+		}
+		for px := rowMinX; px <= rowMaxX; px++ {
+			if *opsBudget <= 0 {
+				return
+			}
+			*opsBudget--
+			cx := float64(px) + 0.5
+			t := 0.0
+			if lenSq > 1e-9 {
+				t = clamp01(((cx-p0.x)*vx + (cy-p0.y)*vy) / lenSq)
+			}
+			dx := cx - (p0.x + t*vx)
+			dy := cy - (p0.y + t*vy)
+			dist := math.Hypot(dx, dy)
+			if dist >= rad+0.5 {
+				continue
+			}
+			cov := clamp01(rad + 0.5 - dist)
+			c := col
+			c.A = uint8(math.Round(float64(col.A) * cov))
+			blendPixel(img, px, py, c)
+		}
+	}
+}
+
+func strokePaths(img *image.RGBA, paths []subpath, col color.NRGBA, width float64, opsBudget *int) {
 	b := img.Bounds()
 	rad := width * 0.5
 	aa := rad + 0.75
 	for _, sp := range paths {
+		if *opsBudget <= 0 {
+			return
+		}
 		for i := 0; i+1 < len(sp.pts); i++ {
-			p0, p1 := sp.pts[i], sp.pts[i+1]
-			minX := max(b.Min.X, int(math.Floor(math.Min(p0.x, p1.x)-aa)))
-			maxX := min(b.Max.X-1, int(math.Ceil(math.Max(p0.x, p1.x)+aa)))
-			minY := max(b.Min.Y, int(math.Floor(math.Min(p0.y, p1.y)-aa)))
-			maxY := min(b.Max.Y-1, int(math.Ceil(math.Max(p0.y, p1.y)+aa)))
-			vx, vy := p1.x-p0.x, p1.y-p0.y
-			lenSq := vx*vx + vy*vy
-			for py := minY; py <= maxY; py++ {
-				cy := float64(py) + 0.5
-				for px := minX; px <= maxX; px++ {
-					cx := float64(px) + 0.5
-					t := 0.0
-					if lenSq > 1e-9 {
-						t = clamp01(((cx-p0.x)*vx + (cy-p0.y)*vy) / lenSq)
-					}
-					dx := cx - (p0.x + t*vx)
-					dy := cy - (p0.y + t*vy)
-					dist := math.Hypot(dx, dy)
-					if dist >= rad+0.5 {
-						continue
-					}
-					cov := clamp01(rad + 0.5 - dist)
-					c := col
-					c.A = uint8(math.Round(float64(col.A) * cov))
-					blendPixel(img, px, py, c)
-				}
-			}
+			strokeSegment(img, b, sp.pts[i], sp.pts[i+1], col, rad, aa, opsBudget)
+		}
+		if sp.closed && len(sp.pts) >= 2 && sp.pts[len(sp.pts)-1] != sp.pts[0] {
+			strokeSegment(img, b, sp.pts[len(sp.pts)-1], sp.pts[0], col, rad, aa, opsBudget)
 		}
 	}
 }
