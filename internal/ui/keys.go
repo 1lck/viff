@@ -22,10 +22,8 @@ func keyChar(e ui.KeyEvent) string {
 
 // globalKey handles named keys nobody else took.
 func (w *Window) globalKey(e ui.KeyEvent) bool {
-	if _, editing := w.editors[w.c.Focused()]; !editing && !w.terminalFocused() {
-		if e.Key >= ui.KeyF1 && e.Key <= ui.KeyF12 && w.matchAndRunKeymap(e) {
-			return true
-		}
+	if !w.terminalFocused() && e.Key >= ui.KeyF1 && e.Key <= ui.KeyF12 && w.matchAndRunKeymap(e) {
+		return true
 	}
 	if w.ws.Repo == nil {
 		return false

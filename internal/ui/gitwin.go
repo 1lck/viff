@@ -1585,7 +1585,7 @@ func (w *Window) paintDetails(r ui.Rect) {
 		w.onContext(id, func(x, y float32) {
 			v.dtSel = ii
 			w.openMenu(x, y, []item{
-				{title: w.t(i18n.ChromeMenuShowDiff), icon: icons.Diff, shortcut: "⌘D", run: func() { w.showCommitFile(d, idx, true) }},
+				{title: w.t(i18n.ChromeMenuShowDiff), icon: icons.Diff, shortcut: w.actionGlyph(actShowDiff), run: func() { w.showCommitFile(d, idx, true) }},
 				{title: w.t(i18n.ChromeMenuOpenRepoVersion), disabled: deleted, run: func() { w.openFileView(chPath, hash, false) }},
 				{title: w.t(i18n.ChromeMenuAnnotateRevision), disabled: deleted, run: func() { w.openFileView(chPath, hash, true) }},
 				{title: w.t(i18n.ChromeMenuShowHistory), icon: icons.History, run: func() { w.showPathHistory(chPath) }},

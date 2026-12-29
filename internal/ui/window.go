@@ -798,6 +798,10 @@ func (w *Window) onKey(e ui.KeyEvent) ui.EventResult {
 		w.after(w.toggleTerminal)
 		return handled
 	}
+	if w.dialog == nil && len(w.popups) == 0 && w.terminalFocused() &&
+		e.Key >= ui.KeyF1 && e.Key <= ui.KeyF12 && w.terminalInterceptChord(e) {
+		return handled
+	}
 	if len(w.popups) > 0 {
 		if w.popupKey(e) {
 			return handled

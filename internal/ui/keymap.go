@@ -205,6 +205,26 @@ func keyTokenFromEvent(e ui.KeyEvent) string {
 	ch := keyChar(e)
 	if len(ch) == 1 {
 		switch ch[0] {
+		case '!':
+			return "1"
+		case '@':
+			return "2"
+		case '#':
+			return "3"
+		case '$':
+			return "4"
+		case '%':
+			return "5"
+		case '^':
+			return "6"
+		case '&':
+			return "7"
+		case '*':
+			return "8"
+		case '(':
+			return "9"
+		case ')':
+			return "0"
 		case '<':
 			return ","
 		case '>':
@@ -243,6 +263,37 @@ func isBareModifierPress(e ui.KeyEvent) bool {
 		return false
 	}
 	return e.Modifiers != 0
+}
+
+func (w *Window) isChordBound(chord string) bool {
+	for _, spec := range keymapCatalog {
+		if w.effectiveChord(spec.action) == chord {
+			return true
+		}
+	}
+	return false
+}
+
+// terminalInterceptChord handles global application chords that must remain
+// reachable even while the integrated terminal owns keyboard focus (Command
+// Palette and Toggle Terminal).
+func (w *Window) terminalInterceptChord(e ui.KeyEvent) bool {
+	if w.dialog != nil || len(w.popups) > 0 || e.Release {
+		return false
+	}
+	chord, ok := chordFromKeyEvent(e)
+	if !ok {
+		return false
+	}
+	if chord == w.effectiveChord(actCommandPalette) || (chord == "primary+shift+a" && !w.isChordBound("primary+shift+a")) {
+		w.openCommandPalette()
+		return true
+	}
+	if chord == w.effectiveChord(actToggleTerminal) {
+		w.toggleTerminal()
+		return true
+	}
+	return false
 }
 
 func (w *Window) matchAndRunKeymap(e ui.KeyEvent) bool {

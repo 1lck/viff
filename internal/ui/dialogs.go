@@ -654,7 +654,8 @@ func (w *Window) settingsMenu() []item {
 		return item{title: title, checked: s.Theme == name, run: func() { s.Theme = name; w.applyTheme(); w.saveSettings() }}
 	}
 	items := []item{
-		{title: w.t(i18n.MenuSettings), icon: icons.Settings, shortcut: "⌘,", run: w.openSettings},
+		{title: w.t(i18n.MenuSettings), icon: icons.Settings, shortcut: w.actionGlyph(actSettings), run: w.openSettings},
+		{title: w.t(i18n.PaletteMenuOpen), icon: icons.Search, shortcut: w.actionGlyph(actCommandPalette), run: w.openCommandPalette},
 		{title: w.t(i18n.MenuTheme), sub: []item{
 			theme("dark", w.t(i18n.SettingsThemeDark)),
 			theme("light", w.t(i18n.SettingsThemeLight)),

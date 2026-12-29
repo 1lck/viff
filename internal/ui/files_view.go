@@ -161,7 +161,7 @@ func (w *Window) paintProject(r ui.Rect) {
 	minActionX := right(title) + 4
 	rx := right(hr) - 8 - actionSize
 	lastActionX := rx
-	if w.action(idProjectHide, rx, hr.Y+(hr.Height-actionSize)/2, icons.Hide, w.t(i18n.WorkspaceActionHide)+"\t⌘1", actOpts{}) {
+	if w.action(idProjectHide, rx, hr.Y+(hr.Height-actionSize)/2, icons.Hide, w.t(i18n.WorkspaceActionHide)+"\t"+w.actionGlyph(actToggleProject), actOpts{}) {
 		w.after(w.toggleProject)
 	}
 	rx -= actionSize + 2
@@ -199,14 +199,14 @@ func (w *Window) paintProject(r ui.Rect) {
 	}
 	if rx >= minActionX {
 		lastActionX = rx
-		if w.action(idProjectQuick, rx, hr.Y+(hr.Height-actionSize)/2, icons.Search, w.t(i18n.ChromeMenuOpenFile)+"\t⇧⌘O", actOpts{}) {
+		if w.action(idProjectQuick, rx, hr.Y+(hr.Height-actionSize)/2, icons.Search, w.t(i18n.ChromeMenuOpenFile)+"\t"+w.actionGlyph(actQuickOpen), actOpts{}) {
 			w.after(w.openQuickOpen)
 		}
 		rx -= actionSize + 2
 	}
 	if rx >= minActionX {
 		lastActionX = rx
-		if w.action(idProjectFindFiles, rx, hr.Y+(hr.Height-actionSize)/2, icons.Find, w.t(i18n.SearchMenuFindInFiles)+"\t⇧⌘F", actOpts{}) {
+		if w.action(idProjectFindFiles, rx, hr.Y+(hr.Height-actionSize)/2, icons.Find, w.t(i18n.SearchMenuFindInFiles)+"\t"+w.actionGlyph(actFindInFiles), actOpts{}) {
 			w.after(w.openFindInFiles)
 		}
 	}
@@ -590,12 +590,12 @@ func (w *Window) projectKey(e ui.KeyEvent) bool {
 // projectWindowMenu is the tool window's own menu, opened from its title.
 func (w *Window) projectWindowMenu() []item {
 	out := []item{
-		{title: w.t(i18n.ChromeMenuOpenFile), icon: icons.Search, shortcut: "⇧⌘O", run: w.openQuickOpen},
+		{title: w.t(i18n.ChromeMenuOpenFile), icon: icons.Search, shortcut: w.actionGlyph(actQuickOpen), run: w.openQuickOpen},
 	}
 	// Content search is a backend capability: Subversion has no equivalent,
 	// so the entry is absent rather than failing after being pressed.
 	if w.ws.SupportsContentSearch() {
-		out = append(out, item{title: w.t(i18n.SearchMenuFindInFiles), icon: icons.Search, shortcut: "⇧⌘F", run: w.openFindInFiles})
+		out = append(out, item{title: w.t(i18n.SearchMenuFindInFiles), icon: icons.Search, shortcut: w.actionGlyph(actFindInFiles), run: w.openFindInFiles})
 	}
 	collapseDefault := w.ws.Settings != nil && w.ws.Settings.ProjectCollapseFolders
 	return append(out, []item{
@@ -616,7 +616,7 @@ func (w *Window) projectWindowMenu() []item {
 		{title: w.t(i18n.WorkspaceActionSplitProjectCommit), checked: w.projectCommitSplit(), run: func() {
 			w.setProjectCommitSplit(!w.projectCommitSplit(), true)
 		}},
-		{title: w.t(i18n.WorkspaceMenuHideProject), shortcut: "⌘1", run: w.toggleProject},
+		{title: w.t(i18n.WorkspaceMenuHideProject), shortcut: w.actionGlyph(actToggleProject), run: w.toggleProject},
 	}...)
 }
 

@@ -39,6 +39,19 @@ func TestHeadlessCommandPaletteAndCustomKeymap(t *testing.T) {
 	f := newUIFixture(t)
 	f.git("branch", "feat/palette-target")
 	f.start(1440, 900)
+
+	// 0. Command Palette works directly on the Welcome screen (before any repo is open).
+	if err := f.s.Keys("cmd+shift+p"); err != nil {
+		t.Fatalf("welcome cmd+shift+p: %v", err)
+	}
+	f.s.Settle(30*time.Millisecond, time.Second)
+	if f.win.dialog == nil || !f.s.HasText("Command Palette") {
+		t.Fatalf("Command Palette did not open on Welcome screen, texts=%v", f.s.Texts())
+	}
+	f.win.closeDialog()
+	f.win.Invalidate()
+	f.s.Settle(20*time.Millisecond, time.Second)
+
 	f.win.openRepo(f.dir)
 	f.settle()
 
@@ -152,7 +165,43 @@ func TestHeadlessCommandPaletteAndCustomKeymap(t *testing.T) {
 		t.Fatal("expected OK disabled when duplicate shortcut conflict exists")
 	}
 
-	// Recording a unique chord (cmd+shift+y) resolves conflict and persists override.
+	// Recording a unique chord (f5) tests function-key bindings while a text editor is focused,
+	// and Backspace resets it back to preset before saving cmd+shift+y.
+	clickHitID(t, f, scKeymapRecord.At(quickIdx))
+	f.s.Settle(20*time.Millisecond, time.Second)
+	if err := f.s.Keys("f5"); err != nil {
+		t.Fatalf("f5 capture: %v", err)
+	}
+	f.s.Settle(20*time.Millisecond, time.Second)
+	clickHitID(t, f, idDialogOK)
+	f.s.Settle(30*time.Millisecond, time.Second)
+	if got := f.ws.Settings.Keybindings[string(actQuickOpen)]; got != "f5" {
+		t.Fatalf("persisted quick_open binding = %q, want f5", got)
+	}
+	// Focus Commit message editor (idCmMessage) and press F5: must still open Quick Open!
+	f.win.focusCommit()
+	f.win.Invalidate()
+	f.s.Settle(20*time.Millisecond, time.Second)
+	if err := f.s.Keys("f5"); err != nil {
+		t.Fatalf("f5 invoke from focused editor: %v", err)
+	}
+	f.s.Settle(30*time.Millisecond, time.Second)
+	if f.win.dialog == nil || f.win.dialog.title != f.win.t(i18n.SearchTitle) {
+		t.Fatalf("F5 binding did not open Quick Open while editor focused, dialog=%+v", f.win.dialog)
+	}
+	f.win.closeDialog()
+
+	// Re-open Keymap, test Backspace reset to VS Code preset, then record cmd+shift+y.
+	f.win.openSettingsAt(3)
+	f.win.Invalidate()
+	f.s.Settle(30*time.Millisecond, time.Second)
+	clickHitID(t, f, scKeymapRecord.At(quickIdx))
+	f.s.Settle(20*time.Millisecond, time.Second)
+	if err := f.s.Keys("backspace"); err != nil {
+		t.Fatalf("backspace reset while recording: %v", err)
+	}
+	f.s.Settle(20*time.Millisecond, time.Second)
+
 	clickHitID(t, f, scKeymapRecord.At(quickIdx))
 	f.s.Settle(20*time.Millisecond, time.Second)
 	if err := f.s.Keys("cmd+shift+y"); err != nil {
@@ -176,6 +225,42 @@ func TestHeadlessCommandPaletteAndCustomKeymap(t *testing.T) {
 		t.Fatalf("custom shortcut cmd+shift+y did not open Quick Open, dialog=%+v", f.win.dialog)
 	}
 	f.win.closeDialog()
+
+	// Verify Show Local Shelf Panel from Command Palette clears projectOpen in single-dock mode,
+	// and active-tab Select for Compare sets markedComparePath.
+	f.win.toggleProject()
+	f.win.Invalidate()
+	f.s.Settle(20*time.Millisecond, time.Second)
+	if !f.win.projectOpen {
+		t.Fatal("expected projectOpen = true before Shelf palette command")
+	}
+	if err := f.s.Keys("cmd+shift+p"); err != nil {
+		t.Fatalf("cmd+shift+p: %v", err)
+	}
+	f.s.Settle(30*time.Millisecond, time.Second)
+	setText(f.win.editors[idPaletteInput], ">Show Local Shelf Panel")
+	f.win.Invalidate()
+	f.s.Settle(30*time.Millisecond, time.Second)
+	clickHitID(t, f, scPaletteRows.At(0))
+	f.s.Settle(30*time.Millisecond, time.Second)
+	if !f.win.commitOpen || f.win.projectOpen {
+		t.Fatalf("expected single-dock Shelf switch to clear projectOpen, commitOpen=%v projectOpen=%v", f.win.commitOpen, f.win.projectOpen)
+	}
+
+	f.win.openRepoFile("README.md", true)
+	f.settleTab()
+	if err := f.s.Keys("cmd+shift+p"); err != nil {
+		t.Fatalf("cmd+shift+p: %v", err)
+	}
+	f.s.Settle(30*time.Millisecond, time.Second)
+	setText(f.win.editors[idPaletteInput], ">Select for Compare")
+	f.win.Invalidate()
+	f.s.Settle(30*time.Millisecond, time.Second)
+	clickHitID(t, f, scPaletteRows.At(0))
+	f.s.Settle(30*time.Millisecond, time.Second)
+	if f.win.markedComparePath != "README.md" {
+		t.Fatalf("markedComparePath = %q, want README.md", f.win.markedComparePath)
+	}
 
 	// 5. Verify zh-CN localization of Command Palette.
 	f.win.setPaletteTheme("dark")

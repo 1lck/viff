@@ -2,7 +2,6 @@ package i18n
 
 const (
 	PaletteMenuOpen        = Key("palette.menu.open")
-	PaletteWelcomeButton   = Key("palette.welcome.button")
 	PaletteTitle           = Key("palette.dialog.title")
 	PalettePlaceholder     = Key("palette.search.placeholder")
 	PaletteHintPrefixes    = Key("palette.search.hintPrefixes")
@@ -65,7 +64,6 @@ const (
 func init() {
 	register(EN, map[Key]string{
 		PaletteMenuOpen:        "Command Palette…",
-		PaletteWelcomeButton:   "Command Palette",
 		PaletteTitle:           "Command Palette",
 		PalettePlaceholder:     "Type a command, branch (@), or repository (/)…",
 		PaletteHintPrefixes:    "Prefixes: > commands · @ branches · / repositories & worktrees",
@@ -126,7 +124,6 @@ func init() {
 	})
 	register(ZHCN, map[Key]string{
 		PaletteMenuOpen:        "命令面板…",
-		PaletteWelcomeButton:   "命令面板",
 		PaletteTitle:           "命令面板",
 		PalettePlaceholder:     "输入命令、分支（@）或仓库（/）…",
 		PaletteHintPrefixes:    "前缀筛选：> 命令 · @ 分支 · / 仓库与工作树",

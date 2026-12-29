@@ -1373,7 +1373,7 @@ func (w *Window) changesMenu() []item {
 	first := sel[0]
 	full := w.repoPath(first.entry.Path)
 	items := []item{
-		{title: w.t(i18n.WorkspaceActionShowDiff), icon: icons.Diff, shortcut: "⌘D", run: func() { w.showDiff(w.sourceFor(first), true) }},
+		{title: w.t(i18n.WorkspaceActionShowDiff), icon: icons.Diff, shortcut: w.actionGlyph(actShowDiff), run: func() { w.showDiff(w.sourceFor(first), true) }},
 	}
 	if len(sel) == 1 && first.entry.IsSubmodule() {
 		sub := first.entry.Path
@@ -1395,7 +1395,7 @@ func (w *Window) changesMenu() []item {
 		if move := w.changeListMoveItems(sel); len(move) > 0 {
 			items = append(items, item{title: w.t(i18n.WorkspaceMenuMoveToChangeList), icon: icons.Changelist, sub: move})
 		}
-		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: "⌥⌘Z", disabled: len(w.rollbackTargets()) == 0, run: w.openRollback})
+		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: w.actionGlyph(actRollback), disabled: len(w.rollbackTargets()) == 0, run: w.openRollback})
 		if !conflict {
 			selCopy := append([]changeRow(nil), sel...)
 			_, _, shelfDisplay := collectSelectedChangePaths(selCopy)

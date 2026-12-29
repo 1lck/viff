@@ -288,18 +288,28 @@ func (w *Window) collectPaletteEntries() []paletteEntry {
 			w.toggleGitWindow()
 			w.Invalidate()
 		})
-		if !ro || isSSH {
-			// Local & WSL terminals are always available; SSH terminals are available when supported.
-			if !ro {
-				addCmd(catView, w.t(i18n.KeymapActToggleTerminal), "", "terminal shell console pty", actToggleTerminal, icons.Shell, w.toggleTerminal)
-			}
+		if !ro {
+			addCmd(catView, w.t(i18n.KeymapActToggleTerminal), "", "terminal shell console pty", actToggleTerminal, icons.Shell, w.toggleTerminal)
 		}
 		addCmd(catView, w.t(i18n.WorkspaceActionSplitProjectCommit), "", "split side by side project commit", "", icons.SideBySide, func() {
 			w.setProjectCommitSplit(!w.projectCommitSplit(), false)
 		})
-		addCmd(catView, w.t(i18n.CompareMenuSelectForCompare), "", "compare two files diff", "", icons.Diff, func() {
-			w.openQuickOpen()
-		})
+		if t := w.ed.cur(); t != nil && t.src.Path != "" && !t.src.AdHoc && t.res != nil && t.res.New.Text {
+			curPath, curCommit := t.src.Path, t.src.Commit
+			addCmd(catView, w.t(i18n.CompareMenuClipboard), curPath, "compare clipboard diff", "", icons.Diff, func() {
+				w.compareFileWithClipboard(curPath, curCommit)
+			})
+			if curCommit == "" {
+				addCmd(catView, w.t(i18n.CompareMenuSelectForCompare), curPath, "compare two files select base", "", icons.Diff, func() {
+					w.selectFileForCompare(curPath)
+				})
+				if marked := w.markedComparePath; marked != "" && marked != curPath {
+					addCmd(catView, w.t(i18n.CompareMenuWithSelected, domain.FileName(marked)), curPath, "compare two files selected diff", "", icons.Diff, func() {
+						w.compareTwoFiles(marked, curPath)
+					})
+				}
+			}
+		}
 		addCmd(catGit, w.t(i18n.KeymapActRefresh), "", "refresh reload git status", actRefresh, icons.Refresh, w.ws.RefreshManually)
 
 		// Git write & sync commands (respecting read-only and backend capabilities).
@@ -335,10 +345,7 @@ func (w *Window) collectPaletteEntries() []paletteEntry {
 					addCmd(catGit, w.t(i18n.WorkspaceActionStashChanges), "", "stash save push", "", icons.Shelve, w.openStashDialog)
 				}
 				addCmd(catView, w.t(i18n.PaletteOpenStash), "", "stash list panel", "", icons.Shelve, func() {
-					w.commitOpen = true
-					w.lastLeftProject = false
-					w.commitTab = 1
-					w.Invalidate()
+					w.openCommitTab(1)
 				})
 			}
 			if !isSSH {
@@ -347,10 +354,7 @@ func (w *Window) collectPaletteEntries() []paletteEntry {
 					shelfIdx = 2
 				}
 				addCmd(catView, w.t(i18n.PaletteOpenShelf), "", "shelf local patch panel", "", icons.Shelve, func() {
-					w.commitOpen = true
-					w.lastLeftProject = false
-					w.commitTab = shelfIdx
-					w.Invalidate()
+					w.openCommitTab(shelfIdx)
 				})
 			}
 			if name := w.ws.UndoName(); name != "" && !w.ws.Busy() {
@@ -373,12 +377,12 @@ func (w *Window) collectPaletteEntries() []paletteEntry {
 				w.openNextUnreviewedWorkingFile("")
 			})
 		}
-		if w.ws.Caps.HistoryWriter != nil {
+		if w.ws.Caps.HistoryWriter != nil && rs.HasHead() {
 			addCmd(catAI, w.t(i18n.AIPRMenuGenerate), rs.HeadLabel(), "ai pull request description summary markdown", "", icons.Bot, func() {
 				w.openPRDescriptionDialog(rs.CurrentBranch())
 			})
 		}
-		if !rs.Status.Clean() {
+		if !ro && !rs.Status.Clean() && !w.cm.spotBusy {
 			addCmd(catAI, w.t(i18n.AISpotCheckMenu), "", "ai pre-commit spot check review diff", "", icons.Problems, w.startAISpotCheck)
 		}
 	}
@@ -464,7 +468,7 @@ func (w *Window) collectPaletteEntries() []paletteEntry {
 				kind:     paletteKindWorktree,
 				category: catWorktree,
 				title:    w.t(i18n.PaletteOpenWorktree, label),
-				hint:     shortenHome(wt.Path),
+				hint:     repoRootLabel(wt.Path),
 				keywords: "worktree switch open " + label + " " + wt.Path,
 				icon:     icons.Project,
 				run:      func() { w.openRepo(wt.Path) },
@@ -507,6 +511,16 @@ func (w *Window) collectPaletteEntries() []paletteEntry {
 		}
 	}
 	return out
+}
+
+func (w *Window) openCommitTab(tab int) {
+	w.commitOpen = true
+	w.lastLeftProject = false
+	if !w.projectCommitSplit() {
+		w.projectOpen = false
+	}
+	w.commitTab = tab
+	w.Invalidate()
 }
 
 func (w *Window) setPaletteTheme(theme string) {
