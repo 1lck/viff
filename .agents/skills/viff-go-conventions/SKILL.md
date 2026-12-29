@@ -25,7 +25,7 @@ metadata:
 ## 必须遵守
 
 - 门槛由 CI 执行：quality job 跑 `gofmt -l`、`go mod verify`、`go mod tidy -diff`，测试分片跑 `go vet -tags 'vivahead litheaudit' ./...`（见 `.github/workflows/ci.yml`）。改完本地按 `AGENTS.md`「常用命令」跑。
-- 依赖方向只从外向内：`ui → {app, domain, vcs, i18n, ai, platform, platform/pty, storage}`，`app → {vcs, domain, gitcli, storage, updater, observability, diagnostics, i18n, ai, version, wslpath, sshpath}`（多后端契约走 `vcs`，不导入 `svncli`）；`{gitcli, svncli, platform, updater} → process`。`internal/ui` 之外的所有包不得导入 `github.com/vivaui/viva`；Viva 类型留在 `internal/ui`。
+- 依赖方向只从外向内：`ui → {app, domain, vcs, i18n, ai, platform, platform/pty, storage, version, wslpath, sshpath}`（`dialogs.go`/`lfs.go`/`askpass.go` 另有少量 `gitcli` 值类型/别名引用），`app → {vcs, domain, gitcli, storage, updater, observability, diagnostics, i18n, ai, version, wslpath, sshpath}`（多后端契约走 `vcs`，不导入 `svncli`）；`{gitcli, svncli, platform, updater} → process`。`internal/` 下除 `internal/ui` 外的所有包不得导入 `github.com/vivaui/viva`（入口 `cmd/viff`、构建工具 `cmd/brandassets`/`tools/genicons` 与品牌图标包 `assets/branding` 除外）。
 - `internal/ui` 里的例外保持最小：只有打开/初始化对话框的 `.git` 存在性判断和设置里的 `exec.LookPath` 可用性检查，不要扩散成第二套 Git 层。
 - 外部资源经组合根注入：`cmd/viff/main.go` 构造 `&gitcli.Runner` 与 `&svncli.Runner` 并经 `ws.SetBackends` 接入 `vapp.NewWorkspace`，文件监听经 `Workspace.Watch` 接到 `platform.Watch`。不为每个结构体造接口；`Workspace.Watcher`（只要 `Close`）是「需要关闭语义」的窄接口范例。
 - 错误包装用 `fmt.Errorf("...: %w", err)` 并保留 `errors.Is/As` 链；分类沿用 `internal/vcs/errors.go` 的 `ErrorKind` 与 `KindOf`，不要用 `strings.Contains(err.Error(), ...)` 判断。用户可见错误附带稳定错误码：`vcs.CodeOf(err)`（或 `gitcli.CodeOf`），通知走 `Workspace.NotifyError`。

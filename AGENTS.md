@@ -77,11 +77,11 @@ skill 是必读步骤，不是可选参考。按改动类型加载，跨类型�
 | `internal/diagnostics` | 诊断包组装 | 不含仓库内容、凭据、令牌 |
 
 - 依赖只从外向内：
-  - `ui → {app, domain, vcs, i18n, ai, platform, platform/pty, storage}`（`dialogs.go` 历史残留少量 `gitcli` 类型别名引用，新增界面代码一律经 `app`/`vcs`，不得导入 `svncli`）；
+  - `ui → {app, domain, vcs, i18n, ai, platform, platform/pty, storage, version, wslpath, sshpath}`（`dialogs.go`、`lfs.go`、`askpass.go` 另有对 `gitcli` 过渡别名及 LFS/AskPass 值类型的只读引用，新增界面代码一律优先经 `app`/`vcs`，不得导入 `svncli`）；
   - `app → {vcs, domain, gitcli, storage, updater, observability, diagnostics, i18n, ai, version, wslpath, sshpath}`（多后端契约走 `vcs`，不导入 `svncli`；文件监听由 `cmd/viff` 注入 `platform.Watch`）；
   - `{gitcli, svncli, platform, updater} → process`；
   - 叶子包 `domain`、`i18n`、`version`、`ai`、`process`、`wslpath`、`sshpath`、`storage`、`observability` 不依赖其他内部业务包。反向导入不允许。
-- `internal/ui` 之外的所有包**不得导入 Viva**；Viva 类型留在 `internal/ui`。
+- `internal/` 下除 `internal/ui` 外的所有包**不得导入 Viva**（入口 `cmd/viff`、构建工具 `cmd/brandassets`/`tools/genicons` 与品牌图标包 `assets/branding` 除外）。
 - `ui` 不把 Git 业务规则搬进界面：不拼 Git 业务命令、不解析 Git 输出。现存例外只有打开/初始化对话框里的 `.git` 存在性判断和设置里的 `exec.LookPath` 可用性检查，改动这类代码时保持轻量，不要扩散成第二套 Git 层。
 - 箭头是调用/通知关系；源码依赖由 `app` 定义的小接口约束，适配器在 `cmd/viff` 组装。
 - 不为每个结构体造接口，不引入通用消息总线或自研组件框架：单进程、单模块、模块化单体。
