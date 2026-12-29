@@ -1,6 +1,7 @@
 package viffui
 
 import (
+	"context"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -47,14 +48,23 @@ var (
 	scRepositoryBar     ui.Scope
 	scRepositoryFileBar ui.Scope
 
-	idRepositoriesPath     ui.ID
-	idRepositoriesAdd      ui.ID
-	idRepositoriesBrowse   ui.ID
-	idRepositoriesFind     ui.ID
-	idRepositoriesRefresh  ui.ID
-	idRepositoriesRemove   ui.ID
-	idRepositoriesList     ui.ID
-	idRepositoriesFileList ui.ID
+	idRepositoriesPath      ui.ID
+	idRepositoriesAdd       ui.ID
+	idRepositoriesBrowse    ui.ID
+	idRepositoriesFind      ui.ID
+	idRepositoriesRefresh   ui.ID
+	idRepositoriesRemove    ui.ID
+	idRepositoriesFetchAll  ui.ID
+	idRepositoriesUpdateAll ui.ID
+	idRepositoriesPushAll   ui.ID
+	idRepositoriesList      ui.ID
+	idRepositoriesFileList  ui.ID
+
+	scMultiPush       ui.Scope
+	scMultiPushRows   ui.Scope
+	scMultiPushChecks ui.Scope
+	idMultiPushList   ui.ID
+	idMultiPushBar    ui.ID
 
 	// Welcome screen entry: the workspace overview is reachable before a
 	// repository is open, so the remaining rows are not stranded there.
@@ -74,8 +84,18 @@ func init() {
 	idRepositoriesFind = tree.ID(scRepositories, "find")
 	idRepositoriesRefresh = tree.ID(scRepositories, "refresh")
 	idRepositoriesRemove = tree.ID(scRepositories, "remove")
+	idRepositoriesFetchAll = tree.ID(scRepositories, "fetch-all")
+	idRepositoriesUpdateAll = tree.ID(scRepositories, "update-all")
+	idRepositoriesPushAll = tree.ID(scRepositories, "push-all")
 	idRepositoriesList = tree.ID(scRepositories, "list")
 	idRepositoriesFileList = tree.ID(scRepositories, "file-list")
+
+	scMultiPush = tree.Sub(fDialog, tree.Name("multi-push"))
+	scMultiPushRows = tree.Sub(scMultiPush, tree.Name("rows"))
+	scMultiPushChecks = tree.Sub(scMultiPush, tree.Name("checks"))
+	idMultiPushList = tree.ID(scMultiPush, "list")
+	idMultiPushBar = tree.ID(scMultiPush, "scroll")
+
 	idWelcomeRepositories = tree.ID(fWelcome, "repositories")
 }
 
@@ -246,10 +266,57 @@ func (w *Window) paintRepositories(f *form, v *repositoriesView) {
 			w.after(func() { w.browseDiscoveryRoot() })
 		}
 		x += fw + 8
+
+		rx := right(r)
+		for _, act := range []struct {
+			id       ui.ID
+			label    string
+			disabled bool
+			run      func()
+		}{
+			{idRepositoriesPushAll, w.t(i18n.MultiSyncPushAll), len(list) == 0 || w.ws.Busy(), func() {
+				w.after(func() { w.openMultiPushDialog(true) })
+			}},
+			{idRepositoriesUpdateAll, w.t(i18n.MultiSyncUpdateAll), len(list) == 0 || v.loading || w.ws.Busy(), func() {
+				w.after(func() {
+					v.loading = true
+					w.ws.UpdateAllWithConfiguredMode(func(_ []vapp.MultiRepoResult) {
+						w.after(func() {
+							v.loading = false
+							w.Invalidate()
+						})
+					})
+					w.Invalidate()
+				})
+			}},
+			{idRepositoriesFetchAll, w.t(i18n.MultiSyncFetchAll), len(list) == 0 || v.loading || w.ws.Busy(), func() {
+				w.after(func() {
+					v.loading = true
+					w.ws.FetchAllRepositories(func(_ []vapp.MultiRepoResult) {
+						w.after(func() {
+							v.loading = false
+							w.Invalidate()
+						})
+					})
+					w.Invalidate()
+				})
+			}},
+		} {
+			bw := w.buttonWidth(act.label)
+			if rx-bw < x+8 {
+				break
+			}
+			rx -= bw
+			if w.button(act.id, rect(rx, r.Y, bw, buttonH), act.label, btnNormal, act.disabled) && !act.disabled {
+				act.run()
+			}
+			rx -= 8
+		}
+
 		note := w.t(i18n.ReposActiveOnly)
 		nw := w.p.width(note, w.uiSmall, regular)
-		if x+8+nw < right(r) {
-			w.p.text(note, rect(right(r)-nw, r.Y, nw, buttonH), w.uiSmall, regular, w.pal.TextDisable)
+		if x+8+nw < rx {
+			w.p.text(note, rect(rx-nw, r.Y, nw, buttonH), w.uiSmall, regular, w.pal.TextDisable)
 		}
 	})
 }
@@ -378,7 +445,21 @@ func (w *Window) repositorySubtitle(s repositorySummary) string {
 	if !s.Loaded {
 		return branch + " · loading…"
 	}
+	if ab := repositoryAheadBehind(s.Status); ab != "" {
+		branch += " " + ab
+	}
 	return branch + " · " + repositoryCounts(s.Status)
+}
+
+func repositoryAheadBehind(st domain.Status) string {
+	var parts []string
+	if st.Branch.Ahead > 0 {
+		parts = append(parts, "↑"+itoa(st.Branch.Ahead))
+	}
+	if st.Branch.Behind > 0 {
+		parts = append(parts, "↓"+itoa(st.Branch.Behind))
+	}
+	return strings.Join(parts, " ")
 }
 
 // repositoryBranchLabel names the checked-out state of a repository snapshot.
@@ -445,7 +526,12 @@ func (w *Window) paintRepositoryDetails(v *repositoriesView, s repositorySummary
 	by := head.Y + 48
 	w.p.iconIn(icons.Vcs, rect(tx, by+1, 14, 16))
 	branch := repositoryBranchLabel(s.Status)
-	bw := w.p.text(branch, rect(tx+20, by, 240, 18), w.uiFont, regular, w.pal.TextMuted)
+	if s.Loaded {
+		if ab := repositoryAheadBehind(s.Status); ab != "" {
+			branch += "  " + ab
+		}
+	}
+	bw := w.p.text(branch, rect(tx+20, by, 260, 18), w.uiFont, regular, w.pal.TextMuted)
 	counts := ""
 	if s.Loaded {
 		counts = repositoryCounts(s.Status)
@@ -938,4 +1024,201 @@ func canonicalRepositoryRoot(p string) string {
 // repositoryOneLine keeps a multibyte Git message readable on one dialog line.
 func repositoryOneLine(s string) string {
 	return strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
+}
+
+// openMultiPushDialog scans all workspace repositories for outgoing commits and
+// lets the user select which repositories to push in one sequential batch.
+func (w *Window) openMultiPushDialog(returnToOverview bool) {
+	var (
+		cands      []vapp.PushCandidate
+		checked    []bool
+		loading    = true
+		loadErr    error
+		sel        = 0
+		pushTags   = false
+		listScroll scroller
+		cancelLoad context.CancelFunc
+	)
+	stopLoad := func() {
+		if cancelLoad != nil {
+			cancelLoad()
+			cancelLoad = nil
+		}
+	}
+	cancelLoad = w.ws.LoadPushCandidates(func(list []vapp.PushCandidate, err error) {
+		cands, loading, loadErr = list, false, err
+		checked = make([]bool, len(list))
+		for i := range checked {
+			checked[i] = true
+		}
+		if len(list) > 0 {
+			w.focusNext = idMultiPushList
+		}
+		w.Invalidate()
+	})
+
+	selectedCount := func() int {
+		n := 0
+		for _, on := range checked {
+			if on {
+				n++
+			}
+		}
+		return n
+	}
+
+	const pushRowH = 42
+	w.openDialog(&dialog{
+		title: w.t(i18n.MultiSyncPushTitle),
+		ok:    w.t(i18n.MultiSyncPushOK, 0),
+		okLabel: func() string {
+			return w.t(i18n.MultiSyncPushOK, selectedCount())
+		},
+		width: 680,
+		onCancel: func() {
+			stopLoad()
+			if returnToOverview {
+				w.after(w.openRepositories)
+			}
+		},
+		body: func(f *form) {
+			f.custom(230, func(lr ui.Rect) {
+				border := w.pal.ControlBorder
+				if w.focused(idMultiPushList) {
+					border = w.pal.Focus
+				}
+				w.p.outline(lr, 6, 1, border, w.pal.ControlBg)
+				inner := inset(lr, 1, 1)
+				switch {
+				case loading:
+					w.p.textCenter(w.t(i18n.MultiSyncPushLoading), inner, w.uiFont, regular, w.pal.TextSecond)
+					return
+				case loadErr != nil:
+					w.p.textCenter(w.ws.ErrorText(loadErr), inner, w.uiFont, regular, w.pal.Error)
+					return
+				case len(cands) == 0:
+					w.p.textCenter(w.t(i18n.MultiSyncPushEmpty), inner, w.uiFont, regular, w.pal.TextSecond)
+					return
+				}
+				if sel >= len(cands) {
+					sel = len(cands) - 1
+				}
+				if sel < 0 {
+					sel = 0
+				}
+				w.list(idMultiPushList, scMultiPushRows, inner, w.t(i18n.MultiSyncPushTitle))
+				w.onKeys(idMultiPushList, func(e ui.KeyEvent) bool {
+					switch e.Key {
+					case ui.KeyDown:
+						sel = min(len(cands)-1, sel+1)
+						listScroll.reveal(float32(sel)*pushRowH, pushRowH, inner.Height)
+						return true
+					case ui.KeyUp:
+						sel = max(0, sel-1)
+						listScroll.reveal(float32(sel)*pushRowH, pushRowH, inner.Height)
+						return true
+					case ui.KeySpace:
+						if sel >= 0 && sel < len(checked) {
+							checked[sel] = !checked[sel]
+						}
+						return true
+					}
+					return false
+				})
+				content := float32(len(cands)) * pushRowH
+				listScroll.clamp(content, inner.Height)
+				w.onScrollIn(inner, func(dx, dy float32) {
+					listScroll.Y += dy
+					listScroll.clamp(content, inner.Height)
+				})
+				w.c.Clip(inner)
+				for i, c := range cands {
+					y := inner.Y + float32(i)*pushRowH - listScroll.Y
+					if y+pushRowH <= inner.Y || y >= bottom(inner) {
+						continue
+					}
+					row := rect(inner.X+4, y, inner.Width-8, pushRowH)
+					rowID := scMultiPushRows.At(i)
+					chkID := scMultiPushChecks.At(i)
+					if sel == i {
+						w.p.round(row, 4, w.pal.Selection)
+					} else if w.hovered(rowID) {
+						w.p.round(row, 4, w.pal.Hover)
+					}
+
+					pillRight := right(row) - 10
+					if c.SetUpstream {
+						lbl := w.t(i18n.MultiSyncNewUpstream)
+						bw := w.p.width(lbl, w.uiSmall, regular) + 14
+						br := rect(pillRight-bw, y+(pushRowH-18)/2, bw, 18)
+						w.p.round(br, 9, w.pal.Brand.WithAlpha(0.18))
+						w.p.textCenter(lbl, br, w.uiSmall, regular, w.pal.Brand)
+						pillRight -= bw + 6
+					}
+					if c.Ahead > 0 || c.Behind > 0 {
+						var parts []string
+						if c.Ahead > 0 {
+							parts = append(parts, "↑"+itoa(c.Ahead))
+						}
+						if c.Behind > 0 {
+							parts = append(parts, "↓"+itoa(c.Behind))
+						}
+						lbl := strings.Join(parts, " ")
+						bw := w.p.width(lbl, w.uiSmall, regular) + 14
+						br := rect(pillRight-bw, y+(pushRowH-18)/2, bw, 18)
+						w.p.round(br, 9, w.pal.SelectedSoft)
+						w.p.textCenter(lbl, br, w.uiSmall, regular, w.pal.Text)
+						pillRight -= bw + 6
+					}
+
+					cbX := row.X + 8
+					tx := cbX + 26
+					name := repoRootName(c.Root)
+					w.p.text(name, rect(tx, y+4, max(60, pillRight-tx-8), 18), w.uiFont, semibold, w.pal.Text)
+					route := c.Branch + " → " + c.Remote + "/" + c.RemoteBranch
+					w.p.text(route, rect(tx, y+22, max(60, pillRight-tx-8), 16), w.uiSmall, regular, w.pal.TextSecond)
+
+					w.c.HitWithOptions(rowID, row, name+" "+route, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: sel == i})
+					if w.c.Clicked(rowID) {
+						ii := i
+						w.after(func() {
+							sel = ii
+							checked[ii] = !checked[ii]
+						})
+					}
+					// Register checkbox after row hit target so direct checkbox clicks take priority.
+					if w.checkbox(chkID, cbX, y, pushRowH, "", checked[i], false) {
+						ii := i
+						w.after(func() {
+							sel = ii
+							checked[ii] = !checked[ii]
+						})
+					}
+				}
+				w.c.Unclip()
+				w.vbar(idMultiPushBar, inner, &listScroll, content)
+			})
+			f.gap(8)
+			f.check(w.t(i18n.MultiSyncPushTags), &pushTags)
+			f.gap(4)
+			f.muted(w.t(i18n.MultiSyncPushHint))
+		},
+		okDisabled: func() bool {
+			return loading || w.ws.Busy() || selectedCount() == 0
+		},
+		onOK: func() bool {
+			stopLoad()
+			var targets []vapp.PushCandidate
+			for i, c := range cands {
+				if i < len(checked) && checked[i] {
+					targets = append(targets, c)
+				}
+			}
+			if len(targets) == 0 {
+				return false
+			}
+			w.ws.PushRepositories(targets, pushTags, nil)
+			return true
+		},
+	})
 }

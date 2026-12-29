@@ -521,12 +521,20 @@ func (w *Workspace) RefreshRepositories(done func()) {
 		entry.seq++
 		seq := entry.seq
 		root := entry.root
+		backend := w.backendForRoot(root)
+		if backend == nil {
+			backend = w.Git
+		}
 		pending.Add(1)
 		go func() {
 			defer pending.Done()
 			ctx, cancel := context.WithTimeout(w.lifetime, 2*time.Minute)
 			defer cancel()
-			status, err := w.Git.Status(ctx, domain.Repo{Root: root})
+			targetRepo := domain.Repo{Root: root}
+			if discovered, derr := backend.Discover(ctx, root); derr == nil {
+				targetRepo = discovered
+			}
+			status, err := backend.Status(ctx, targetRepo)
 			w.post(func() { w.applyRepositoryStatus(entry, seq, status, err) })
 		}()
 	}

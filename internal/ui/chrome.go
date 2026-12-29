@@ -342,6 +342,14 @@ func (w *Window) projectMenu() []item {
 		item{title: w.t(i18n.ChromeMenuOpenRemote), icon: icons.Vcs, run: w.openRemote},
 		item{title: w.t(i18n.ChromeMenuNewRepository), icon: icons.Add, run: w.openInit},
 		item{title: w.t(i18n.ChromeMenuRepositories), icon: icons.Project, run: w.openRepositories})
+	if len(w.ws.Repositories) > 1 {
+		out = append(out, item{
+			title:    w.t(i18n.MultiSyncPushAll),
+			icon:     icons.Push,
+			disabled: w.ws.Busy(),
+			run:      func() { w.openMultiPushDialog(false) },
+		})
+	}
 	cur := ""
 	if w.ws.Repo != nil {
 		cur = w.ws.Repo.Repo.Root
