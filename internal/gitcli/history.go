@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -187,6 +188,19 @@ func (r *Runner) DiffNames(ctx context.Context, repo domain.Repo, from, to strin
 		return nil, err
 	}
 	return ParseNameStatus(out), nil
+}
+
+// MergeBase resolves the best common ancestor commit between two revisions.
+func (r *Runner) MergeBase(ctx context.Context, repo domain.Repo, a, b string) (string, error) {
+	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	if a == "" || b == "" || strings.HasPrefix(a, "-") || strings.HasPrefix(b, "-") {
+		return "", fmt.Errorf("invalid revision")
+	}
+	out, err := r.Run(ctx, repo.Root, "merge-base", a, b)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // ParseNameStatus parses NUL-separated --name-status output.

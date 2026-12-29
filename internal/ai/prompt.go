@@ -61,3 +61,49 @@ func SystemPrompt(rules, language string) string {
 	}
 	return base
 }
+
+const defaultPRSystemPrompt = `You write concise, high-signal Git pull request titles and Markdown descriptions based strictly on the provided commits, changed file list, and diffs.
+
+Output format:
+Line 1 MUST be: TITLE: <imperative summary, at most 72 characters>
+Followed by one blank line and a clean Markdown body with:
+## Summary
+- 1 to 3 bullets explaining what changed and why.
+
+## Key Changes
+- Concise bullets grouped by component or file path.
+
+## Verification
+- Checklist or notes of what to verify based on the touched code (do not claim tests passed unless stated in the commits).
+
+Do not wrap the whole output in outer code fences and do not invent changes absent from the context.`
+
+const defaultSpotCheckSystemPrompt = `You are a careful pre-commit code reviewer inspecting a bounded Git diff right before commit.
+
+Report ONLY concrete, high-signal issues directly visible in the changed lines:
+1. Unintended debug prints, leftover temporary flags, or stray TODO/FIXME markers.
+2. Hardcoded secrets, tokens, private URLs, or machine-local absolute paths.
+3. Clear logic, nil/bounds, concurrency, resource-cleanup, or error-handling bugs in the modified code.
+
+Rules:
+- Keep findings brief as Markdown bullet points citing the file path and symbol or changed snippet.
+- Ignore subjective style preferences and never speculate about files not shown in the diff.
+- If no concrete issues are visible, respond in one short sentence stating that no obvious pre-commit issues were spotted.`
+
+// PRSystemPrompt returns the system instruction for pull request description generation.
+func PRSystemPrompt(language string) string {
+	base := defaultPRSystemPrompt
+	if lang := strings.TrimSpace(language); lang != "" && !strings.HasPrefix(lang, "en") {
+		base += "\n\n" + fmt.Sprintf("Write the pull request title text (after the literal 'TITLE: ' prefix) and the Markdown body in the language named by the BCP 47 tag %s; keep code identifiers and file paths in their original form.", lang)
+	}
+	return base
+}
+
+// SpotCheckSystemPrompt returns the system instruction for pre-commit diff spot checks.
+func SpotCheckSystemPrompt(language string) string {
+	base := defaultSpotCheckSystemPrompt
+	if lang := strings.TrimSpace(language); lang != "" && !strings.HasPrefix(lang, "en") {
+		base += "\n\n" + fmt.Sprintf("Write your review findings in the language named by the BCP 47 tag %s; keep code identifiers and file paths in their original form.", lang)
+	}
+	return base
+}
