@@ -16,7 +16,6 @@ import (
 	vapp "viff/internal/app"
 	"viff/internal/domain"
 	"viff/internal/i18n"
-	"viff/internal/sshpath"
 	"viff/internal/ui/icons"
 )
 
@@ -296,8 +295,10 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 			stashTab = len(tabs)
 			tabs = append(tabs, w.t(i18n.WorkspacePanelStash))
 		}
-		shelfTab = len(tabs)
-		tabs = append(tabs, w.t(i18n.ShelfPanelTab))
+		if !w.isSSH() {
+			shelfTab = len(tabs)
+			tabs = append(tabs, w.t(i18n.ShelfPanelTab))
+		}
 	}
 	if w.readOnly() || w.commitTab < 0 || w.commitTab >= len(tabs) {
 		w.commitTab = 0
@@ -326,7 +327,7 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 	// The LFS warning sits below the operation banner: an in-progress merge or
 	// rebase is the more urgent state, and both clear once the effective
 	// problem is resolved.
-	if rs.LFS.NeedsInstall() && !w.readOnly() {
+	if rs.LFS.NeedsInstall() && !w.readOnly() && !w.isSSH() {
 		content = w.paintLFSBanner(content)
 	}
 	if rs.Repo.IsSSH() {
@@ -494,7 +495,7 @@ func (w *Window) paintOperationBanner(r ui.Rect) ui.Rect {
 		detail = strings.TrimSpace(detail + " · " + w.pluralT(conflicts, i18n.WorkspaceCountConflictsOne, i18n.WorkspaceCountConflictsMany))
 	}
 	h := float32(78)
-	if op.Kind == domain.OpBisect && !w.readOnly() {
+	if op.Kind == domain.OpBisect && !w.readOnly() && !w.isSSH() {
 		availW := max(0, (r.Width-16)-32-8)
 		rows := 1
 		cx := float32(0)
@@ -528,7 +529,7 @@ func (w *Window) paintOperationBanner(r ui.Rect) ui.Rect {
 	w.p.text(title, rect(br.X+32, br.Y+6, br.Width-40, 22), w.uiFont, semibold, w.pal.Text)
 	w.p.text(detail, rect(br.X+32, br.Y+26, br.Width-40, 18), w.uiSmall, regular, w.pal.TextMuted)
 	bx, by := br.X+32, br.Y+h-34
-	if w.readOnly() {
+	if w.readOnly() || (op.Kind == domain.OpBisect && w.isSSH()) {
 		return r
 	}
 	if op.Kind == domain.OpBisect {
@@ -1376,7 +1377,7 @@ func (w *Window) changesMenu() []item {
 	}
 	if len(sel) == 1 && first.entry.IsSubmodule() {
 		sub := first.entry.Path
-		if !readOnly {
+		if !readOnly && !w.isSSH() {
 			items = append(items, item{title: w.t(i18n.WorkspaceMenuUpdateSubmodule), icon: icons.Download, run: func() { w.ws.UpdateSubmodule(sub, true, nil) }})
 		}
 		items = append(items, item{title: w.t(i18n.WorkspaceMenuOpenSubmodule), icon: icons.Folder, run: func() { w.openSubmodule(sub) }})
@@ -1407,15 +1408,17 @@ func (w *Window) changesMenu() []item {
 					run:      func() { w.openStashPathsDialog(selCopy) },
 				})
 			}
-			items = append(items, item{
-				title:    w.t(i18n.ShelfMenuShelveChanges),
-				icon:     icons.Shelve,
-				disabled: !canShelve,
-				run:      func() { w.openShelveDialog(selCopy) },
-			})
+			if !w.isSSH() {
+				items = append(items, item{
+					title:    w.t(i18n.ShelfMenuShelveChanges),
+					icon:     icons.Shelve,
+					disabled: !canShelve,
+					run:      func() { w.openShelveDialog(selCopy) },
+				})
+			}
 		}
 		items = append(items, sep())
-		if untrackedOnly && w.ws.Caps.Ignore != nil {
+		if untrackedOnly && w.ws.Caps.Ignore != nil && !w.isSSH() {
 			ignoreTitle := w.t(i18n.WorkspaceMenuAddToGitignore)
 			if r := w.repo(); r != nil && r.Repo.Kind == domain.KindSVN {
 				ignoreTitle = w.t(i18n.WorkspaceMenuAddToSVNIgnore)
@@ -1458,7 +1461,7 @@ func (w *Window) changesMenu() []item {
 		}
 	}
 	items = append(items, item{title: w.t(i18n.WorkspaceMenuAnnotate), disabled: !w.canAnnotate(first), run: func() { w.openFileView(first.entry.Path, "", true) }})
-	if !readOnly {
+	if !readOnly && !w.isSSH() {
 		items = append(items,
 			item{title: w.t(i18n.WorkspaceMenuOpenInEditor), icon: icons.Edit, shortcut: "F4", run: func() { w.openExternal(first.entry.Path, 0) }},
 			item{title: w.t(i18n.WorkspaceMenuRevealInFinder), icon: icons.Folder, run: func() { revealPath(full) }},
@@ -1482,7 +1485,7 @@ func (w *Window) canAnnotate(r changeRow) bool {
 	if r.area == domain.AreaUntracked || r.area == domain.AreaConflicts || r.entry.IsSubmodule() {
 		return false
 	}
-	if w.readOnly() {
+	if w.isSSH() {
 		return r.entry.KindIn(r.area) != domain.ChangeDeleted
 	}
 	st, err := os.Stat(w.repoPath(r.entry.Path))
@@ -1984,24 +1987,80 @@ func runeToByte(s string, r int) int {
 	return len(s)
 }
 
-// paintRemoteBanner states the read-only contract at the top of the Commit
-// panel. It sits below the operation banner when an operation is active: the
-// operation state is the more urgent fact, and both are cleared by the same
-// refresh.
+// paintRemoteBanner states the SSH remote mode (read-only by default, or
+// session-scoped writable when unlocked) at the top of the Commit panel and
+// offers one-click access to the SSH Terminal and session write lock/unlock.
 func (w *Window) paintRemoteBanner(r ui.Rect) ui.Rect {
-	rs := w.repo()
-	host := rs.Repo.Root
-	if target, err := sshpath.Parse(rs.Repo.Root); err == nil {
-		host = target.Display()
+	host := w.remoteDisplayHost()
+	unlocked := w.ws.RemoteWritesUnlocked()
+
+	title := w.t(i18n.WorkspaceBannerRemoteTitle)
+	body := w.t(i18n.WorkspaceBannerRemoteBody, host)
+	toggleID := idCmRemoteUnlock
+	toggleLabel := w.t(i18n.RemoteUnlockButton)
+	toggleKind := btnNormal
+	bg, border, icon := w.pal.Banner, w.pal.BannerBorder, icons.Vcs
+	if unlocked {
+		title = w.t(i18n.WorkspaceBannerRemoteWritableTitle)
+		body = w.t(i18n.WorkspaceBannerRemoteWritableBody, host)
+		toggleID = idCmRemoteLock
+		toggleLabel = w.t(i18n.RemoteLockButton)
+		toggleKind = btnDefault
+		bg, border, icon = w.pal.BannerWarn, w.pal.BannerWarnBorder, icons.Warning
 	}
-	const h = float32(72)
+	termLabel := w.t(i18n.RemoteTerminalButton)
+
+	textW := max(60, (r.Width-16)-40)
+	lines := w.c.WrapLines(nil, body, w.uiSmall, regular, textW, 3)
+	availBtnW := max(0, (r.Width-16)-32-8)
+	btnRows := 1
+	cx := float32(0)
+	for _, lbl := range []string{toggleLabel, termLabel} {
+		bw := w.buttonWidth(lbl)
+		if cx > 0 && cx+bw > availBtnW {
+			btnRows++
+			cx = 0
+		}
+		cx += bw + 6
+	}
+	bodyH := float32(len(lines)) * 16
+	h := 28 + bodyH + 6 + float32(btnRows)*28 + 4
+
 	b := splitTop(&r, h+8)
 	br := rect(b.X+8, b.Y+4, b.Width-16, h)
-	w.p.outline(br, 8, 1, w.pal.BannerBorder, w.pal.Banner)
-	w.p.iconIn(icons.Vcs, rect(br.X+8, br.Y+6, 20, 22))
-	w.p.text(w.t(i18n.WorkspaceBannerRemoteTitle), rect(br.X+32, br.Y+6, br.Width-40, 20), w.uiFont, semibold, w.pal.Text)
-	w.p.text(w.t(i18n.WorkspaceBannerRemoteBody, host), rect(br.X+32, br.Y+26, br.Width-40, 18), w.uiSmall, regular, w.pal.TextMuted)
-	w.p.text(w.t(i18n.WorkspaceTipReadOnly), rect(br.X+32, br.Y+44, br.Width-40, 16), w.uiSmall, regular, w.pal.TextDisable)
+	w.p.outline(br, 8, 1, border, bg)
+	w.p.iconIn(icon, rect(br.X+8, br.Y+6, 20, 22))
+	w.p.text(title, rect(br.X+32, br.Y+6, br.Width-40, 20), w.uiFont, semibold, w.pal.Text)
+	for i, line := range lines {
+		w.p.text(line, rect(br.X+32, br.Y+26+float32(i)*16, br.Width-40, 16), w.uiSmall, regular, w.pal.TextMuted)
+	}
+
+	bx, by := br.X+32, br.Y+28+bodyH+4
+	place := func(bw float32) (float32, float32) {
+		if bx+bw > right(br)-8 && bx > br.X+32 {
+			bx = br.X + 32
+			by += 28
+		}
+		px, py := bx, by
+		bx += bw + 6
+		return px, py
+	}
+
+	tw := w.buttonWidth(toggleLabel)
+	tx, ty := place(tw)
+	if w.button(toggleID, rect(tx, ty, tw, 26), toggleLabel, toggleKind, unlocked && w.ws.Busy()) {
+		if unlocked {
+			w.after(w.lockRemoteWrites)
+		} else {
+			w.after(w.confirmEnableRemoteWrites)
+		}
+	}
+
+	sw := w.buttonWidth(termLabel)
+	sx, sy := place(sw)
+	if w.button(idCmRemoteTerm, rect(sx, sy, sw, 26), termLabel, btnNormal, false) {
+		w.after(w.openTerminal)
+	}
 	return r
 }
 
@@ -2011,5 +2070,8 @@ func (w *Window) paintRemoteBanner(r ui.Rect) ui.Rect {
 func (w *Window) paintReadOnlyCommitMessage(r ui.Rect) {
 	inner := rect(r.X+10, r.Y+6, r.Width-20, r.Height-12)
 	w.p.text(w.t(i18n.WorkspaceRemoteCommitHint), rect(inner.X, inner.Y, inner.Width, 20), w.uiFont, semibold, w.pal.Text)
-	w.p.text(w.t(i18n.WorkspaceRemoteCommitBody), rect(inner.X, inner.Y+22, inner.Width, 18), w.uiSmall, regular, w.pal.TextMuted)
+	lines := w.c.WrapLines(nil, w.t(i18n.WorkspaceRemoteCommitBody), w.uiSmall, regular, max(60, inner.Width), 4)
+	for i, line := range lines {
+		w.p.text(line, rect(inner.X, inner.Y+22+float32(i)*16, inner.Width, 16), w.uiSmall, regular, w.pal.TextMuted)
+	}
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
 
-	vapp "viff/internal/app"
 	"viff/internal/i18n"
 	"viff/internal/platform/pty"
 	"viff/internal/ui/term"
@@ -120,10 +119,6 @@ func (w *Window) openTerminal() {
 	if w.repo() == nil {
 		return
 	}
-	if w.readOnly() {
-		w.ws.Notify(vapp.NoticeInfo, w.t(i18n.ChromeStatusReadOnly), w.t(i18n.WorkspaceTipReadOnly))
-		return
-	}
 	w.termOpen = true
 	if len(w.terms) == 0 {
 		w.newTerminal()
@@ -139,10 +134,6 @@ func (w *Window) openTerminal() {
 // keyboard.
 func (w *Window) newTerminal() {
 	if w.repo() == nil {
-		return
-	}
-	if w.readOnly() {
-		w.ws.Notify(vapp.NoticeInfo, w.t(i18n.ChromeStatusReadOnly), w.t(i18n.WorkspaceTipReadOnly))
 		return
 	}
 	if len(w.terms) >= maxTerminalTabs {

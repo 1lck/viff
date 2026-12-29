@@ -88,7 +88,7 @@ func (w *Window) showWorktrees() {
 		body: func(f *form) {
 			f.custom(30, func(r ui.Rect) {
 				bw := w.buttonWidth("New Worktree…")
-				if w.button(idWorktreeNew, rect(r.X, r.Y, bw, 28), "New Worktree…", btnNormal, w.readOnly()) {
+				if w.button(idWorktreeNew, rect(r.X, r.Y, bw, 28), "New Worktree…", btnNormal, w.readOnly() || w.isSSH()) {
 					w.after(func() {
 						stopInspect()
 						w.openNewWorktree()
@@ -185,7 +185,7 @@ func (w *Window) showWorktrees() {
 				canOpen := picked && w.openableWorktree(chosen)
 				canCompare := picked && !chosen.Bare && !isCur && rs != nil && rs.Status.Branch.Head != "" && chosen.Head != ""
 				canMerge := canCompare && !w.readOnly() && !w.ws.Busy() && !rs.Operation.Active() && chosen.Head != rs.Status.Branch.Head
-				canDelete := picked && !w.readOnly() && !chosen.Bare && !isCur
+				canDelete := picked && !w.readOnly() && !w.isSSH() && !chosen.Bare && !isCur
 
 				type actionBtn struct {
 					id      ui.ID

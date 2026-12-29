@@ -79,7 +79,7 @@ func (w *Window) lfsStatusTip(rs *vapp.RepoState) string {
 		}
 	}
 	if rs.LFS.NeedsInstall() {
-		if w.readOnly() {
+		if w.isSSH() {
 			lines = append(lines, w.t(i18n.ChromeTipLFSMissingRemote))
 		} else {
 			lines = append(lines, w.t(i18n.ChromeTipLFSMissing))
@@ -122,7 +122,7 @@ func (w *Window) paintLFSBanner(r ui.Rect) ui.Rect {
 // the paint path.
 func (w *Window) warnLFSSetup() {
 	rs := w.ws.Repo
-	if rs == nil || w.readOnly() || !rs.LFS.NeedsInstall() || w.lfsWarnedGen == rs.Gen {
+	if rs == nil || w.isSSH() || !rs.LFS.NeedsInstall() || w.lfsWarnedGen == rs.Gen {
 		return
 	}
 	w.lfsWarnedGen = rs.Gen

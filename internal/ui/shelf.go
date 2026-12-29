@@ -38,7 +38,8 @@ func (w *Window) paintShelf(r ui.Rect) {
 	}
 	tb := splitTop(&r, 34)
 	x, y := tb.X+8, tb.Y+(tb.Height-actionSize)/2
-	if w.action(scShelfActions.At(0), x, y, icons.Shelve, w.t(i18n.ShelfActionShelve), actOpts{disabled: w.readOnly() || rs.Status.Clean()}) {
+	shelfRO := w.readOnly() || w.isSSH()
+	if w.action(scShelfActions.At(0), x, y, icons.Shelve, w.t(i18n.ShelfActionShelve), actOpts{disabled: shelfRO || rs.Status.Clean()}) {
 		w.after(func() { w.openShelveDialog(nil) })
 	}
 	x += actionSize + 2
@@ -46,17 +47,17 @@ func (w *Window) paintShelf(r ui.Rect) {
 	if v.sel >= 0 && v.sel < len(entries) {
 		cur = &entries[v.sel]
 	}
-	if w.action(scShelfActions.At(1), x, y, icons.Unshelve, w.t(i18n.ShelfActionUnshelve), actOpts{disabled: w.readOnly() || cur == nil}) {
+	if w.action(scShelfActions.At(1), x, y, icons.Unshelve, w.t(i18n.ShelfActionUnshelve), actOpts{disabled: shelfRO || cur == nil}) {
 		id := cur.ID
 		w.after(func() { w.ws.Unshelve(id, nil, false) })
 	}
 	x += actionSize + 2
-	if w.action(scShelfActions.At(2), x, y, icons.Download, w.t(i18n.ShelfActionPop), actOpts{disabled: w.readOnly() || cur == nil}) {
+	if w.action(scShelfActions.At(2), x, y, icons.Download, w.t(i18n.ShelfActionPop), actOpts{disabled: shelfRO || cur == nil}) {
 		id := cur.ID
 		w.after(func() { w.ws.Unshelve(id, nil, true) })
 	}
 	x += actionSize + 2
-	if w.action(scShelfActions.At(3), x, y, icons.Delete, w.t(i18n.ShelfActionDelete), actOpts{disabled: w.readOnly() || cur == nil}) {
+	if w.action(scShelfActions.At(3), x, y, icons.Delete, w.t(i18n.ShelfActionDelete), actOpts{disabled: shelfRO || cur == nil}) {
 		s := *cur
 		w.after(func() { w.confirmDeleteShelf(s) })
 	}
@@ -91,7 +92,7 @@ func (w *Window) paintShelf(r ui.Rect) {
 				v.fileScroll = scroller{}
 			}
 		case ui.KeyDelete, ui.KeyBackspace:
-			if cur != nil && !w.readOnly() {
+			if cur != nil && !shelfRO {
 				w.confirmDeleteShelf(*cur)
 			}
 		default:
@@ -208,7 +209,7 @@ func shelfMetaKind(k string) domain.ChangeKind {
 }
 
 func (w *Window) shelfEntryMenu(s storage.ShelfSummary) []item {
-	ro := w.readOnly()
+	ro := w.readOnly() || w.isSSH()
 	return []item{
 		{title: w.t(i18n.ShelfActionUnshelve), icon: icons.Unshelve, disabled: ro, run: func() { w.ws.Unshelve(s.ID, nil, false) }},
 		{title: w.t(i18n.ShelfActionPop), icon: icons.Download, disabled: ro, run: func() { w.ws.Unshelve(s.ID, nil, true) }},
@@ -218,7 +219,7 @@ func (w *Window) shelfEntryMenu(s storage.ShelfSummary) []item {
 }
 
 func (w *Window) shelfFileMenu(entryID, filePath string) []item {
-	ro := w.readOnly()
+	ro := w.readOnly() || w.isSSH()
 	return []item{
 		{title: w.t(i18n.ShelfMenuPreviewPatch), icon: icons.Diff, run: func() { w.openShelfPatchPreview(entryID, filePath) }},
 		sep(),

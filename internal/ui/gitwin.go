@@ -867,13 +867,14 @@ func (w *Window) commitMenu() []item {
 	if branch != "" {
 		rebaseTitle = w.t(i18n.ChromeMenuRebaseCurrentOntoCommit, branch)
 	}
+	localHelperRO := readOnly || w.isSSH()
 	items = append(items,
 		sep(),
 		item{title: w.t(i18n.ChromeMenuResetHere), icon: icons.Reset, disabled: readOnly || !canRewrite || !single || branch == "" && !rs.Status.Branch.Detached, run: func() { w.openReset(c) }},
 		item{title: w.t(i18n.ChromeMenuRevert), icon: icons.Revert, disabled: readOnly || !canRewrite || rs.Operation.Active(), run: func() { w.ws.RevertCommits(reverse(hashes)) }},
 		item{title: rebaseTitle, disabled: readOnly || !canRewrite || !single || branch == "" || isHead || rs.Operation.Active(), run: func() { w.ws.Rebase(c.Hash) }},
-		item{title: w.t(i18n.ChromeMenuInteractiveRebase), disabled: readOnly || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebase(c) }},
-		item{title: w.t(i18n.FixupMenuAutosquashRebase), disabled: readOnly || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebaseMode(c, true) }},
+		item{title: w.t(i18n.ChromeMenuInteractiveRebase), disabled: localHelperRO || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebase(c) }},
+		item{title: w.t(i18n.FixupMenuAutosquashRebase), disabled: localHelperRO || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebaseMode(c, true) }},
 	)
 	if canRewrite && single && branch != "" && !rs.Operation.Active() {
 		canFixup := !readOnly && w.canCommitFixup()
@@ -894,9 +895,9 @@ func (w *Window) commitMenu() []item {
 		// a commit with exactly one parent and no operation in flight.
 		canEdit := len(c.Parents) == 1 && !rs.Operation.Active()
 		items = append(items, sep(),
-			item{title: w.t(i18n.ChromeMenuEditCommitMessage), disabled: readOnly || !canEdit, run: func() { w.openRewordCommit(c) }},
-			item{title: w.t(i18n.ChromeMenuSquashIntoParent), disabled: readOnly || !canEdit, run: func() { w.openSquashCommit(c) }},
-			item{title: w.t(i18n.ChromeMenuDropCommit), disabled: readOnly || !canEdit, run: func() { w.openDropCommit(c) }},
+			item{title: w.t(i18n.ChromeMenuEditCommitMessage), disabled: localHelperRO || !canEdit, run: func() { w.openRewordCommit(c) }},
+			item{title: w.t(i18n.ChromeMenuSquashIntoParent), disabled: localHelperRO || !canEdit, run: func() { w.openSquashCommit(c) }},
+			item{title: w.t(i18n.ChromeMenuDropCommit), disabled: localHelperRO || !canEdit, run: func() { w.openDropCommit(c) }},
 		)
 	}
 	items = append(items, sep(),
@@ -916,24 +917,24 @@ func (w *Window) commitMenu() []item {
 		if rs.Operation.Kind == domain.OpBisect {
 			if single {
 				items = append(items,
-					item{title: w.t(i18n.BisectMenuMarkGood, short), disabled: readOnly || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectGood, c.Hash) }},
-					item{title: w.t(i18n.BisectMenuMarkBad, short), disabled: readOnly || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectBad, c.Hash) }},
-					item{title: w.t(i18n.BisectMenuSkip, short), disabled: readOnly || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectSkip, c.Hash) }},
+					item{title: w.t(i18n.BisectMenuMarkGood, short), disabled: localHelperRO || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectGood, c.Hash) }},
+					item{title: w.t(i18n.BisectMenuMarkBad, short), disabled: localHelperRO || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectBad, c.Hash) }},
+					item{title: w.t(i18n.BisectMenuSkip, short), disabled: localHelperRO || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectSkip, c.Hash) }},
 				)
 			}
-			items = append(items, item{title: w.t(i18n.BisectMenuReset), disabled: readOnly || w.ws.Busy(), run: w.ws.BisectReset})
+			items = append(items, item{title: w.t(i18n.BisectMenuReset), disabled: localHelperRO || w.ws.Busy(), run: w.ws.BisectReset})
 		} else {
 			if len(sel) == 2 {
 				older, newer := sel[1], sel[0]
 				items = append(items, item{
 					title:    w.t(i18n.BisectMenuRange),
-					disabled: readOnly || rs.Operation.Active() || w.ws.Busy(),
+					disabled: localHelperRO || rs.Operation.Active() || w.ws.Busy(),
 					run:      func() { w.ws.BisectStart(newer.Hash, older.Hash) },
 				})
 			} else if single {
 				items = append(items, item{
 					title:    w.t(i18n.BisectMenuStart),
-					disabled: readOnly || rs.Operation.Active() || w.ws.Busy(),
+					disabled: localHelperRO || rs.Operation.Active() || w.ws.Busy(),
 					run:      func() { w.openStartBisectDialog(c) },
 				})
 			}

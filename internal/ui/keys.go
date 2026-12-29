@@ -33,7 +33,7 @@ func (w *Window) globalKey(e ui.KeyEvent) bool {
 			return true
 		}
 	case ui.KeyF4:
-		if t != nil && (t.src.Working || t.src.View && t.src.Commit == "") {
+		if !w.isSSH() && t != nil && (t.src.Working || t.src.View && t.src.Commit == "") {
 			w.openExternal(t.src.Path, w.currentLine(t))
 			return true
 		}

@@ -393,10 +393,11 @@ func (w *Window) projectMenu() []item {
 		if w.ws.SupportsContentSearch() {
 			out = append(out, item{title: w.t(i18n.SearchMenuFindInFiles), icon: icons.Search, shortcut: "⇧⌘F", run: w.openFindInFiles})
 		}
+		isSSH := w.isSSH()
 		out = append(out,
-			item{title: w.t(i18n.ChromeMenuShowInFinder), icon: icons.Folder, disabled: readOnly, run: func() { revealPath(cur) }},
-			item{title: w.t(i18n.ChromeMenuOpenTerminal), icon: icons.Shell, disabled: readOnly, run: w.openTerminal},
-			item{title: w.t(i18n.ChromeMenuOpenSystemTerm), icon: icons.Shell, disabled: readOnly, run: func() { openTerminal(cur) }},
+			item{title: w.t(i18n.ChromeMenuShowInFinder), icon: icons.Folder, disabled: isSSH, run: func() { revealPath(cur) }},
+			item{title: w.t(i18n.ChromeMenuOpenTerminal), icon: icons.Shell, run: w.openTerminal},
+			item{title: w.t(i18n.ChromeMenuOpenSystemTerm), icon: icons.Shell, disabled: isSSH, run: func() { openTerminal(cur) }},
 			sep(),
 			item{title: w.t(i18n.ChromeMenuCloseProject), run: w.closeProject})
 	}
@@ -549,11 +550,23 @@ func (w *Window) paintStatus(r ui.Rect) {
 	if rs.Repo.IsSSH() {
 		x += 16
 		label := w.t(i18n.ChromeStatusReadOnly)
+		tip := w.t(i18n.ChromeTipReadOnlyRemote)
+		if w.ws.RemoteWritesUnlocked() {
+			label = w.t(i18n.ChromeStatusRemoteWritable)
+			tip = w.t(i18n.ChromeTipRemoteWritable)
+		}
 		lw := w.p.width(label, w.uiFont, regular)
-		lr := rect(x, r.Y, lw+8, r.Height)
-		w.p.text(label, lr, w.uiFont, regular, w.pal.Warning)
-		w.c.HitWithOptions(idStatusRemote, lr, w.t(i18n.ChromeTipReadOnlyRemote), ui.HitOptions{Role: ui.RoleStatus, SkipFocus: true})
-		w.tip(idStatusRemote, w.t(i18n.ChromeTipReadOnlyRemote))
+		lr := rect(x, r.Y, lw+12, r.Height)
+		w.toolbarHover(idStatusRemote, lr)
+		if w.focused(idStatusRemote) {
+			w.focusRing(inset(lr, 1, 2), 4)
+		}
+		w.p.text(label, rect(lr.X+4, lr.Y, lw+4, lr.Height), w.uiFont, regular, w.pal.Warning)
+		w.c.HitWithOptions(idStatusRemote, lr, tip, ui.HitOptions{Role: ui.RoleButton, Cursor: ui.PointerCursorHand})
+		w.tip(idStatusRemote, tip)
+		if w.c.Clicked(idStatusRemote) {
+			w.after(w.toggleRemoteWrites)
+		}
 		x = right(lr) + 12
 	}
 

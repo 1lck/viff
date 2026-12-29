@@ -462,3 +462,197 @@ func TestRemoteExecutableLabel(t *testing.T) {
 		t.Fatalf("ExecutableIn = %q, %v", got, err)
 	}
 }
+
+func TestRemoteWriteAllowlistAndSessionUnlock(t *testing.T) {
+	allowedWrites := [][]string{
+		{"--literal-pathspecs", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"},
+		{"--literal-pathspecs", "restore", "--staged", "--pathspec-from-file=-", "--pathspec-file-nul"},
+		{"--literal-pathspecs", "rm", "--cached", "-r", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"},
+		{"--literal-pathspecs", "clean", "-f", "-d", "-q", "--", "junk.txt"},
+		{"--literal-pathspecs", "clean", "-f", "-d", "-q", "--", "-i"},
+		{"commit", "--file=-", "--cleanup=strip"},
+		{"--literal-pathspecs", "commit", "--file=-", "--cleanup=strip", "--only", "--", "-i"},
+		{"commit", "--fixup=abcdef1", "--no-edit"},
+		{"-c", "core.editor=true", "merge", "--continue"},
+		{"-c", "core.editor=true", "am", "--continue"},
+		{"fetch", "--progress", "--all"},
+		{"pull", "--progress", "--no-edit", "--ff-only"},
+		{"push", "--progress", "--porcelain", "origin", "refs/heads/main:refs/heads/main"},
+		{"switch", "--no-guess", "main"},
+		{"branch", "-d", "topic"},
+		{"tag", "-a", "-F", "-", "v1.0.0", "HEAD"},
+		{"stash", "push", "-m", "wip"},
+		{"apply", "--whitespace=nowarn", "--recount", "-"},
+		{"reset", "-q", "--soft", "HEAD~1", "--"},
+		{"merge", "--no-edit", "origin/main"},
+		{"-c", "core.editor=true", "rebase", "origin/main"},
+		{"rebase", "--abort"},
+		{"cherry-pick", "--allow-empty", "abcdef1"},
+		{"revert", "--no-edit", "abcdef1"},
+		{"remote", "add", "upstream", "https://example.com/repo.git"},
+	}
+	for _, args := range allowedWrites {
+		if !remoteWriteCommand(args) {
+			t.Errorf("remoteWriteCommand(%q) = false, want true", args)
+		}
+	}
+
+	deniedWrites := [][]string{
+		{"commit", "-m", "interactive-or-argv-msg"},
+		{"commit"},
+		{"commit", "--squash=abcdef1"},
+		{"commit", "--fixup=reword:abcdef1"},
+		{"commit", "--file=-", "--edit"},
+		{"commit", "-F", "/etc/passwd"},
+		{"merge", "--continue"},
+		{"am", "--continue"},
+		{"rebase", "-i", "HEAD~2"},
+		{"rebase", "--interactive", "HEAD~2"},
+		{"-c", "core.editor=true", "rebase", "-x", "id", "main"},
+		{"rebase", "origin/main"},
+		{"merge", "origin/main"},
+		{"worktree", "add", "/tmp/wt", "main"},
+		{"submodule", "update", "--init"},
+		{"bisect", "start"},
+		{"rm", "-f", "README.md"},
+		{"clean", "-n"},
+		{"clean", "-f", "-d"},
+		{"--literal-pathspecs", "clean", "-f", "-x", "--", "junk.txt"},
+		{"diff", "--ext-diff"},
+		{"show", "--textconv", "HEAD"},
+		{"cat-file", "--filters", "HEAD:README.md"},
+		{"gc"},
+	}
+	for _, args := range deniedWrites {
+		if remoteWriteCommand(args) {
+			t.Errorf("remoteWriteCommand(%q) = true, want false", args)
+		}
+	}
+
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	env := []string{"HOME=" + filepath.Join(dir, "home"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + filepath.Join(dir, "gitconfig")}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), env...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "-b", "main")
+	git("config", "user.name", "Viff Test")
+	git("config", "user.email", "test@example.com")
+	git("config", "commit.gpgsign", "false")
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("base\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "README.md")
+	git("commit", "-q", "-m", "initial")
+
+	tr := &localSSH{dir: dir, env: env}
+	r := &Runner{Env: env, SSH: tr}
+	root := remoteRepo(t, dir)
+	repo, err := r.Discover(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("remote write\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "junk.txt"), []byte("discard me\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default session is strictly read-only.
+	if err := r.Stage(context.Background(), repo, []string{"new.txt"}); KindOf(err) != ErrReadOnlyRemote {
+		t.Fatalf("Stage while locked = %v, want ErrReadOnlyRemote", err)
+	}
+
+	// Unlock session writes: partial commit of untracked new.txt + CleanUntracked of junk.txt must succeed.
+	r.SetRemoteWritesAllowed(repo.Root, true)
+	if !r.RemoteWritesAllowed(repo.Root) {
+		t.Fatal("expected RemoteWritesAllowed = true")
+	}
+	if _, err := r.Commit(context.Background(), repo, CommitOptions{
+		Message: "feat: remote partial commit",
+		Paths:   []string{"new.txt"},
+	}); err != nil {
+		t.Fatalf("Commit over unlocked SSH: %v", err)
+	}
+	if got := git("log", "-1", "--format=%s"); got != "feat: remote partial commit" {
+		t.Fatalf("HEAD subject = %q", got)
+	}
+	if err := r.CleanUntracked(context.Background(), repo, []string{"junk.txt"}); err != nil {
+		t.Fatalf("CleanUntracked: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "junk.txt")); !os.IsNotExist(err) {
+		t.Fatalf("junk.txt still exists after CleanUntracked: %v", err)
+	}
+
+	// Interactive rebase remains forbidden even while remote writes are unlocked.
+	if _, err := r.Run(context.Background(), repo.Root, "rebase", "-i", "HEAD~1"); KindOf(err) != ErrReadOnlyRemote {
+		t.Fatalf("interactive rebase while unlocked = %v, want ErrReadOnlyRemote", err)
+	}
+
+	// Re-locking immediately blocks writes again.
+	r.SetRemoteWritesAllowed(repo.Root, false)
+	if err := r.Stage(context.Background(), repo, []string{"README.md"}); KindOf(err) != ErrReadOnlyRemote {
+		t.Fatalf("Stage after re-lock = %v, want ErrReadOnlyRemote", err)
+	}
+}
+
+func TestSSHControlMasterUnixSocketBoundsAndCleanup(t *testing.T) {
+	target := sshpath.Repo{User: "developer", Host: "very-long-internal-devbox.corp.example.com", Port: 2222, Path: "/srv/app"}
+	r := &Runner{}
+	defer r.CloseAllSSH()
+
+	if runtime.GOOS == "windows" {
+		if got := r.sshControlArgs(target); got != nil {
+			t.Fatalf("expected nil ControlMaster args on Windows, got %v", got)
+		}
+		return
+	}
+
+	args := r.sshCommandArgs(target, "git status")
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "ControlMaster=auto") || !strings.Contains(joined, "ControlPersist=60") {
+		t.Fatalf("missing ControlMaster options in %v", args)
+	}
+	var sockPath string
+	for _, a := range args {
+		if after, ok := strings.CutPrefix(a, "ControlPath="); ok {
+			sockPath = after
+		}
+	}
+	if sockPath == "" || len(sockPath) > maxUnixControlSocketLen {
+		t.Fatalf("sockPath %q len=%d exceeds %d", sockPath, len(sockPath), maxUnixControlSocketLen)
+	}
+	dir := filepath.Dir(sockPath)
+	st, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat socket dir: %v", err)
+	}
+	if st.Mode().Perm() != 0o700 {
+		t.Fatalf("socket dir perm = %o, want 0700", st.Mode().Perm())
+	}
+
+	r.CloseAllSSH()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("CloseAllSSH did not remove %s: %v", dir, err)
+	}
+	if afterClose := r.sshControlArgs(target); afterClose != nil {
+		t.Fatalf("expected nil ControlMaster args after CloseAllSSH, got %v", afterClose)
+	}
+	if sshAuthorityKey(sshpath.Repo{User: "me", Host: "dev", Port: 22}) != sshAuthorityKey(sshpath.Repo{User: "me", Host: "dev", Port: 0}) {
+		t.Fatal("port 22 and port 0 produced different sshAuthorityKey values")
+	}
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := r.sshCommand(canceledCtx, target, "git status"); err == nil {
+		t.Fatal("expected error from sshCommand on canceled context")
+	}
+}

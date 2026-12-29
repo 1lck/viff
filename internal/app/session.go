@@ -189,11 +189,13 @@ func (w *Workspace) teardownActiveRepo() {
 	oldRoot := ""
 	if w.Repo != nil {
 		oldRoot = w.Repo.Repo.Root
+		w.Repo.RemoteWritesUnlocked = false
 		w.parkRepoSession(w.Repo)
 		w.Repo.Log.close()
 		w.Repo.cancelDetail()
 		w.cancelLFS(w.Repo)
 	}
+	w.closeRemoteSession(oldRoot)
 	w.closeWatcher(oldRoot)
 	w.cancelSearch()
 	w.clearUndo()

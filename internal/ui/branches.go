@@ -24,7 +24,7 @@ func (w *Window) openBranchPopup(anchor ui.Rect) {
 	readOnly := w.readOnly()
 	var items []item
 	op := rs.Operation
-	if op.Active() && !readOnly {
+	if op.Active() && !readOnly && !(op.Kind == domain.OpBisect && w.isSSH()) {
 		t := op.Kind.Title()
 		if op.CanContinue() {
 			items = append(items, item{title: w.t(i18n.ChromeBranchContinue, t), icon: icons.Success, run: func() { w.ws.OperationAction("continue") }})

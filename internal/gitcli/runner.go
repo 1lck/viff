@@ -194,6 +194,15 @@ type Runner struct {
 	wslRgProbe     func(ctx context.Context, distro string) bool
 	wslRgCmd       func(ctx context.Context, dir string, program []string) (*exec.Cmd, error)
 	wslExeOverride string
+
+	// Per-session SSH remote write unlock & Unix ControlMaster socket pool.
+	sshWriteMu             sync.RWMutex
+	sshWrites              map[string]bool
+	sshMuxMu               sync.Mutex
+	sshMuxClosed           bool
+	sshMuxDir              string
+	sshMuxSockets          map[string]sshMuxEntry
+	DisableSSHMultiplexing bool
 }
 
 // SetAskpass installs the handler used for interactive SSH_ASKPASS prompts on
@@ -386,10 +395,10 @@ var baseArgs = []string{"-c", "core.quotepath=false", "-c", "color.ui=false", "-
 func (r *Runner) command(ctx context.Context, dir string, args []string) (*exec.Cmd, func(), error) {
 	nop := func() {}
 	if sshpath.Is(dir) {
-		// A remote repository is read-only in this version. The allowlist is
-		// the last line of defence: the application also hides write actions,
-		// but a command that slips through must never reach the server.
-		if !remoteReadCommand(args) {
+		// A remote repository is strictly read-only by default. When the user
+		// explicitly unlocks writes for this session, only non-interactive Git
+		// write commands in remoteWriteCommand may pass through.
+		if !remoteReadCommand(args) && !(r.RemoteWritesAllowed(dir) && remoteWriteCommand(args)) {
 			return nil, nop, &Error{Kind: ErrReadOnlyRemote, Args: args, Stderr: "remote repositories are read-only in Viff"}
 		}
 		target, err := sshpath.Parse(dir)

@@ -574,7 +574,7 @@ func (w *Window) refoldTab(t *diffTab) {
 
 // canApply reports whether block actions are possible on this diff.
 func (w *Window) canApply(t *diffTab) bool {
-	if !t.src.Working || t.res == nil || t.res.Mode != domain.WhitespaceExact || t.busy {
+	if w.readOnly() || !t.src.Working || t.res == nil || t.res.Mode != domain.WhitespaceExact || t.busy {
 		return false
 	}
 	return t.src.Area == domain.AreaUnstaged || t.src.Area == domain.AreaStaged
@@ -1055,7 +1055,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	// it stands, and offering "Stage" for it would only produce an svn error.
 	staging := w.ws.Caps.Index || t.src.Area == domain.AreaUntracked
 	if t.src.Working && t.src.Area != domain.AreaConflicts {
-		if !w.readOnly() {
+		if !w.readOnly() && !w.isSSH() {
 			if w.action(idDiffOpen, rx-actionSize, y, icons.Edit, w.t(i18n.DiffActionOpenEditor), actOpts{}) {
 				p := t.src.Path
 				w.after(func() { w.openExternal(p, w.currentLine(t)) })

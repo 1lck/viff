@@ -1,6 +1,6 @@
 # 0043 通过 SSH 只读观察远程仓库
 
-- 状态：已采用（2026-11）
+- 状态：已采用（2026-11；内置 SSH 终端、Unix ControlMaster 连接复用与会话级写入解锁见 [0074](0074-ssh-remote-terminal-and-session-writes.md)）
 
 ## 背景
 

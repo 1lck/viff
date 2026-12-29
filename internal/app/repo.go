@@ -59,6 +59,11 @@ type RepoState struct {
 	// to fetch the missing history while it is set.
 	Shallow bool
 
+	// RemoteWritesUnlocked allows session-scoped Git writes on an ssh://
+	// repository when explicitly enabled by the user. Never persisted across
+	// restarts or repository switches.
+	RemoteWritesUnlocked bool
+
 	// LFS is background rule detection; LFSStats is an explicit file listing.
 	LFS      gitcli.LFSStatus
 	LFSStats LFSStats

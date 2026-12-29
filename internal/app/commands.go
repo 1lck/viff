@@ -59,7 +59,7 @@ func (w *Workspace) run(title string, undo *undoSpec, op Op, o RunOptions) {
 	// The first remote version is an observation mode. A write never reaches
 	// the server; the UI hides the actions, and this is the shared backstop for
 	// a keyboard shortcut or a dialog that slipped through.
-	if !o.Read && rs.Repo.IsSSH() {
+	if !o.Read && w.ReadOnly() {
 		err := &gitcli.Error{Kind: gitcli.ErrReadOnlyRemote, Stderr: "remote repositories are read-only in Viff"}
 		if o.OnError != nil {
 			if !o.OnError(err) {
@@ -177,6 +177,16 @@ func (w *Workspace) Rollback(tracked, untracked []string, fromHead bool) {
 			if err != nil {
 				return err
 			}
+		}
+		if len(untracked) > 0 && repo.IsSSH() {
+			type untrackedCleaner interface {
+				CleanUntracked(ctx context.Context, repo domain.Repo, paths []string) error
+			}
+			cleaner, ok := w.Git.(untrackedCleaner)
+			if !ok {
+				return ErrUnsupported
+			}
+			return cleaner.CleanUntracked(ctx, repo, untracked)
 		}
 		for _, p := range untracked {
 			full := filepath.Join(repo.Root, filepath.FromSlash(p))
