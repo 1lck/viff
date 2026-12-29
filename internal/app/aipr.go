@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"viff/internal/ai"
 	"viff/internal/domain"
@@ -12,6 +13,10 @@ import (
 )
 
 const maxPRCommits = 30
+
+// ErrNoSpotCheckChanges reports that the active commit scope contains no
+// eligible textual diffs to send for pre-commit spot checking.
+var ErrNoSpotCheckChanges = errors.New("there are no eligible text changes to spot-check")
 
 // SpotCheckScope names which change set a pre-commit spot check inspected.
 type SpotCheckScope string
@@ -399,7 +404,7 @@ func (w *Workspace) snapshotSpotCheck(checkedPaths []string) (*spotSnapshot, *Re
 	}
 
 	if len(snap.files) == 0 {
-		return nil, rs, errors.New("there are no eligible text changes to spot-check")
+		return nil, rs, ErrNoSpotCheckChanges
 	}
 	return snap, rs, nil
 }
@@ -433,10 +438,10 @@ func (w *Workspace) runSpotCheck(ctx context.Context, snap *spotSnapshot, cfg ai
 		diffs.WriteString(section)
 		used++
 	}
-	diffText := diffs.String()
-	if diffText == "" {
-		diffText = "(no textual diff available)\n"
+	if used == 0 {
+		return SpotCheckResult{}, ErrNoSpotCheckChanges
 	}
+	diffText := diffs.String()
 
 	var prompt strings.Builder
 	prompt.WriteString("Perform a pre-commit spot check on the following changes:\n\n")
@@ -512,7 +517,21 @@ func formatBoundedUnifiedDiff(oldPath, newPath string, oldC, newC vcs.Content, m
 	}
 	raw := section.String()
 	if len(raw) > maxChars {
-		return raw[:maxChars] + "\n... [truncated]\n"
+		return truncateUTF8String(raw, maxChars) + "\n... [truncated]\n"
 	}
 	return raw
+}
+
+func truncateUTF8String(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	n := maxBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }

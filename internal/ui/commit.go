@@ -39,6 +39,8 @@ type commitView struct {
 	msgCollapsed bool
 	aiBusy       bool
 	spotBusy     bool
+	spotCancel   context.CancelFunc
+	spotSeq      uint64
 	aiLast       string // last generated message, so a rerun asks for other wording
 	// aiRect is where the AI button was last painted. The confirmation bubble
 	// opens just above it, so the anchor is the button the user actually
@@ -197,7 +199,17 @@ func (v *commitView) init() {
 	v.msgH = 116
 }
 
+func (v *commitView) cancelSpotCheck() {
+	if v.spotCancel != nil {
+		v.spotCancel()
+		v.spotCancel = nil
+	}
+	v.spotSeq++
+	v.spotBusy = false
+}
+
 func (v *commitView) reset() {
+	v.cancelSpotCheck()
 	setText(v.msg, "")
 	v.msg.ClearHistory()
 	v.amend = false

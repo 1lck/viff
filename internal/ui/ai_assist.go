@@ -2,6 +2,7 @@ package viffui
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/vivaui/viva/text"
@@ -47,6 +48,7 @@ func (w *Window) openPRDescriptionDialog(preferredHead string) {
 	}
 
 	var (
+		dlg          *dialog
 		generating   bool
 		hasGenerated bool
 		awaitConfirm bool
@@ -64,26 +66,46 @@ func (w *Window) openPRDescriptionDialog(preferredHead string) {
 		generating = false
 	}
 
-	runGenerate := func() {
-		cfg, openSettings := w.currentAIConfig()
-		if !cfg.Ready() {
-			if w.dialog != nil {
-				w.dialog.err = w.t(i18n.WorkspaceAINotConfigured)
-			}
-			w.ws.Notify(vapp.NoticeWarning, w.t(i18n.WorkspaceAINotConfigured), "", openSettings)
-			return
-		}
+	validateRefs := func() (string, string, bool) {
 		baseRef := strings.TrimSpace(baseEd.String())
 		headRef := strings.TrimSpace(headEd.String())
 		if baseRef == "" || headRef == "" || baseRef == headRef {
-			if w.dialog != nil {
-				w.dialog.err = "Base and head branches must be non-empty and different."
+			awaitConfirm = false
+			if dlg != nil {
+				dlg.err = w.t(i18n.AIPRErrorBranchesRequired)
 			}
+			w.Invalidate()
+			return "", "", false
+		}
+		if strings.HasPrefix(baseRef, "-") || strings.HasPrefix(headRef, "-") {
+			awaitConfirm = false
+			if dlg != nil {
+				dlg.err = w.t(i18n.AIPRErrorInvalidRevision)
+			}
+			w.Invalidate()
+			return "", "", false
+		}
+		return baseRef, headRef, true
+	}
+
+	runGenerate := func() {
+		cfg, openSettings := w.currentAIConfig()
+		if !cfg.Ready() {
+			awaitConfirm = false
+			if dlg != nil {
+				dlg.err = w.t(i18n.WorkspaceAINotConfigured)
+			}
+			w.ws.Notify(vapp.NoticeWarning, w.t(i18n.WorkspaceAINotConfigured), "", openSettings)
+			w.Invalidate()
+			return
+		}
+		baseRef, headRef, ok := validateRefs()
+		if !ok {
 			return
 		}
 		stopInFlight()
-		if w.dialog != nil {
-			w.dialog.err = ""
+		if dlg != nil {
+			dlg.err = ""
 		}
 		awaitConfirm = false
 		generating = true
@@ -94,15 +116,17 @@ func (w *Window) openPRDescriptionDialog(preferredHead string) {
 		w.Invalidate()
 
 		w.ws.GeneratePRDescription(ctx, cfg, baseRef, headRef, func(res vapp.PRDescriptionResult, err error) {
-			if closed || seq != reqSeq {
+			if closed || seq != reqSeq || (w.dialog != dlg && w.suspendedDialog != dlg) {
 				return
 			}
 			generating = false
 			cancelReq = nil
+			if errors.Is(err, context.Canceled) {
+				w.Invalidate()
+				return
+			}
 			if err != nil {
-				if w.dialog != nil {
-					w.dialog.err = err.Error()
-				}
+				dlg.err = err.Error()
 				w.Invalidate()
 				return
 			}
@@ -120,16 +144,21 @@ func (w *Window) openPRDescriptionDialog(preferredHead string) {
 		}
 		cfg, openSettings := w.currentAIConfig()
 		if !cfg.Ready() {
-			if w.dialog != nil {
-				w.dialog.err = w.t(i18n.WorkspaceAINotConfigured)
+			awaitConfirm = false
+			if dlg != nil {
+				dlg.err = w.t(i18n.WorkspaceAINotConfigured)
 			}
 			w.ws.Notify(vapp.NoticeWarning, w.t(i18n.WorkspaceAINotConfigured), "", openSettings)
+			w.Invalidate()
+			return
+		}
+		if _, _, ok := validateRefs(); !ok {
 			return
 		}
 		if w.confirmAIGenerate() {
 			awaitConfirm = true
-			if w.dialog != nil {
-				w.dialog.err = ""
+			if dlg != nil {
+				dlg.err = ""
 			}
 			w.Invalidate()
 			return
@@ -150,11 +179,12 @@ func (w *Window) openPRDescriptionDialog(preferredHead string) {
 		}
 	}
 
-	w.openDialog(&dialog{
+	dlg = &dialog{
 		title:    w.t(i18n.AIPRDialogTitle),
 		ok:       w.t(i18n.AIPRButtonCopyAll),
 		cancel:   w.t(i18n.WorkspaceButtonClose),
 		extra:    w.t(i18n.AIPRButtonCopyTitle),
+		focus:    idAIPRGenerate,
 		textarea: idAIPRBody,
 		width:    720,
 		okDisabled: func() bool {
@@ -240,7 +270,8 @@ func (w *Window) openPRDescriptionDialog(preferredHead string) {
 			f.field(w.t(i18n.AIPRFieldTitle), titleEd, w.t(i18n.AIPRPlaceholderTitle), false)
 			f.custom(200, func(r ui.Rect) { bodyField.paint(w, idAIPRBody, r) })
 		},
-	})
+	}
+	w.openDialog(dlg)
 }
 
 // startAISpotCheck triggers an advisory AI pre-commit review of the current
@@ -284,15 +315,31 @@ func (w *Window) startAISpotCheck() {
 
 func (w *Window) requestAISpotCheck(cfg ai.Config, checkedPaths []string, openSettings vapp.NoticeAction) {
 	v := &w.cm
-	if v.spotBusy {
+	if v.spotBusy || w.repo() == nil {
 		return
 	}
+	v.cancelSpotCheck()
+	ctx, cancel := context.WithCancel(context.Background())
+	v.spotCancel = cancel
 	v.spotBusy = true
+	seq := v.spotSeq
 	w.Invalidate()
-	w.ws.SpotCheckChanges(context.Background(), cfg, checkedPaths, func(res vapp.SpotCheckResult, err error) {
+	w.ws.SpotCheckChanges(ctx, cfg, checkedPaths, func(res vapp.SpotCheckResult, err error) {
+		if seq != v.spotSeq {
+			return
+		}
+		v.spotCancel = nil
 		v.spotBusy = false
+		if errors.Is(err, context.Canceled) {
+			w.Invalidate()
+			return
+		}
 		if err != nil {
-			w.ws.Notify(vapp.NoticeError, w.t(i18n.AISpotCheckGenerateFailed), err.Error(), openSettings)
+			msg := err.Error()
+			if errors.Is(err, vapp.ErrNoSpotCheckChanges) {
+				msg = w.t(i18n.AISpotCheckErrorNoChanges)
+			}
+			w.ws.Notify(vapp.NoticeError, w.t(i18n.AISpotCheckGenerateFailed), msg, openSettings)
 			w.Invalidate()
 			return
 		}
@@ -355,7 +402,7 @@ func (w *Window) openSpotCheckResultDialog(res vapp.SpotCheckResult) {
 					w.p.text(wrapped[i], rect(inner.X, y, inner.Width-10, rowStep), w.uiFont, regular, w.pal.Text)
 				}
 				w.c.Unclip()
-				w.vbar(idAISpotCheckScroll, rect(box.X+1, box.Y+1, box.Width-2, box.Height-2), scroll, contentH)
+				w.vbar(idAISpotCheckScroll, rect(box.X+1, inner.Y, box.Width-2, inner.Height), scroll, contentH)
 			})
 		},
 	})

@@ -2,10 +2,18 @@ package app
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"viff/internal/ai"
+	"viff/internal/vcs"
 )
 
 func TestGeneratePRDescriptionUsesMergeBaseAndOmitsLockFiles(t *testing.T) {
@@ -123,5 +131,54 @@ func TestSpotCheckChangesHonorsCheckedStagedAndWorkingScopes(t *testing.T) {
 	}
 	if !strings.Contains(*user, "staged-only") || strings.Contains(*user, "checked-unstaged") {
 		t.Fatalf("staged prompt unexpected content:\n%s", *user)
+	}
+}
+
+func TestFormatBoundedUnifiedDiffPreservesUTF8Boundary(t *testing.T) {
+	oldC := vcs.Content{Exists: true, Data: []byte("line0\n"), Size: 6, Mode: "100644"}
+	newC := vcs.Content{Exists: true, Data: []byte("line0\n+" + strings.Repeat("中文边界测试", 40) + "\n"), Mode: "100644"}
+	newC.Size = int64(len(newC.Data))
+
+	for limit := 60; limit <= 95; limit++ {
+		out := formatBoundedUnifiedDiff("a.go", "a.go", oldC, newC, limit)
+		if !utf8.ValidString(out) {
+			t.Fatalf("limit %d produced invalid UTF-8: %q", limit, out)
+		}
+	}
+}
+
+func TestSpotCheckSkipsNetworkWhenOnlyBinaryChangesExist(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	f := newFixture(t)
+	f.write("README.md", "base\n")
+	f.commitAll("initial")
+	f.open()
+
+	if err := os.WriteFile(filepath.Join(f.dir, "blob.bin"), []byte{0x00, 0x01, 0x02, 0xff}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.sync()
+
+	var spotErr error
+	done := false
+	f.w.SpotCheckChanges(context.Background(), ai.Config{
+		Protocol: ai.ProtocolOpenAI,
+		Endpoint: srv.URL,
+		Model:    "test-model",
+	}, nil, func(_ SpotCheckResult, err error) {
+		spotErr, done = err, true
+	})
+	f.settle(func() bool { return done })
+	if !errors.Is(spotErr, ErrNoSpotCheckChanges) {
+		t.Fatalf("err = %v, want ErrNoSpotCheckChanges", spotErr)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("expected 0 HTTP requests for binary-only scope, got %d", hits.Load())
 	}
 }

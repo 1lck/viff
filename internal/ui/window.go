@@ -440,6 +440,8 @@ func (w *Window) onCloseRequest(allow func()) {
 }
 
 func (w *Window) onClosed() {
+	w.cm.cancelSpotCheck()
+	w.dismissDialogs()
 	w.lg.multi.stop()
 	w.stopTerminals()
 	w.flushSettings()
@@ -530,6 +532,9 @@ func (w *Window) Paint(c *ui.Canvas, size ui.Size) {
 		return
 	}
 	if w.ws.Repo == nil {
+		if w.lastGen != 0 {
+			w.clearActiveRepoView()
+		}
 		w.paintWelcome(full)
 	} else {
 		w.syncRepo()
@@ -591,6 +596,47 @@ func resetMap[K comparable, V any](m map[K]V) map[K]V {
 	return m
 }
 
+// dismissDialogs cancels and clears any active or askpass-suspended dialog so
+// in-flight dialog background requests do not outlive the repository or window.
+func (w *Window) dismissDialogs() {
+	if sd := w.suspendedDialog; sd != nil {
+		w.suspendedDialog = nil
+		if sd.onCancel != nil {
+			sd.onCancel()
+		}
+	}
+	w.closeDialog()
+	w.askpassID = 0
+}
+
+// clearActiveRepoView resets repository-bound UI state when the open repository
+// is closed back to the Welcome screen.
+func (w *Window) clearActiveRepoView() {
+	w.lastGen = 0
+	if w.commitDrafts == nil {
+		w.commitDrafts = make(map[string]string)
+	}
+	if w.lastRoot != "" {
+		draft := w.cm.msg.String()
+		if w.cm.amend {
+			draft = w.cm.saved
+		}
+		w.commitDrafts[w.lastRoot] = draft
+		w.lastRoot = ""
+	}
+	w.cm.reset()
+	w.fm.reset()
+	w.clearEditInput()
+	w.ed.reset()
+	w.lg.reset()
+	w.st.sel = -1
+	w.sh.reset()
+	w.rf = reflogView{}
+	w.markedComparePath = ""
+	w.popups = nil
+	w.dismissDialogs()
+}
+
 // syncRepo resets view state that belongs to a previous repository.
 func (w *Window) syncRepo() {
 	rs := w.ws.Repo
@@ -620,13 +666,7 @@ func (w *Window) syncRepo() {
 	w.rf = reflogView{}
 	w.markedComparePath = ""
 	w.popups = nil
-	w.suspendedDialog = nil
-	if w.askpassID != 0 {
-		w.closeDialog()
-		w.askpassID = 0
-	} else {
-		w.dialog = nil
-	}
+	w.dismissDialogs()
 }
 
 // ---- registries ----------------------------------------------------------

@@ -412,23 +412,63 @@ func Clean(s string) string {
 	return s
 }
 
+func leadingBackticks(line string) int {
+	n := 0
+	for n < len(line) && line[n] == '`' {
+		n++
+	}
+	return n
+}
+
+func isAllowedOuterFenceTag(tag string) bool {
+	switch strings.ToLower(strings.TrimSpace(tag)) {
+	case "", "markdown", "md", "text", "plaintext":
+		return true
+	default:
+		return false
+	}
+}
+
 // cleanMarkdownResponse trims whitespace and unwraps a single outer Markdown
-// code fence only when the entire answer was wrapped in one fence, preserving
-// any inner code blocks inside the Markdown body.
+// code fence only when that fence wraps the entire answer, preserving any inner
+// fenced code blocks inside the Markdown body.
 func cleanMarkdownResponse(s string) string {
 	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "```") || !strings.HasSuffix(s, "```") {
+	lines := strings.Split(s, "\n")
+	if len(lines) < 3 {
 		return s
 	}
-	nl := strings.IndexByte(s, '\n')
-	if nl < 0 {
+	first := strings.TrimSpace(lines[0])
+	openTicks := leadingBackticks(first)
+	if openTicks < 3 || !isAllowedOuterFenceTag(first[openTicks:]) {
 		return s
 	}
-	inner := strings.TrimSpace(s[nl+1 : len(s)-3])
-	if strings.Contains(inner, "\n```") {
+	last := strings.TrimSpace(lines[len(lines)-1])
+	closeTicks := leadingBackticks(last)
+	if closeTicks < openTicks || strings.TrimSpace(last[closeTicks:]) != "" {
 		return s
 	}
-	return inner
+	inInner := 0
+	for _, rawLine := range lines[1 : len(lines)-1] {
+		line := strings.TrimSpace(rawLine)
+		ticks := leadingBackticks(line)
+		if ticks < 3 {
+			continue
+		}
+		rest := strings.TrimSpace(line[ticks:])
+		if inInner == 0 {
+			if rest == "" && ticks >= openTicks {
+				return s
+			}
+			inInner = ticks
+		} else if rest == "" && ticks >= inInner {
+			inInner = 0
+		}
+	}
+	if inInner != 0 {
+		return s
+	}
+	return strings.TrimSpace(strings.Join(lines[1:len(lines)-1], "\n"))
 }
 
 // ParsePRDraft splits a model response into a PR title and Markdown body.

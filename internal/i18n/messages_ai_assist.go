@@ -18,6 +18,8 @@ const (
 	AIPRConfirmButton         = Key("ai.pr.confirm.button")
 	AIPRStatsSummary          = Key("ai.pr.stats.summary")
 	AIPRNoticeCopied          = Key("ai.pr.notice.copied")
+	AIPRErrorBranchesRequired = Key("ai.pr.error.branchesRequired")
+	AIPRErrorInvalidRevision  = Key("ai.pr.error.invalidRevision")
 	AISpotCheckMenu           = Key("ai.spot.menu")
 	AISpotCheckTip            = Key("ai.spot.tip")
 	AISpotCheckRunning        = Key("ai.spot.running")
@@ -31,6 +33,7 @@ const (
 	AISpotCheckCopyFindings   = Key("ai.spot.button.copy")
 	AISpotCheckNoticeCopied   = Key("ai.spot.notice.copied")
 	AISpotCheckGenerateFailed = Key("ai.spot.error.failed")
+	AISpotCheckErrorNoChanges = Key("ai.spot.error.noChanges")
 )
 
 func init() {
@@ -52,6 +55,8 @@ func init() {
 		AIPRConfirmButton:         "Confirm & Generate",
 		AIPRStatsSummary:          "Summarized %d commit(s) across %d changed file(s) (%s..%s)",
 		AIPRNoticeCopied:          "Copied PR description to clipboard",
+		AIPRErrorBranchesRequired: "Enter non-empty, different base and head branches or revisions.",
+		AIPRErrorInvalidRevision:  "Branch or revision names cannot start with \"-\".",
 		AISpotCheckMenu:           "Spot Check Changes…",
 		AISpotCheckTip:            "Pre-Commit Diff Spot Check (AI)",
 		AISpotCheckRunning:        "Running pre-commit spot check…",
@@ -65,6 +70,7 @@ func init() {
 		AISpotCheckCopyFindings:   "Copy Findings",
 		AISpotCheckNoticeCopied:   "Copied spot-check findings to clipboard",
 		AISpotCheckGenerateFailed: "Cannot run pre-commit spot check",
+		AISpotCheckErrorNoChanges: "There are no eligible text changes to spot-check.",
 	})
 	register(ZHCN, map[Key]string{
 		AIPRMenuGenerate:          "生成 PR 描述…",
@@ -84,6 +90,8 @@ func init() {
 		AIPRConfirmButton:         "确认并生成",
 		AIPRStatsSummary:          "已汇总 %d 个提交、%d 个变更文件（%s..%s）",
 		AIPRNoticeCopied:          "已将 PR 描述复制到剪贴板",
+		AIPRErrorBranchesRequired: "请输入不为空且不相同的基准分支与当前分支（或修订）。",
+		AIPRErrorInvalidRevision:  "分支或修订名称不能以“-”开头。",
 		AISpotCheckMenu:           "提交前变更自检…",
 		AISpotCheckTip:            "提交前差异自检（AI Spot Check）",
 		AISpotCheckRunning:        "正在执行提交前差异自检…",
@@ -97,5 +105,6 @@ func init() {
 		AISpotCheckCopyFindings:   "复制自检结果",
 		AISpotCheckNoticeCopied:   "已将自检结果复制到剪贴板",
 		AISpotCheckGenerateFailed: "无法执行提交前变更自检",
+		AISpotCheckErrorNoChanges: "当前提交范围内没有可自检的文本变更。",
 	})
 }

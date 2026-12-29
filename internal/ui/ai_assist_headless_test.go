@@ -138,25 +138,106 @@ func TestHeadlessAIPRDescriptionAndPreCommitSpotCheck(t *testing.T) {
 	clickAIHit(t, f, idDialogOK) // Close
 	f.s.Settle(40*time.Millisecond, time.Second)
 
-	// 3. Verify zh-CN localization & narrow Commit dock (200px) non-overlap safety.
-	f.ws.Settings.Language = string(i18n.ZHCN)
-	f.win.applyLanguage()
+	// 3. Verify zh-CN localization, branch validation errors, & narrow Commit dock (200px) non-overlap safety.
 	f.ws.Settings.LeftPanelWidth = 200
 	f.win.Invalidate()
 	f.s.Settle(40*time.Millisecond, time.Second)
-	// At 200px in zh-CN, idCmSpotCheck gracefully yields horizontal space to Amend checkbox and remains accessible from menus.
+	if spotHit, ok := findHitByID(f.s.Snapshot().Hits, idCmSpotCheck); ok {
+		if amendHit, aok := findHitByID(f.s.Snapshot().Hits, idCmAmend); aok {
+			if spotHit.Bounds.X < amendHit.Bounds.X+amendHit.Bounds.Width {
+				t.Fatalf("EN 200px: idCmSpotCheck (%+v) overlaps idCmAmend (%+v)", spotHit.Bounds, amendHit.Bounds)
+			}
+		}
+	}
+
+	f.ws.Settings.Language = string(i18n.ZHCN)
+	f.win.applyLanguage()
+	f.win.Invalidate()
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if spotHit, ok := findHitByID(f.s.Snapshot().Hits, idCmSpotCheck); ok {
+		if amendHit, aok := findHitByID(f.s.Snapshot().Hits, idCmAmend); aok {
+			if spotHit.Bounds.X < amendHit.Bounds.X+amendHit.Bounds.Width {
+				t.Fatalf("ZH-CN 200px: idCmSpotCheck (%+v) overlaps idCmAmend (%+v)", spotHit.Bounds, amendHit.Bounds)
+			}
+		}
+	}
+
 	f.ws.Settings.LeftPanelWidth = 340
-	f.win.openPRDescriptionDialog("feat/auth-helper")
+	f.win.openPRDescriptionDialog("main")
 	f.win.Invalidate()
 	f.s.Settle(40*time.Millisecond, time.Second)
 	if !f.s.HasText("生成合并请求（PR）描述") {
 		t.Fatalf("expected zh-CN PR dialog title, texts=%v", f.s.Texts())
+	}
+	// Set Base == Head ("main" == "main"): must fail localized validation BEFORE opening confirmation banner.
+	setText(f.win.editors[scDialogFields.At(0)], "main")
+	setText(f.win.editors[scDialogFields.At(1)], "main")
+	f.win.Invalidate()
+	f.s.Settle(20*time.Millisecond, time.Second)
+	beforeCalls := calls.Load()
+	clickAIHit(t, f, idAIPRGenerate)
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if f.s.HasText("确认并生成") {
+		t.Fatalf("confirmation banner opened despite invalid identical base/head, texts=%v", f.s.Texts())
+	}
+	wantZH := i18n.New(i18n.ZHCN).T(i18n.AIPRErrorBranchesRequired)
+	if f.win.dialog == nil || f.win.dialog.err != wantZH {
+		t.Fatalf("expected zh-CN validation error %q, got %v", wantZH, f.win.dialog)
+	}
+	// Leading-dash revision ("-bad") must also fail with localized AIPRErrorInvalidRevision.
+	setText(f.win.editors[scDialogFields.At(0)], "-bad")
+	f.win.Invalidate()
+	f.s.Settle(20*time.Millisecond, time.Second)
+	clickAIHit(t, f, idAIPRGenerate)
+	f.s.Settle(40*time.Millisecond, time.Second)
+	wantDashZH := i18n.New(i18n.ZHCN).T(i18n.AIPRErrorInvalidRevision)
+	if f.win.dialog == nil || f.win.dialog.err != wantDashZH {
+		t.Fatalf("expected zh-CN invalid revision error %q, got %v", wantDashZH, f.win.dialog)
+	}
+	if calls.Load() != beforeCalls {
+		t.Fatalf("unexpected HTTP call on invalid branch inputs")
 	}
 	f.win.closeDialog()
 	f.ws.Settings.Language = string(i18n.EN)
 	f.win.applyLanguage()
 	f.win.Invalidate()
 	f.settle()
+
+	// 4. Closing repository while Spot Check is in flight cancels context and clears spotBusy.
+	started := make(chan struct{})
+	release := make(chan struct{})
+	slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer slowSrv.Close()
+	defer close(release)
+
+	f.ws.Settings.AIEndpoint = slowSrv.URL
+	f.ws.Settings.AIConfirmGenerate = false
+	f.win.startAISpotCheck()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("slow SpotCheck server never received request")
+	}
+	if !f.win.cm.spotBusy {
+		t.Fatal("expected spotBusy while request is in flight")
+	}
+	f.ws.Close()
+	f.win.Invalidate()
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if f.win.cm.spotBusy || f.win.cm.spotCancel != nil {
+		t.Fatalf("expected spotBusy cleared after closing repository, spotBusy=%v", f.win.cm.spotBusy)
+	}
+	f.win.openRepo(f.dir)
+	f.settle()
+	if f.win.cm.spotBusy {
+		t.Fatal("spotBusy wedged after reopening repository")
+	}
 
 	f.assertIdle()
 }

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -24,14 +25,22 @@ func TestParsePRDraftFormatsAndPreservesInnerCodeBlocks(t *testing.T) {
 	if wDraft.Title != "fix: handle nil repo" || !strings.Contains(wDraft.Body, "## Summary") {
 		t.Fatalf("wrapped draft = %+v", wDraft)
 	}
+
+	wrappedWithInner := "```markdown\nTITLE: feat(cli): add check\n\n## Verification\n```sh\ngo test ./...\n```\n```"
+	wiDraft := ParsePRDraft(wrappedWithInner)
+	if wiDraft.Title != "feat(cli): add check" || !strings.Contains(wiDraft.Body, "```sh\ngo test ./...\n```") {
+		t.Fatalf("outer markdown fence with inner code block failed: %+v", wiDraft)
+	}
 }
 
 func TestPRDescriptionAndSpotCheckProtocols(t *testing.T) {
 	var lastBody string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		buf := make([]byte, 8192)
-		n, _ := r.Body.Read(buf)
-		lastBody = string(buf[:n])
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("ReadAll: %v", err)
+		}
+		lastBody = string(raw)
 		w.Header().Set("Content-Type", "application/json")
 		ans := "TITLE: feat: add branch summary\n\n## Summary\n- Summarize branch commits."
 		if strings.Contains(lastBody, "pre-commit code reviewer") {
