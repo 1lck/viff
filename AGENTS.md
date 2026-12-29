@@ -63,21 +63,25 @@ skill 是必读步骤，不是可选参考。按改动类型加载，跨类型�
 | `internal/i18n` | 界面文案表、语言枚举与缺失回退 | 零依赖，不导入 Viva / domain / gitcli / storage |
 | `internal/version` | 构建期 `-ldflags` 注入的版本、提交与构建日期标识 | 零内部依赖 |
 | `internal/ai` | 提交信息的模型调用与 Git 上下文组装 | 零内部依赖，只出网到用户配置的端点 |
-| `internal/app` | 用例、查询、调度、状态版本、缓存失效 | 只经 `vcs` 与窄接口访问外部资源 |
+| `internal/app` | 用例、查询、调度、状态版本、缓存失效 | 通过 `vcs` 调用多后端能力（Git 专有扩展如 LFS/搜索/AskPass 仍用 `gitcli`），不导入 `svncli` |
 | `internal/gitcli` | Git 参数构造、机器输出解析、进程生命周期、能力探测 | 实现 `vcs`，不返回 UI 节点，不直接改 UI |
-| `internal/svncli` | Subversion 参数构造、XML 输出解析与进程生命周期 | 实现 `vcs`，不返回 UI 节点，不直接改 UI |
+| `internal/svncli` | Subversion 参数构造、XML 输出解析与进程生命周期 | 实现 `vcs`，不返回 UI 节点，不被 `app`/`ui` 直接导入 |
 | `internal/ui` | Viva 视图、视图模型、主题、可复用交互组件 | 不拼 Git/SVN 命令，不直接读 `.git`/`.svn` |
 | `internal/platform` | 文件事件、PTY 终端、字体注册、外部打开与平台集成 | OS 差异集中在此 |
-| `internal/process` | 子进程平台属性（Windows 隐藏控制台与进程树回收等） | 其他包起子进程必须经过它 |
-| `internal/wslpath` | `\\wsl.localhost` 与 Linux 路径之间的纯词法转换 | 零依赖，不起进程，不碰文件系统 |
-| `internal/sshpath` | `ssh://` 远程仓库标识与服务器路径之间的纯词法转换 | 零依赖，不起进程，不碰文件系统 |
+| `internal/process` | 子进程平台属性（Windows 隐藏控制台与进程树回收等） | 非终端后台子进程必须经过它（内置终端 PTY 与外部编辑器除外） |
+| `internal/wslpath` | `\\wsl.localhost` 与 Linux 路径之间的纯词法转换 | 零内部依赖，不起进程，不碰文件系统 |
+| `internal/sshpath` | `ssh://` 远程仓库标识与服务器路径之间的纯词法转换 | 零内部依赖，不起进程，不碰文件系统 |
 | `internal/storage` | 设置、迁移、缓存、日志配额 | 不保存另一份权威 Git 状态 |
-| `internal/updater` | GitHub Releases 更新检查、校验与安装器替换 | 纯标准库实现，不导入 Viva |
+| `internal/updater` | GitHub Releases 更新检查、校验与安装器替换 | 不引入第三方更新框架，仅依赖标准库、`process` 与 `x/sys`（Windows），不导入 Viva |
 | `internal/observability` | 结构化事件日志、崩溃记录、诊断导出 | 脱敏先于落盘 |
 | `internal/diagnostics` | 诊断包组装 | 不含仓库内容、凭据、令牌 |
 
-- 依赖只从外向内：`ui → app → {vcs, domain, storage, platform, process, observability, diagnostics}`；`gitcli` 与 `svncli` 实现 `vcs` 并在 `cmd/viff` 装配（Git 专属扩展如按需内容搜索、LFS 统计经窄接口注入）；`app` 与 `ui` 直接依赖 `i18n`，而 `i18n`、`version`、`wslpath`、`sshpath` 不依赖任何内部包。反向导入不允许。
-- `domain`、`vcs`、`app`、`gitcli`、`svncli`、`storage`、`process`、`updater` **不得导入 Viva**；Viva 类型留在 `internal/ui`。
+- 依赖只从外向内：
+  - `ui → {app, domain, vcs, i18n, ai, platform, platform/pty, storage}`（`dialogs.go` 历史残留少量 `gitcli` 类型别名引用，新增界面代码一律经 `app`/`vcs`，不得导入 `svncli`）；
+  - `app → {vcs, domain, gitcli, storage, updater, observability, diagnostics, i18n, ai, version, wslpath, sshpath}`（多后端契约走 `vcs`，不导入 `svncli`；文件监听由 `cmd/viff` 注入 `platform.Watch`）；
+  - `{gitcli, svncli, platform, updater} → process`；
+  - 叶子包 `domain`、`i18n`、`version`、`ai`、`process`、`wslpath`、`sshpath`、`storage`、`observability` 不依赖其他内部业务包。反向导入不允许。
+- `internal/ui` 之外的所有包**不得导入 Viva**；Viva 类型留在 `internal/ui`。
 - `ui` 不把 Git 业务规则搬进界面：不拼 Git 业务命令、不解析 Git 输出。现存例外只有打开/初始化对话框里的 `.git` 存在性判断和设置里的 `exec.LookPath` 可用性检查，改动这类代码时保持轻量，不要扩散成第二套 Git 层。
 - 箭头是调用/通知关系；源码依赖由 `app` 定义的小接口约束，适配器在 `cmd/viff` 组装。
 - 不为每个结构体造接口，不引入通用消息总线或自研组件框架：单进程、单模块、模块化单体。

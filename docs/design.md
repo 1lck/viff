@@ -61,7 +61,7 @@ flowchart TB
 
 图中的箭头表示运行时调用或数据通知；源码依赖由应用层定义的小接口约束，具体适配器在启动入口组装。初期使用单 Go module 和模块化单体，不创建微服务、通用消息总线或自研组件框架。
 
-自 Subversion 支持起，`app` 不再直接依赖具体适配器，而是依赖 `internal/vcs` 里的契约：依赖方向为 `ui → app → vcs → domain`，`gitcli` 与 `svncli` 都实现 `vcs` 的接口，`cmd/viff` 探测仓库类型后选择后端。`internal/vcs` 只依赖 `domain` 与标准库，不导入 Viva、不起子进程、也不读 `.git`/`.svn`。详见 [0025](decisions/0025-svn-support.md)。
+自 Subversion 支持起，多后端共用能力收敛到 `internal/vcs` 契约：主干依赖方向为 `ui → app → vcs → domain`，`gitcli` 与 `svncli` 都实现 `vcs` 的接口并由 `cmd/viff` 装配（`app` 仅对 LFS、按需搜索、AskPass 等 Git 专有扩展及过渡期类型别名直接引用 `gitcli`，绝不导入 `svncli`）。`internal/vcs` 只依赖 `domain` 与标准库，不导入 Viva、不起子进程、也不读 `.git`/`.svn`。详见 [0025](decisions/0025-svn-support.md)。
 
 | 目录                | 职责                                           | 依赖约束                       |
 | ------------------- | ---------------------------------------------- | ------------------------------ |
@@ -72,16 +72,16 @@ flowchart TB
 | `internal/i18n`     | 界面文案表、语言枚举与缺失回退                 | 零依赖，不导入 Viva / domain   |
 | `internal/version`  | 构建期注入的版本、提交与构建日期标识           | 零内部依赖                     |
 | `internal/ai`       | 提交信息的模型调用与 Git 上下文组装            | 零内部依赖，只出网到配置端点   |
-| `internal/app`      | 用例、查询、命令、调度、状态版本、缓存失效     | 通过 `vcs` 与窄接口访问外部资源 |
+| `internal/app`      | 用例、查询、命令、调度、状态版本、缓存失效     | 多后端契约走 `vcs`（Git 专有扩展用 `gitcli`），不导入 `svncli` |
 | `internal/gitcli`   | Git 参数构造、机器输出解析、进程生命周期、探测 | 实现 `vcs`，不返回 UI 节点     |
-| `internal/svncli`   | Subversion 参数构造、XML 解析与进程生命周期    | 实现 `vcs`，不返回 UI 节点     |
+| `internal/svncli`   | Subversion 参数构造、XML 解析与进程生命周期    | 实现 `vcs`，不被 `app`/`ui` 直接导入 |
 | `internal/ui`       | Viva 视图、视图模型、主题、可复用交互组件      | 不拼接 Git/SVN 命令，不读 `.git`/`.svn` |
 | `internal/platform` | 平台文件事件、PTY、字体注册、外部打开与窗口集成 | OS 差异集中于平台文件          |
-| `internal/process`  | 子进程平台属性（隐藏控制台与进程树回收）       | 其他包起子进程必须经过它       |
-| `internal/wslpath`  | `\\wsl.localhost` 与 Linux 路径纯词法转换      | 零依赖，不起进程，不碰文件系统 |
-| `internal/sshpath`  | `ssh://` 远程仓库标识与服务器路径纯词法转换    | 零依赖，不起进程，不碰文件系统 |
+| `internal/process`  | 子进程平台属性（隐藏控制台与进程树回收）       | 非终端后台子进程经过它（PTY 与外部编辑器除外） |
+| `internal/wslpath`  | `\\wsl.localhost` 与 Linux 路径纯词法转换      | 零内部依赖，不起进程，不碰文件系统 |
+| `internal/sshpath`  | `ssh://` 远程仓库标识与服务器路径纯词法转换    | 零内部依赖，不起进程，不碰文件系统 |
 | `internal/storage`  | 设置、迁移、缓存和日志配额                     | 不保存另一份权威 Git 状态      |
-| `internal/updater`  | GitHub Releases 更新检查、校验与安装器替换     | 纯标准库实现，不导入 Viva      |
+| `internal/updater`  | GitHub Releases 更新检查、校验与安装器替换     | 不引入第三方更新框架，仅依赖标准库、`process` 与 `x/sys`（Windows），不导入 Viva |
 | `internal/observability` | 结构化事件日志、崩溃记录、脱敏与内存环    | 脱敏先于落盘                   |
 | `internal/diagnostics`   | 诊断包组装与兜底脱敏                      | 不含仓库内容、凭据、令牌       |
 
