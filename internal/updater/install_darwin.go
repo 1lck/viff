@@ -60,9 +60,10 @@ func (c *Client) installDarwin(u *Update, downloaded, exe string) (*InstallResul
 		_ = os.RemoveAll(filepath.Dir(staged))
 		return nil, fmt.Errorf("updater: unmount update: %w", detachErr)
 	}
-	// The release DMG is ad-hoc signed. Verify the copied bundle before
-	// scheduling a swap; a damaged signature is not worth installing.
-	if err := runTool("codesign", "--verify", "--deep", "--strict", staged); err != nil {
+	// Verify the copied bundle before scheduling a swap; if the running
+	// application carries an Apple TeamIdentifier, refuse any downgrade to an
+	// ad-hoc or differently-signed bundle (ADR 0063).
+	if err := verifyDarwinBundleSignature(bundle, staged); err != nil {
 		_ = os.RemoveAll(filepath.Dir(staged))
 		return nil, fmt.Errorf("updater: verify new application signature: %w", err)
 	}
@@ -103,6 +104,53 @@ func findAppBundle(mount string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("updater: mounted DMG has no .app bundle")
+}
+
+// verifyDarwinBundleSignature checks staged with codesign and enforces that a
+// Developer ID installation is never downgraded to an ad-hoc or foreign team
+// signature.
+func verifyDarwinBundleSignature(currentBundle, stagedBundle string) error {
+	if err := runTool("codesign", "--verify", "--deep", "--strict", stagedBundle); err != nil {
+		return err
+	}
+	teamID := inspectDarwinTeamIdentifier(currentBundle)
+	if teamID == "" {
+		return nil
+	}
+	req := fmt.Sprintf(`anchor apple generic and certificate leaf[subject.OU] = "%s"`, teamID)
+	return runTool("codesign", "--verify", "--deep", "--strict", "-R="+req, stagedBundle)
+}
+
+func inspectDarwinTeamIdentifier(bundle string) string {
+	if bundle == "" {
+		return ""
+	}
+	out, err := exec.Command("codesign", "-dv", bundle).CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	return parseDarwinTeamIdentifier(string(out))
+}
+
+func parseDarwinTeamIdentifier(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		val, ok := strings.CutPrefix(line, "TeamIdentifier=")
+		if !ok {
+			continue
+		}
+		val = strings.TrimSpace(val)
+		if val == "" || val == "not set" {
+			return ""
+		}
+		for _, r := range val {
+			if (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+				return ""
+			}
+		}
+		return val
+	}
+	return ""
 }
 
 // installPlatform calls installDarwin.

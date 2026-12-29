@@ -161,6 +161,8 @@ type Runner struct {
 	Askpass AskpassHandler
 	// AskpassProgram overrides os.Executable() as the SSH_ASKPASS binary in tests.
 	AskpassProgram string
+	// baseEnv overrides os.Environ() in tests without mutating process globals.
+	baseEnv func() []string
 
 	lfsMu        sync.Mutex
 	lfsProbeKey  string
@@ -341,6 +343,33 @@ func (r *Runner) git() (string, error) {
 	return r.resolved, nil
 }
 
+// withoutAmbientEditors strips inherited editor environment variables that
+// outrank `-c core.editor` / `-c sequence.editor` (such as GIT_EDITOR=false or
+// GIT_EDITOR=vim exported by a shell or agent harness), while keeping
+// explicit overrides appended later from Runner.Env. Key matching is
+// case-insensitive because Windows environment variable names ignore case.
+func withoutAmbientEditors(env []string) []string {
+	out := make([]string, 0, len(env)+6)
+	for _, kv := range env {
+		key, _, ok := strings.Cut(kv, "=")
+		if ok && (strings.EqualFold(key, "GIT_EDITOR") ||
+			strings.EqualFold(key, "GIT_SEQUENCE_EDITOR") ||
+			strings.EqualFold(key, "VISUAL") ||
+			strings.EqualFold(key, "EDITOR")) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+func (r *Runner) inheritedEnv() []string {
+	if r.baseEnv != nil {
+		return r.baseEnv()
+	}
+	return os.Environ()
+}
+
 // baseArgs are prepended to every command: stable, uncolored, unquoted
 // output regardless of the user's configuration.
 var baseArgs = []string{"-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "log.showSignature=false"}
@@ -387,9 +416,10 @@ func (r *Runner) command(ctx context.Context, dir string, args []string) (*exec.
 	// and flash its own console window on Windows.
 	process.HideConsoleWindow(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(withoutAmbientEditors(r.inheritedEnv()),
 		"GIT_TERMINAL_PROMPT=0", // a GUI has no terminal to prompt on
 		"GIT_OPTIONAL_LOCKS=0",  // reads never take the index lock from an external tool
+		"EDITOR=true",           // non-interactive fallback below -c core.editor
 		"LC_ALL=C",
 		"LANGUAGE=C",
 	)

@@ -66,3 +66,4 @@
 | [0060](0060-branch-tree-search-remote-delete.md) | 日志分支目录树、内联搜索与删除远端分支提示 |
 | [0061](0061-file-preview.md) | 单文件常见格式原生预览（图片、Markdown、CSV/TSV） |
 | [0062](0062-conflict-base-pane.md) | 冲突查看器中的可折叠 Base 共同祖先栏 |
+| [0063](0063-native-watchers-and-update-signature-verification.md) | Linux/Windows 原生文件监听、更新防降级验签与编辑器环境隔离 |
