@@ -491,6 +491,7 @@ func (w *Workspace) RemoveRepository(root string) error {
 	if active {
 		w.Close()
 	}
+	w.evictRepoSession(key)
 	if w.ActiveRoot == key {
 		w.ActiveRoot = ""
 	}

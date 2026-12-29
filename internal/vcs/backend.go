@@ -262,6 +262,9 @@ type Capabilities struct {
 	Branches BranchWriter
 	// Conflicts resolves a single conflict block in place.
 	Conflicts ConflictResolver
+	// Ignore adds untracked paths to the repository's ignore list (.gitignore
+	// for Git, svn:ignore properties for Subversion).
+	Ignore IgnoreWriter
 }
 
 // HistoryWriter is the set of operations that rewrite commits. Subversion has
@@ -347,4 +350,9 @@ type ReferenceWriter interface {
 // ConflictResolver rewrites one conflict block in place.
 type ConflictResolver interface {
 	ResolveConflictBlock(ctx context.Context, repo domain.Repo, req ConflictResolveRequest) (ConflictResolveResult, error)
+}
+
+// IgnoreWriter records ignore rules for untracked paths.
+type IgnoreWriter interface {
+	AddIgnore(ctx context.Context, repo domain.Repo, paths []string) error
 }

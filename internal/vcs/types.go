@@ -68,6 +68,13 @@ type LogReader interface {
 	Close()
 }
 
+// StaleLogReader is optionally implemented by backends whose history lives on a
+// remote server (Subversion) when an unreachable repository forces a fallback
+// to a cached snapshot.
+type StaleLogReader interface {
+	Stale() (stale bool, cachedAt time.Time)
+}
+
 // Output is what a write command printed, for the console and notifications.
 type Output struct {
 	Stdout string

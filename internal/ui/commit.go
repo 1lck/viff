@@ -1278,8 +1278,12 @@ func (w *Window) changesMenu() []item {
 			items = append(items, item{title: w.t(i18n.WorkspaceMenuMoveToChangeList), icon: icons.Changelist, sub: move})
 		}
 		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: "⌥⌘Z", disabled: len(w.rollbackTargets()) == 0, run: w.openRollback}, sep())
-		if untrackedOnly {
-			items = append(items, item{title: w.t(i18n.WorkspaceMenuAddToGitignore), icon: icons.Gitignore, run: func() { w.addToGitignore(sel) }})
+		if untrackedOnly && w.ws.Caps.Ignore != nil {
+			ignoreTitle := w.t(i18n.WorkspaceMenuAddToGitignore)
+			if r := w.repo(); r != nil && r.Repo.Kind == domain.KindSVN {
+				ignoreTitle = w.t(i18n.WorkspaceMenuAddToSVNIgnore)
+			}
+			items = append(items, item{title: ignoreTitle, icon: icons.Gitignore, run: func() { w.addToGitignore(sel) }})
 		}
 	}
 	items = append(items,

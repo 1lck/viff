@@ -161,7 +161,7 @@ path before opening a Subversion working copy.
 | update / commit / revert / add / delete                           | Yes                       | Yes (partial commits via a target set)     |
 | Branch switching, creation, deletion                              | Yes                       | Yes (directories plus `switch`)            |
 | Conflict display and in-app result editing                        | Yes                       | Display only                               |
-| Property editing (`svn:ignore`, `svn:eol-style`)                  | Not applicable            | Not implemented yet                        |
+| Property editing (`svn:ignore`, `svn:eol-style`)                  | Not applicable            | `svn:ignore` (context menu); other properties not yet |
 | lock / unlock                                                     | Not applicable            | Not implemented yet                        |
 | rebase, cherry-pick, reset, interactive rebase                    | Yes                       | Not applicable                             |
 | stash                                                             | Yes                       | Not applicable                             |
@@ -171,10 +171,10 @@ path before opening a Subversion working copy.
 **Subversion differs in three ways that matter day to day:**
 
 - **History needs the repository.** The working copy holds no history, so Viff
-  queries the repository and keeps the answer for the session. When the
-  repository cannot be reached the failure is reported rather than passed off as
-  current data; labelling a kept answer as stale is not implemented yet, so
-  nothing is shown as if it were live.
+  queries the repository and keeps a bounded local cache. When the repository
+  cannot be reached and a cached snapshot exists, Viff shows it with an
+  explicit **Offline cache (stale)** badge in the log toolbar rather than
+  passing it off as live data; when no cache exists, the failure is reported.
 - **No staging area.** Instead of staging, a commit takes an explicit set of
   target files, which you choose in the commit area.
 - **Commits are remote and atomic.** Nothing is committed locally, and an

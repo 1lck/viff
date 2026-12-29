@@ -1139,30 +1139,16 @@ func (w *Window) applyPreferences(diffEdgeChanged bool) {
 	w.Invalidate()
 }
 
-// addToGitignore appends untracked paths to the repository's .gitignore.
+// addToGitignore delegates untracked ignore rules (.gitignore on Git,
+// svn:ignore on Subversion) to the application layer.
 func (w *Window) addToGitignore(rows []changeRow) {
-	root := w.repo().Repo.Root
-	p := filepath.Join(root, ".gitignore")
-	var b strings.Builder
-	old, _ := os.ReadFile(p)
-	if len(old) > 0 && old[len(old)-1] != '\n' {
-		b.WriteByte('\n')
-	}
+	paths := make([]string, 0, len(rows))
 	for _, r := range rows {
-		b.WriteString("/" + r.entry.Path + "\n")
-	}
-	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err == nil {
-		_, err = f.WriteString(b.String())
-		if cerr := f.Close(); err == nil {
-			err = cerr
+		if r.entry.Path != "" {
+			paths = append(paths, r.entry.Path)
 		}
 	}
-	if err != nil {
-		w.ws.NotifyError("Cannot update .gitignore", err)
-		return
-	}
-	w.ws.Refresh(false)
+	w.ws.AddIgnore(paths)
 }
 
 var _ = icons.Add

@@ -67,8 +67,11 @@ type RepoState struct {
 	DetailBranches []string
 	// detailSeq stamps each detail load so a late result for the same commit
 	// cannot replace a newer one; detailCancel stops its queries.
-	detailSeq    uint64
-	detailCancel context.CancelFunc
+	detailSeq       uint64
+	detailCancel    context.CancelFunc
+	branchCacheKey  string
+	branchCache     map[string][]string
+	branchCacheKeys []string
 
 	statusSeq   uint64 // increments for each status query
 	refreshing  bool
@@ -178,6 +181,7 @@ func (w *Workspace) setRepo(repo domain.Repo) {
 	oldRoot := ""
 	if w.Repo != nil {
 		oldRoot = w.Repo.Repo.Root
+		w.parkRepoSession(w.Repo)
 		w.Repo.Log.close()
 		w.Repo.cancelDetail()
 		w.cancelLFS(w.Repo)
@@ -190,6 +194,7 @@ func (w *Workspace) setRepo(repo domain.Repo) {
 	w.clearUndo()
 	w.nextGen++
 	w.Repo = &RepoState{Repo: repo, Gen: w.nextGen, rootKey: root}
+	w.restoreRepoSession(w.Repo)
 	if scan := w.lfsScans[root]; scan != nil && scan.unconfirmed {
 		w.Repo.LFSStats.Status, w.Repo.LFSStats.Code = LFSStatsFailed, gitcli.CodeOf(gitcli.ErrLFSReapUnconfirmed)
 	}
@@ -279,6 +284,7 @@ func (w *Workspace) Close() {
 				"watcher":       w.watcher != nil,
 			},
 		})
+		w.parkRepoSession(w.Repo)
 		w.Repo.Log.close()
 		w.Repo.cancelDetail()
 		w.cancelLFS(w.Repo)

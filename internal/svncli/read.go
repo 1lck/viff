@@ -586,9 +586,17 @@ var logs = &historyCache{entries: make(map[string]*historyEntry)}
 // LogReader serves history from one svn log query, page by page without
 // asking the server again for the same range.
 type LogReader struct {
-	commits []domain.Commit
-	pos     int
-	closed  bool
+	commits  []domain.Commit
+	pos      int
+	closed   bool
+	stale    bool
+	cachedAt time.Time
+}
+
+// Stale reports whether this log reader is serving an offline cached snapshot
+// because the Subversion repository could not be reached.
+func (l *LogReader) Stale() (bool, time.Time) {
+	return l.stale, l.cachedAt
 }
 
 // Next returns up to n more commits.
@@ -614,11 +622,11 @@ func (l *LogReader) Close() { l.closed = true }
 // copy's base revision and silently omits everything after it (finding S1), so
 // a plain call would show a history that is quietly out of date.
 func (r *Runner) OpenLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter) (vcs.LogReader, error) {
-	commits, err := r.loadLog(ctx, repo, f)
+	commits, stale, cachedAt, err := r.loadLog(ctx, repo, f)
 	if err != nil {
 		return nil, err
 	}
-	return &LogReader{commits: commits}, nil
+	return &LogReader{commits: commits, stale: stale, cachedAt: cachedAt}, nil
 }
 
 // invalidateLog drops the cached history of a working copy.
@@ -638,13 +646,20 @@ func invalidateLog(repo domain.Repo) {
 	logs.mu.Unlock()
 }
 
-func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter) ([]domain.Commit, error) {
-	key := repo.Root + "|" + strings.Join(f.Revisions, ",") + "|" + f.Text + "|" + f.Author
+func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter) ([]domain.Commit, bool, time.Time, error) {
+	filterKey := strings.Join(f.Revisions, ",") + "|" + f.Text + "|" + f.Author
+	key := repo.Root + "|" + filterKey
+	var memFallback *historyEntry
 	logs.mu.Lock()
-	if e, ok := logs.entries[key]; ok && time.Since(e.fetched) < historyTTL {
-		commits := e.commits
-		logs.mu.Unlock()
-		return commits, nil
+	if e, ok := logs.entries[key]; ok {
+		if time.Since(e.fetched) < historyTTL {
+			commits := e.commits
+			fetched := e.fetched
+			logs.mu.Unlock()
+			return commits, false, fetched, nil
+		}
+		cp := *e
+		memFallback = &cp
 	}
 	logs.mu.Unlock()
 
@@ -656,11 +671,19 @@ func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter)
 	args = append(args, target)
 	out, err := r.Run(ctx, repo.Root, args...)
 	if err != nil {
-		return nil, err
+		if ctx.Err() == nil {
+			if memFallback != nil && len(memFallback.commits) > 0 {
+				return memFallback.commits, true, memFallback.fetched, nil
+			}
+			if diskCommits, fetched, ok := r.readDiskLogCache(repo, filterKey); ok {
+				return diskCommits, true, fetched, nil
+			}
+		}
+		return nil, false, time.Time{}, err
 	}
 	entries, err := ParseLog(out)
 	if err != nil {
-		return nil, err
+		return nil, false, time.Time{}, err
 	}
 	commits := make([]domain.Commit, 0, len(entries))
 	for _, e := range entries {
@@ -673,6 +696,7 @@ func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter)
 	if f.Author != "" {
 		commits = filterAuthor(commits, f.Author)
 	}
+	fetched := time.Now()
 	logs.mu.Lock()
 	if len(logs.entries) >= historyKeep {
 		for k := range logs.entries {
@@ -680,9 +704,10 @@ func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter)
 			break
 		}
 	}
-	logs.entries[key] = &historyEntry{commits: commits, fetched: time.Now()}
+	logs.entries[key] = &historyEntry{commits: commits, fetched: fetched}
 	logs.mu.Unlock()
-	return commits, nil
+	r.writeDiskLogCache(repo, filterKey, commits, fetched)
+	return commits, false, fetched, nil
 }
 
 func filterAuthor(commits []domain.Commit, author string) []domain.Commit {

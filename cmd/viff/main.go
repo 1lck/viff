@@ -148,8 +148,12 @@ func run() (code int) {
 	}
 	rec.Event(observability.Event{Event: observability.EventSettingsLoad, Level: settingsLevel, Fields: settingsFields})
 
+	svnCacheDir := ""
+	if cacheBase, err := os.UserCacheDir(); err == nil && cacheBase != "" {
+		svnCacheDir = filepath.Join(cacheBase, "Viff", "svn-history")
+	}
 	git := &gitcli.Runner{Path: settings.GitPath}
-	svn := &svncli.Runner{Path: settings.SVNPath}
+	svn := &svncli.Runner{Path: settings.SVNPath, CacheDir: svnCacheDir}
 	gitSource := "path"
 	if settings.GitPath != "" {
 		gitSource = "settings"
@@ -226,7 +230,7 @@ func run() (code int) {
 	// settings and repository catalog are shared by sibling workspaces.
 	newWorkspace := func(source *vapp.Workspace, invalidate func()) *vapp.Workspace {
 		git := &gitcli.Runner{Path: settings.GitPath}
-		svn := &svncli.Runner{Path: settings.SVNPath}
+		svn := &svncli.Runner{Path: settings.SVNPath, CacheDir: svnCacheDir}
 		var ws *vapp.Workspace
 		if source == nil {
 			ws = vapp.NewWorkspace(git, settings, invalidate)

@@ -168,6 +168,7 @@ var (
 	idLogPathF        = tree.ID(fLog, "filter-path")
 	idLogClearF       = tree.ID(fLog, "filter-clear")
 	idLogRefresh      = tree.ID(fLog, "refresh")
+	idLogStale        = tree.ID(fLog, "stale")
 	idLogFetch        = tree.ID(fLog, "fetch")
 	idBranchesTree    = tree.ID(fLog, "branches")
 	scBranchRows      = tree.Sub(fLog, tree.Name("branch-rows"))
