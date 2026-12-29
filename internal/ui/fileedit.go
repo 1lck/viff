@@ -56,7 +56,7 @@ func editableContent(t *diffTab) bool {
 		return false
 	}
 	c := t.res.New.Content
-	if !c.Exists || c.Binary || c.TooLarge || c.Symlink || c.Submodule || t.res.Image != nil || !t.res.New.Text {
+	if !c.Exists || c.Binary || c.TooLarge || c.Symlink || c.Submodule || (t.res.Image != nil && !t.res.Image.IsSVG()) || !t.res.New.Text {
 		return false
 	}
 	return len(c.Data) <= editContentLimit && utf8.Valid(bytesWithoutBOM(c.Data))

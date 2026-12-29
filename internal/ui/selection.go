@@ -349,7 +349,7 @@ func (t *diffTab) selectAllText(unified bool) bool {
 // 1-based inclusive line range [startLine, endLine], and raw snippet lines for
 // adding a review note from the active selection or caret.
 func (t *diffTab) selectedReviewLocation() (path, side string, startLine, endLine int, snippet string, ok bool) {
-	if t == nil || t.res == nil || !t.textSel.set || t.src.ClipboardText != nil || t.src.Area == domain.AreaConflicts || t.res.Image != nil || t.res.Notice != "" || t.src.Path == "" {
+	if t == nil || t.res == nil || !t.textSel.set || t.src.ClipboardText != nil || t.src.Area == domain.AreaConflicts || t.imageActive() || t.res.Notice != "" || t.src.Path == "" {
 		return "", "", 0, 0, "", false
 	}
 	start, end := t.textSel.normalize()
@@ -436,7 +436,7 @@ func (t *diffTab) selectedReviewLocation() (path, side string, startLine, endLin
 // revision, repository-relative path, and 1-based inclusive line range
 // [startLine, endLine] suitable for line-range history queries.
 func (t *diffTab) selectedLineRange() (rev vcs.Revision, path string, startLine, endLine int, ok bool) {
-	if t == nil || t.res == nil || !t.textSel.set || t.src.AdHoc || t.src.Area == domain.AreaConflicts || t.res.Image != nil || t.res.Notice != "" {
+	if t == nil || t.res == nil || !t.textSel.set || t.src.AdHoc || t.src.Area == domain.AreaConflicts || t.imageActive() || t.res.Notice != "" {
 		return vcs.Revision{}, "", 0, 0, false
 	}
 	start, end := t.textSel.normalize()
@@ -677,7 +677,7 @@ func (w *Window) textPointer(t *diffTab, id ui.ID, disp []string, kind selKind, 
 				run:   func() { w.openAddReviewNoteDialog(rPath, rSide, rStart, rEnd, rSnip) },
 			})
 		}
-		if t.src.View && t.src.Path != "" && t.res != nil && t.res.New.Text && t.res.Image == nil && t.res.Notice == "" {
+		if t.src.View && t.src.Path != "" && t.res != nil && t.res.New.Text && !t.imageActive() && t.res.Notice == "" {
 			p, c := t.src.Path, t.src.Commit
 			items = append(items, sep(), item{
 				title: w.t(i18n.CompareMenuClipboard),
