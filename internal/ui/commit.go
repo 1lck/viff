@@ -383,7 +383,7 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 	}
 	if len(rs.ReviewNotes) > 0 {
 		nbLabel := w.t(i18n.ReviewBasketButton, len(rs.ReviewNotes))
-		nbW := w.p.width(nbLabel, w.uiSmall, semibold) + 16
+		nbW := w.p.width(nbLabel, w.uiFont, regular) + 20
 		rx := right(tb) - 8
 		if rx-nbW > x+4 {
 			if w.button(idCmReviewBasket, rect(rx-nbW, tb.Y+(tb.Height-24)/2, nbW, 24), nbLabel, btnBorderless, false) {

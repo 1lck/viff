@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -71,6 +70,12 @@ func LoadReviewStore(path string) *ReviewStore {
 	}
 	if parsed.Repos == nil {
 		parsed.Repos = make(map[string]*reviewRepoData)
+	} else {
+		for k, v := range parsed.Repos {
+			if v == nil {
+				delete(parsed.Repos, k)
+			}
+		}
 	}
 	s.doc = parsed
 	return s
@@ -233,9 +238,6 @@ func (s *ReviewStore) saveLocked() error {
 	}
 	if err := os.Rename(tmpName, s.path); err != nil {
 		_ = os.Remove(tmpName)
-		if errors.Is(err, os.ErrNotExist) {
-			return err
-		}
 		return err
 	}
 	return nil

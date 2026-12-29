@@ -997,7 +997,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	}
 	if rs := w.repo(); rs != nil && len(rs.ReviewNotes) > 0 {
 		nbLabel := w.t(i18n.ReviewBasketButton, len(rs.ReviewNotes))
-		nbW := w.p.width(nbLabel, w.uiSmall, semibold) + 16
+		nbW := w.p.width(nbLabel, w.uiFont, regular) + 20
 		if w.button(idDiffReviewBasket, rect(x+2, r.Y+(r.Height-24)/2, nbW, 24), nbLabel, btnBorderless, false) {
 			w.after(w.openReviewBasketDialog)
 		}

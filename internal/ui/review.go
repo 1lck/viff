@@ -8,8 +8,8 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	vapp "viff/internal/app"
+	"viff/internal/domain"
 	"viff/internal/i18n"
-	"viff/internal/ui/icons"
 )
 
 func (w *Window) isTabReviewed(t *diffTab) bool {
@@ -44,13 +44,16 @@ func (w *Window) openNextUnreviewedWorkingFile(afterPath string) {
 		w.ws.Notify(vapp.NoticeInfo, w.t(i18n.ReviewNoticeAllReviewed), "")
 		return
 	}
-	w.showDiff(vapp.DiffSource{
+	src := vapp.DiffSource{
 		Path:    entry.Path,
-		OldPath: entry.OrigPath,
 		Area:    area,
 		Working: true,
 		Kind:    entry.KindIn(area),
-	}, false)
+	}
+	if area == domain.AreaStaged || src.Kind == domain.ChangeRenamed {
+		src.OldPath = entry.OrigPath
+	}
+	w.showDiff(src, false)
 }
 
 func (w *Window) openAddReviewNoteFromTab(t *diffTab) {
@@ -64,6 +67,9 @@ func (w *Window) openAddReviewNoteFromTab(t *diffTab) {
 	line := max(1, w.currentLine(t))
 	lines := t.newDisp
 	side := "new"
+	if t.src.View {
+		side = "file"
+	}
 	path := t.src.Path
 	if len(lines) == 0 && len(t.oldDisp) > 0 {
 		lines = t.oldDisp
@@ -169,12 +175,19 @@ func (w *Window) openReviewBasketDialog() {
 		},
 		onExtra: func() {
 			w.ws.ClearReviewNotes()
+			if w.dialog != nil {
+				w.dialog.title = w.t(i18n.ReviewBasketTitle, len(notes()))
+			}
 			sel = -1
 		},
 		width: 820,
 		body: func(f *form) {
 			curNotes := notes()
-			f.w.dialog.title = w.t(i18n.ReviewBasketTitle, len(curNotes))
+			nextTitle := w.t(i18n.ReviewBasketTitle, len(curNotes))
+			if f.w.dialog.title != nextTitle {
+				f.w.dialog.title = nextTitle
+				w.c.RequestFrame()
+			}
 			if sel >= len(curNotes) {
 				sel = len(curNotes) - 1
 			}
@@ -209,6 +222,9 @@ func (w *Window) openReviewBasketDialog() {
 					case ui.KeyDelete, ui.KeyBackspace:
 						if sel >= 0 && sel < len(curNotes) {
 							w.ws.RemoveReviewNote(curNotes[sel].ID)
+							if w.dialog != nil {
+								w.dialog.title = w.t(i18n.ReviewBasketTitle, len(notes()))
+							}
 						}
 						return true
 					}
@@ -247,13 +263,17 @@ func (w *Window) openReviewBasketDialog() {
 			if sel >= 0 && sel < len(curNotes) {
 				f.gap(6)
 				targetID := curNotes[sel].ID
-				f.custom(26, func(br ui.Rect) {
+				f.custom(28, func(br ui.Rect) {
 					lbl := w.t(i18n.ReviewBasketDeleteNote)
-					bw := w.p.width(lbl, w.uiSmall, regular) + 24
-					if w.button(idReviewBasketDelete, rect(right(br)-bw, br.Y, bw, 24), lbl, btnNormal, false) {
-						w.after(func() { w.ws.RemoveReviewNote(targetID) })
+					bw := w.buttonWidth(lbl)
+					if w.button(idReviewBasketDelete, rect(right(br)-bw, br.Y, bw, 26), lbl, btnNormal, false) {
+						w.after(func() {
+							w.ws.RemoveReviewNote(targetID)
+							if w.dialog != nil {
+								w.dialog.title = w.t(i18n.ReviewBasketTitle, len(notes()))
+							}
+						})
 					}
-					w.p.iconIn(icons.Delete, rect(right(br)-bw+4, br.Y+4, 16, 16))
 				})
 			}
 			f.gap(6)

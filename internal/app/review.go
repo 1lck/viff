@@ -61,7 +61,8 @@ func computeEntryDigest(repo domain.Repo, rootClean string, e domain.StatusEntry
 		return hex.EncodeToString(h.Sum(nil)[:16])
 	}
 	full := filepath.Join(rootClean, filepath.FromSlash(e.Path))
-	if !strings.HasPrefix(full, rootClean+string(filepath.Separator)) {
+	rel, rerr := filepath.Rel(rootClean, full)
+	if rerr != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return ""
 	}
 	info, err := os.Lstat(full)

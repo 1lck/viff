@@ -225,6 +225,21 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 			}
 		})
 	}
+	x += actionSize + 4
+	noteOK := t.res.New.Text && t.res.Image == nil && t.res.Notice == "" && !t.filePreviewActive()
+	if w.action(idDiffAddNote, x, r.Y+(r.Height-actionSize)/2, icons.Messages, w.t(i18n.ReviewActionAddNote), actOpts{disabled: !noteOK}) {
+		w.after(func() { w.openAddReviewNoteFromTab(t) })
+	}
+	x += actionSize + 4
+	if rs := w.repo(); rs != nil && len(rs.ReviewNotes) > 0 {
+		nbLabel := w.t(i18n.ReviewBasketButton, len(rs.ReviewNotes))
+		nbW := w.p.width(nbLabel, w.uiFont, regular) + 20
+		if w.button(idDiffReviewBasket, rect(x, r.Y+(r.Height-24)/2, nbW, 24), nbLabel, btnBorderless, false) {
+			w.after(w.openReviewBasketDialog)
+		}
+		w.tip(idDiffReviewBasket, w.t(i18n.ReviewBasketTip))
+		x += nbW + 4
+	}
 	rx := right(r) - 8
 	if t.src.Commit == "" && !w.readOnly() {
 		y := r.Y + (r.Height-actionSize)/2

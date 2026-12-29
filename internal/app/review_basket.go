@@ -15,8 +15,12 @@ const (
 	MaxReviewSnippetLines = 80
 	// MaxReviewSnippetBytes caps the snippet payload of one review note (8 KiB).
 	MaxReviewSnippetBytes = 8 << 10
+	// MaxReviewCommentBytes caps one review comment's UTF-8 length (16 KiB).
+	MaxReviewCommentBytes = 16 << 10
 	// MaxReviewPromptBytes caps the total formatted clipboard prompt (200 KiB).
 	MaxReviewPromptBytes = 200 << 10
+	// promptOmitTrailerReserve reserves room for the omitted-notes trailer line.
+	promptOmitTrailerReserve = 128
 )
 
 // ReviewNote is one line-range observation collected while reviewing diffs or
@@ -44,6 +48,7 @@ func (w *Workspace) AddReviewNote(path, side string, startLine, endLine int, sni
 	if cleanComment == "" {
 		return ReviewNote{}, errors.New("enter a review comment")
 	}
+	cleanComment = truncateUTF8(cleanComment, MaxReviewCommentBytes)
 	if startLine < 1 {
 		startLine = 1
 	}
@@ -63,7 +68,7 @@ func (w *Workspace) AddReviewNote(path, side string, startLine, endLine int, sni
 		EndLine:   endLine,
 		Snippet:   boundReviewSnippet(snippet),
 		Comment:   cleanComment,
-		CreatedAt: w.Now(),
+		CreatedAt: w.now(),
 	}
 	rs.ReviewNotes = append(rs.ReviewNotes, note)
 	if w.invalidate != nil {
@@ -170,7 +175,7 @@ func (w *Workspace) FormatReviewPrompt() string {
 		}
 		sec.WriteString("**Instruction:** " + n.Comment + "\n")
 
-		if b.Len()+sec.Len() > MaxReviewPromptBytes {
+		if b.Len()+sec.Len()+promptOmitTrailerReserve > MaxReviewPromptBytes {
 			fmt.Fprintf(&b, "\n… (%d additional review note(s) omitted due to 200 KiB prompt cap)\n", len(rs.ReviewNotes)-i)
 			break
 		}

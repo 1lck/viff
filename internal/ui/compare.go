@@ -92,10 +92,7 @@ func (w *Window) openCompareCommits(from, to string) {
 					x := row.X + 8
 					isRev := w.ws.IsCommitFileReviewed(from, to, ch.Path, ch.OldPath, ch.Kind)
 					chkID := scCompareReviewChecks.At(i)
-					if w.checkbox(chkID, x, y, rowH, "", isRev, false) {
-						chCopy := ch
-						w.after(func() { w.ws.ToggleCommitFileReviewed(from, to, chCopy.Path, chCopy.OldPath, chCopy.Kind) })
-					}
+					cbX := x
 					x += 24
 					x += w.p.text(ch.Kind.Letter(), rect(x, y, 12, rowH), w.uiFont, semibold, w.statusColor(ch.Kind)) + 8
 					w.p.iconIn(fileIcon(ch.Path), rect(x, y, 16, rowH))
@@ -121,6 +118,12 @@ func (w *Window) openCompareCommits(from, to string) {
 					}
 					ii := i
 					w.onDouble(id, func() { sel = ii; open() })
+					// Register the checkbox after the enclosing row hit area so
+					// pointer clicks toggle Reviewed instead of selecting the row.
+					if w.checkbox(chkID, cbX, y, rowH, "", isRev, false) {
+						chCopy := ch
+						w.after(func() { w.ws.ToggleCommitFileReviewed(from, to, chCopy.Path, chCopy.OldPath, chCopy.Kind) })
+					}
 				}
 				w.c.Unclip()
 				w.vbar(idCompareScroll, inner, scroll, content)
