@@ -264,6 +264,10 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 			}
 			simX += btnW + 8
 		}
+		cbSimW := w.buttonWidth(w.t(i18n.ConflictActionCopyBlock))
+		if simX+cbSimW > maxAcceptX && simX > 34 {
+			acceptExtraRows++
+		}
 	}
 	// Banner.
 	bh := float32(88)
@@ -460,13 +464,15 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		w.tip(idResolveAuto, w.t(i18n.ConflictTipAutoResolve))
 
 		// The block-level counterpart of Copy for AI, pinned to the right of the
-		// accept row when space permits so it never collides.
-		if cx := right(inner) - 8 - cbw; cx > rx+4 {
-			if w.button(idConflictCopyBlock, rect(cx, acceptY, cbw, 26), cbLabel, btnBorderless, disabled) {
-				w.after(func() { w.copyConflictForAI(t, t.conflictBlock) })
-			}
-			w.tip(idConflictCopyBlock, w.t(i18n.ConflictTipCopyBlock))
+		// accept row when space permits and wrapped onto the next row otherwise.
+		cx := right(inner) - 8 - cbw
+		if cx < rx {
+			cx, _ = placeAccept(cbw)
 		}
+		if w.button(idConflictCopyBlock, rect(cx, acceptY, cbw, 26), cbLabel, btnBorderless, disabled) {
+			w.after(func() { w.copyConflictForAI(t, t.conflictBlock) })
+		}
+		w.tip(idConflictCopyBlock, w.t(i18n.ConflictTipCopyBlock))
 	}
 
 	if !cv.Conflict.Kind.Textual() && !cv.Current.Content.Exists && !cv.Ours.Content.Exists && !cv.Theirs.Content.Exists {

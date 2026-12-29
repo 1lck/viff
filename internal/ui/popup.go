@@ -97,7 +97,7 @@ const (
 	popupRowH  = 28
 	popupPadY  = 6
 	popupPadX  = 6
-	popupMaxH  = 560
+	popupMaxH  = 720
 	headerRowH = 26
 )
 

@@ -32,19 +32,20 @@ type dialog struct {
 	// depends on live state (the update dialog) change the label without
 	// being reopened. The value must never be empty; openDialog falls back to
 	// ok when it is.
-	okLabel       func() string
-	okDisabled    func() bool
-	onOK          func() bool // false keeps the dialog open
-	cancel        string
-	extra         string
-	extraDisabled func() bool
-	onExtra       func()
-	onCancel      func()
-	err           string
-	focus         ui.ID
-	focused       bool
-	noCancel      bool
-	settings      bool // only one window can edit shared preferences at a time
+	okLabel         func() string
+	okDisabled      func() bool
+	onOK            func() bool // false keeps the dialog open
+	cancel          string
+	extra           string
+	extraDisabled   func() bool
+	onExtra         func()
+	onCancel        func()
+	err             string
+	focus           ui.ID
+	focused         bool
+	noCancel        bool
+	settings        bool // only one window can edit shared preferences at a time
+	keepOnRepoClose bool // workspace-scoped dialog (e.g. Repositories) survives active repo removal
 	// collapsed holds the folded state of a dialog's collapsible groups by
 	// key. The form is rebuilt on every paint, so the state lives here.
 	collapsed map[string]bool

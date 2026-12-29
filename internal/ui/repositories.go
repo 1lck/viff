@@ -125,7 +125,8 @@ func (w *Window) openRepositories() {
 	}
 	w.openDialog(&dialog{
 		title: w.t(i18n.ReposTitle), width: 900, ok: w.t(i18n.ReposSwitch), cancel: w.t(i18n.CommonClose),
-		body: func(f *form) { w.paintRepositories(f, v) },
+		keepOnRepoClose: true,
+		body:            func(f *form) { w.paintRepositories(f, v) },
 		okDisabled: func() bool {
 			_, ok := w.repositoryAt(v.sel)
 			return !ok

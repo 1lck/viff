@@ -634,6 +634,16 @@ func (w *Window) clearActiveRepoView() {
 	w.rf = reflogView{}
 	w.markedComparePath = ""
 	w.popups = nil
+	if w.dialog != nil && w.dialog.keepOnRepoClose {
+		if sd := w.suspendedDialog; sd != nil {
+			w.suspendedDialog = nil
+			if sd.onCancel != nil && !sd.keepOnRepoClose {
+				sd.onCancel()
+			}
+		}
+		w.askpassID = 0
+		return
+	}
 	w.dismissDialogs()
 }
 
