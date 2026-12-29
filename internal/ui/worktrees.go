@@ -1,6 +1,7 @@
 package viffui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sort"
@@ -48,23 +49,80 @@ func (w *Window) showWorktrees() {
 	}
 	sel := 0 // the current worktree, which worktreeList puts first
 	scroll := &scroller{}
+	var (
+		insights      map[string]vapp.WorktreeInsight
+		inspecting    bool
+		inspectSeq    uint64
+		cancelInspect context.CancelFunc
+	)
+	stopInspect := func() {
+		inspectSeq++
+		inspecting = false
+		if cancelInspect != nil {
+			cancelInspect()
+			cancelInspect = nil
+		}
+	}
+	reloadInsights := func() {
+		stopInspect()
+		seq := inspectSeq
+		inspecting = true
+		cancelInspect = w.ws.InspectWorktrees(func(m map[string]vapp.WorktreeInsight) {
+			if inspectSeq != seq {
+				return
+			}
+			insights, inspecting = m, false
+			w.Invalidate()
+		})
+	}
+	reloadInsights()
+
 	w.openDialog(&dialog{
-		title: w.t(i18n.WorktreeTitle), ok: w.t(i18n.CommonClose), width: 760, noCancel: true,
+		title: w.t(i18n.WorktreeTitle), ok: w.t(i18n.CommonClose), width: 860, noCancel: true,
+		focus:    idWorktreeList,
+		onCancel: stopInspect,
+		onOK: func() bool {
+			stopInspect()
+			return true
+		},
 		body: func(f *form) {
 			f.custom(30, func(r ui.Rect) {
 				bw := w.buttonWidth("New Worktree…")
 				if w.button(idWorktreeNew, rect(r.X, r.Y, bw, 28), "New Worktree…", btnNormal, w.readOnly()) {
-					w.after(w.openNewWorktree)
+					w.after(func() {
+						stopInspect()
+						w.openNewWorktree()
+					})
 				}
+				rx := right(r)
+				if w.action(idWorktreeRefresh, rx-actionSize, r.Y+1, icons.Refresh, w.t(i18n.WorktreeRefresh), actOpts{disabled: inspecting}) {
+					w.after(func() {
+						w.ws.Worktrees(func(_ []domain.Worktree, err error) {
+							if err != nil {
+								w.ws.NotifyError(w.t(i18n.WorktreeCannotList), err)
+								return
+							}
+							reloadInsights()
+							w.Invalidate()
+						})
+					})
+				}
+				rx -= actionSize + 8
 				if rs := w.repo(); rs != nil {
 					info := plural(len(rs.Worktrees), "worktree", "worktrees")
 					iw := w.p.width(info, w.uiFont, regular)
-					w.p.text(info, rect(right(r)-iw, r.Y, iw, 28), w.uiFont, regular, w.pal.TextSecond)
+					if rx-iw > r.X+bw+12 {
+						w.p.text(info, rect(rx-iw, r.Y, iw, 28), w.uiFont, regular, w.pal.TextSecond)
+					}
 				}
 			})
 			f.gap(8)
 			f.custom(252, func(r ui.Rect) {
-				w.p.outline(r, 6, 1, w.pal.ControlBorder, w.pal.ControlBg)
+				border := w.pal.ControlBorder
+				if w.focused(idWorktreeList) {
+					border = w.pal.Focus
+				}
+				w.p.outline(r, 6, 1, border, w.pal.ControlBg)
 				inner := inset(r, 1, 1)
 				list := w.worktreeList()
 				switch {
@@ -73,6 +131,26 @@ func (w *Window) showWorktrees() {
 				case sel < 0 && len(list) > 0:
 					sel = 0
 				}
+				w.list(idWorktreeList, scWorktreeRows, inner, w.t(i18n.WorktreeTitle))
+				w.onKeys(idWorktreeList, func(e ui.KeyEvent) bool {
+					if len(list) == 0 {
+						return false
+					}
+					switch e.Key {
+					case ui.KeyDown:
+						sel = min(len(list)-1, sel+1)
+					case ui.KeyUp:
+						sel = max(0, sel-1)
+					case ui.KeyHome:
+						sel = 0
+					case ui.KeyEnd:
+						sel = len(list) - 1
+					default:
+						return false
+					}
+					scroll.reveal(float32(sel)*worktreeRowH, worktreeRowH, inner.Height)
+					return true
+				})
 				content := float32(len(list)) * worktreeRowH
 				scroll.clamp(content, inner.Height)
 				w.onScrollIn(inner, func(dx, dy float32) {
@@ -85,7 +163,8 @@ func (w *Window) showWorktrees() {
 					if y+worktreeRowH <= inner.Y || y >= bottom(inner) {
 						continue
 					}
-					if w.paintWorktreeRow(wt, i, sel, rect(inner.X, y, inner.Width, worktreeRowH)) {
+					ins, hasIns := insights[wt.Path]
+					if w.paintWorktreeRow(wt, ins, hasIns, i, sel, rect(inner.X, y, inner.Width, worktreeRowH), stopInspect) {
 						sel = i
 					}
 				}
@@ -94,6 +173,7 @@ func (w *Window) showWorktrees() {
 			})
 			f.gap(8)
 			f.custom(30, func(r ui.Rect) {
+				rs := w.repo()
 				list := w.worktreeList()
 				var pick domain.Worktree
 				picked := sel >= 0 && sel < len(list)
@@ -101,30 +181,67 @@ func (w *Window) showWorktrees() {
 					pick = list[sel]
 				}
 				chosen := pick
+				isCur := rs != nil && rs.IsCurrentWorktree(chosen)
 				canOpen := picked && w.openableWorktree(chosen)
-				canDelete := picked && !w.readOnly() && !chosen.Bare && !w.repo().IsCurrentWorktree(chosen)
-				x := right(r)
-				for _, b := range []struct {
+				canCompare := picked && !chosen.Bare && !isCur && rs != nil && rs.Status.Branch.Head != "" && chosen.Head != ""
+				canMerge := canCompare && !w.readOnly() && !w.ws.Busy() && !rs.Operation.Active() && chosen.Head != rs.Status.Branch.Head
+				canDelete := picked && !w.readOnly() && !chosen.Bare && !isCur
+
+				type actionBtn struct {
 					id      ui.ID
 					label   string
 					enabled bool
 					run     func()
-				}{
+				}
+				btns := []actionBtn{
 					{idWorktreeOpen, "Open", canOpen, func() {
 						w.after(func() {
+							stopInspect()
 							w.closeDialog()
 							w.openRepo(chosen.Path)
 						})
 					}},
-					{idWorktreeDelete, "Delete…", canDelete, func() { w.confirmDeleteWorktree(chosen) }},
-					{idWorktreeCopy, "Copy Path", picked, func() {
+				}
+				if w.windows != nil {
+					btns = append(btns, actionBtn{idWorktreeNewWin, w.t(i18n.WorktreeOpenNewWindow), canOpen, func() {
+						w.after(func() {
+							stopInspect()
+							w.closeDialog()
+							w.openRepoInNewWindow(chosen.Path)
+						})
+					}})
+				}
+				btns = append(btns,
+					actionBtn{idWorktreeCompare, w.t(i18n.WorktreeCompare), canCompare, func() {
+						from, to := rs.Status.Branch.Head, chosen.Head
+						w.after(func() {
+							stopInspect()
+							w.openCompareCommits(from, to)
+						})
+					}},
+					actionBtn{idWorktreeMerge, w.t(i18n.WorktreeMerge), canMerge, func() {
+						w.after(func() {
+							stopInspect()
+							w.confirmMergeWorktree(chosen)
+						})
+					}},
+					actionBtn{idWorktreeDelete, "Delete…", canDelete, func() {
+						w.after(func() {
+							stopInspect()
+							w.confirmDeleteWorktree(chosen)
+						})
+					}},
+					actionBtn{idWorktreeCopy, "Copy Path", picked, func() {
 						if sshpath.Is(chosen.Path) {
 							w.copyText(sshpath.Display(chosen.Path))
 							return
 						}
 						w.copyText(chosen.Path)
 					}},
-				} {
+				)
+
+				x := right(r)
+				for _, b := range btns {
 					bw := w.buttonWidth(b.label)
 					x -= bw
 					if w.button(b.id, rect(x, r.Y+1, bw, 28), b.label, btnNormal, !b.enabled) && b.enabled {
@@ -132,7 +249,9 @@ func (w *Window) showWorktrees() {
 					}
 					x -= 8
 				}
-				w.p.text(w.t(i18n.WorktreeDoubleClickHint), rect(r.X, r.Y, x-r.X-8, 30), w.uiSmall, regular, w.pal.TextSecond)
+				if x-r.X-8 > 40 {
+					w.p.text(w.t(i18n.WorktreeDoubleClickHint), rect(r.X, r.Y, x-r.X-8, 30), w.uiSmall, regular, w.pal.TextSecond)
+				}
 			})
 		},
 	})
@@ -170,7 +289,7 @@ func worktreeLabel(wt domain.Worktree) string {
 }
 
 // paintWorktreeRow draws one row and reports whether it was clicked.
-func (w *Window) paintWorktreeRow(wt domain.Worktree, i, sel int, row ui.Rect) bool {
+func (w *Window) paintWorktreeRow(wt domain.Worktree, ins vapp.WorktreeInsight, hasIns bool, i, sel int, row ui.Rect, stopInspect func()) bool {
 	rs := w.repo()
 	current := rs != nil && rs.IsCurrentWorktree(wt)
 	id := scWorktreeRows.At(i)
@@ -178,6 +297,38 @@ func (w *Window) paintWorktreeRow(wt domain.Worktree, i, sel int, row ui.Rect) b
 		w.p.round(row, 4, w.pal.Selection)
 	} else if w.hovered(id) {
 		w.p.round(row, 4, w.pal.Hover)
+	}
+
+	pillRight := right(row) - 10
+	drawPill := func(label string, bg, fg ui.Color) {
+		bw := w.p.width(label, w.uiSmall, regular) + 14
+		br := rect(pillRight-bw, row.Y+(worktreeRowH-18)/2, bw, 18)
+		w.p.round(br, 9, bg)
+		w.p.textCenter(label, br, w.uiSmall, regular, fg)
+		pillRight -= bw + 6
+	}
+	if current {
+		drawPill("current", w.pal.Brand.WithAlpha(0.18), w.pal.Brand)
+	}
+	if hasIns && (ins.Ahead > 0 || ins.Behind > 0) {
+		var parts []string
+		if ins.Ahead > 0 {
+			parts = append(parts, "↑"+itoa(ins.Ahead))
+		}
+		if ins.Behind > 0 {
+			parts = append(parts, "↓"+itoa(ins.Behind))
+		}
+		drawPill(strings.Join(parts, " "), w.pal.SelectedSoft, w.pal.Text)
+	}
+	if hasIns && ins.Loaded {
+		switch {
+		case ins.Conflicted > 0:
+			drawPill(w.t(i18n.WorktreeStatusConflicts, ins.Conflicted), w.pal.Error.WithAlpha(0.16), w.pal.Error)
+		case ins.DirtyCount > 0:
+			drawPill(w.t(i18n.WorktreeStatusDirty, ins.DirtyCount), w.pal.Warning.WithAlpha(0.16), w.pal.Warning)
+		default:
+			drawPill(w.t(i18n.WorktreeStatusClean), w.pal.Success.WithAlpha(0.16), w.pal.Success)
+		}
 	}
 
 	x := row.X + 12
@@ -188,34 +339,28 @@ func (w *Window) paintWorktreeRow(wt domain.Worktree, i, sel int, row ui.Rect) b
 	w.p.iconTinted(icon, rect(x, row.Y+8, 16, 16), tint)
 
 	tx := x + 24
+	textLimit := max(120, pillRight-tx-10)
 	name := worktreeName(wt)
-	nameW := min(w.p.width(name, w.uiFont, semibold), 300)
+	nameW := min(w.p.width(name, w.uiFont, semibold), max(80, textLimit-90))
 	w.p.text(name, rect(tx, row.Y+6, nameW, 20), w.uiFont, semibold, w.pal.Text)
-	if wt.Head != "" {
-		w.p.text(domain.ShortHash(wt.Head), rect(tx+nameW+10, row.Y+6, 90, 20), w.uiFont, regular, w.pal.TextMuted)
+	if wt.Head != "" && tx+nameW+10 < pillRight {
+		w.p.text(domain.ShortHash(wt.Head), rect(tx+nameW+10, row.Y+6, min(90, pillRight-(tx+nameW+10)), 20), w.uiFont, regular, w.pal.TextMuted)
 	}
 
-	pathW := right(row) - tx - 100
+	pathW := textLimit
 	path := w.fitPathLeft(repoRootLabel(wt.Path), w.uiSmall, regular, pathW)
 	pw := w.p.text(path, rect(tx, row.Y+27, pathW, 16), w.uiSmall, regular, w.pal.TextSecond)
-	if note := worktreeNote(wt); note != "" {
-		w.p.text("  ·  "+note, rect(tx+pw, row.Y+27, max(0, right(row)-tx-pw-100), 16), w.uiSmall, regular, w.pal.Warning)
+	if note := worktreeNote(wt); note != "" && tx+pw < pillRight {
+		w.p.text("  ·  "+note, rect(tx+pw, row.Y+27, max(0, pillRight-tx-pw), 16), w.uiSmall, regular, w.pal.Warning)
 	}
 
-	if current {
-		label := "current"
-		bw := w.p.width(label, w.uiSmall, regular) + 14
-		br := rect(right(row)-bw-10, row.Y+(worktreeRowH-18)/2, bw, 18)
-		w.p.round(br, 9, w.pal.Brand.WithAlpha(0.18))
-		w.p.textCenter(label, br, w.uiSmall, regular, w.pal.Brand)
-	}
-
-	w.c.HitWithOptions(id, row, worktreeLabel(wt), ui.HitOptions{Role: ui.RoleOption, SkipFocus: true})
+	w.c.HitWithOptions(id, row, worktreeLabel(wt), ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: sel == i})
 	clicked := w.c.Clicked(id)
 	if w.openableWorktree(wt) {
 		wt := wt
 		w.onDouble(id, func() {
 			w.after(func() {
+				stopInspect()
 				w.closeDialog()
 				w.openRepo(wt.Path)
 			})
@@ -689,6 +834,34 @@ func (w *Window) confirmDeleteWorktree(wt domain.Worktree) {
 					w.after(w.openWorktrees)
 				}
 			})
+			return true
+		},
+	})
+}
+
+func (w *Window) confirmMergeWorktree(wt domain.Worktree) {
+	if w.guardReadOnly() {
+		return
+	}
+	rs := w.repo()
+	if rs == nil {
+		return
+	}
+	mergeRef := wt.Branch
+	displayRef := wt.Branch
+	if mergeRef == "" {
+		mergeRef = wt.Head
+		displayRef = domain.ShortHash(wt.Head)
+	}
+	curLabel := rs.HeadLabel()
+	w.openDialog(&dialog{
+		title: w.t(i18n.WorktreeMergeConfirmTitle), ok: w.t(i18n.WorktreeMergeConfirmOK), width: 520,
+		onCancel: func() { w.after(w.openWorktrees) },
+		body: func(f *form) {
+			f.text(w.t(i18n.WorktreeMergeConfirmBody, displayRef, curLabel))
+		},
+		onOK: func() bool {
+			w.ws.Merge(mergeRef, false)
 			return true
 		},
 	})

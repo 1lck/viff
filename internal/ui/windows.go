@@ -143,6 +143,13 @@ func (w *Window) chooseRepoInNewWindow() {
 	if dir == "" {
 		return
 	}
+	w.openRepoInNewWindow(dir)
+}
+
+func (w *Window) openRepoInNewWindow(dir string) {
+	if w.windows == nil || dir == "" {
+		return
+	}
 	next, err := w.windows.open(w)
 	if err != nil {
 		w.ws.NotifyError(w.t(i18n.ChromeCannotOpenNewWindow), err)

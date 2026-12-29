@@ -309,6 +309,8 @@ type WorktreeWriter interface {
 	AddWorktree(ctx context.Context, repo domain.Repo, path, branch, start string) error
 	AddWorktreeExisting(ctx context.Context, repo domain.Repo, path, branch string) error
 	RemoveWorktree(ctx context.Context, repo domain.Repo, path string, force bool) error
+	// RevCounts reports how many commits target is ahead of and behind base.
+	RevCounts(ctx context.Context, repo domain.Repo, base, target string) (ahead, behind int, err error)
 }
 
 // ReflogReader reads the reference log.

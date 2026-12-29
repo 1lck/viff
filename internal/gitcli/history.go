@@ -442,6 +442,33 @@ func (r *Runner) Worktrees(ctx context.Context, repo domain.Repo) ([]domain.Work
 	return list, nil
 }
 
+// RevCounts reports how many commits target is ahead of and behind base using
+// `git rev-list --left-right --count base...target`.
+func (r *Runner) RevCounts(ctx context.Context, repo domain.Repo, base, target string) (ahead, behind int, err error) {
+	base = strings.TrimSpace(base)
+	target = strings.TrimSpace(target)
+	if base == "" || target == "" || strings.HasPrefix(base, "-") || strings.HasPrefix(target, "-") {
+		return 0, 0, nil
+	}
+	if base == target {
+		return 0, 0, nil
+	}
+	out, err := r.Run(ctx, repo.Root, "rev-list", "--left-right", "--count", base+"..."+target, "--")
+	if err != nil {
+		return 0, 0, err
+	}
+	fields := strings.Fields(strings.TrimSpace(string(out)))
+	if len(fields) != 2 {
+		return 0, 0, nil
+	}
+	leftCount, err1 := strconv.Atoi(fields[0])
+	rightCount, err2 := strconv.Atoi(fields[1])
+	if err1 != nil || err2 != nil {
+		return 0, 0, nil
+	}
+	return rightCount, leftCount, nil
+}
+
 // Config reads one configuration value ("" when unset).
 func (r *Runner) Config(ctx context.Context, repo domain.Repo, key string) string {
 	out, err := r.Run(ctx, repo.Root, "config", "--get", key)

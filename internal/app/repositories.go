@@ -517,16 +517,34 @@ func (w *Workspace) RefreshRepositories(done func()) {
 		return
 	}
 	var pending sync.WaitGroup
+	sem := make(chan struct{}, 4)
 	for _, entry := range entries {
 		entry.seq++
 		seq := entry.seq
 		root := entry.root
+		backend := w.backendForRoot(root)
+		if backend == nil {
+			backend = w.Git
+		}
+		if backend == nil {
+			continue
+		}
 		pending.Add(1)
 		go func() {
 			defer pending.Done()
 			ctx, cancel := context.WithTimeout(w.lifetime, 2*time.Minute)
 			defer cancel()
-			status, err := w.Git.Status(ctx, domain.Repo{Root: root})
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+			targetRepo := domain.Repo{Root: root}
+			if discovered, derr := backend.Discover(ctx, root); derr == nil {
+				targetRepo = discovered
+			}
+			status, err := backend.Status(ctx, targetRepo)
 			w.post(func() { w.applyRepositoryStatus(entry, seq, status, err) })
 		}()
 	}

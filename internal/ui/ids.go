@@ -259,12 +259,17 @@ var (
 	idAskpassEye       = tree.ID(fDialog, "askpass-eye")
 
 	// Worktrees dialog.
-	idWorktreeNew    = tree.ID(fDialog, "worktree-new")
-	idWorktreeOpen   = tree.ID(fDialog, "worktree-open")
-	idWorktreeCopy   = tree.ID(fDialog, "worktree-copy")
-	idWorktreeDelete = tree.ID(fDialog, "worktree-delete")
-	scWorktreeRows   = tree.Sub(fDialog, tree.Name("worktree-rows"))
-	scWorktreeBar    = tree.Sub(fDialog, tree.Name("worktree-scroll"))
+	idWorktreeList    = tree.ID(fDialog, "worktree-list")
+	idWorktreeNew     = tree.ID(fDialog, "worktree-new")
+	idWorktreeRefresh = tree.ID(fDialog, "worktree-refresh")
+	idWorktreeOpen    = tree.ID(fDialog, "worktree-open")
+	idWorktreeNewWin  = tree.ID(fDialog, "worktree-new-window")
+	idWorktreeCompare = tree.ID(fDialog, "worktree-compare")
+	idWorktreeMerge   = tree.ID(fDialog, "worktree-merge")
+	idWorktreeCopy    = tree.ID(fDialog, "worktree-copy")
+	idWorktreeDelete  = tree.ID(fDialog, "worktree-delete")
+	scWorktreeRows    = tree.Sub(fDialog, tree.Name("worktree-rows"))
+	scWorktreeBar     = tree.Sub(fDialog, tree.Name("worktree-scroll"))
 
 	// Notifications.
 	scNoticeClose   = tree.Sub(fNotify, tree.Name("close"))
