@@ -208,6 +208,9 @@ type ModelFlags struct {
 	// branch). Subversion updates the working copy, not a branch, so a branch
 	// that is not the working copy's own cannot be updated at all.
 	BranchUpdate bool
+	// PickaxeSearch reports that OpenLog supports local diff-content search
+	// (PickaxeLiteral / PickaxeRegex).
+	PickaxeSearch bool
 }
 
 // ModelReporter is implemented by a backend that wants to declare its model
@@ -244,6 +247,8 @@ type Capabilities struct {
 	// BranchUpdate reports that a branch can be updated from its remote without
 	// switching the working copy to it.
 	BranchUpdate bool
+	// PickaxeSearch reports that OpenLog supports diff-content search (-S / -G).
+	PickaxeSearch bool
 
 	// HistoryWriter merges, rebases and otherwise rewrites history.
 	HistoryWriter HistoryWriter
@@ -265,6 +270,9 @@ type Capabilities struct {
 	// Ignore adds untracked paths to the repository's ignore list (.gitignore
 	// for Git, svn:ignore properties for Subversion).
 	Ignore IgnoreWriter
+	// LineHistory traces how a 1-based line range [startLine, endLine] evolved
+	// across commits and renames (`git log -L`).
+	LineHistory LineHistoryReader
 }
 
 // HistoryWriter is the set of operations that rewrite commits. Subversion has
@@ -355,4 +363,10 @@ type ConflictResolver interface {
 // IgnoreWriter records ignore rules for untracked paths.
 type IgnoreWriter interface {
 	AddIgnore(ctx context.Context, repo domain.Repo, paths []string) error
+}
+
+// LineHistoryReader traces the commit-by-commit evolution of a 1-based
+// inclusive line range [startLine, endLine] in path at rev.
+type LineHistoryReader interface {
+	LineHistory(ctx context.Context, repo domain.Repo, rev Revision, path string, startLine, endLine, limit int) ([]domain.LineHistoryEntry, error)
 }

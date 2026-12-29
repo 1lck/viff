@@ -188,8 +188,15 @@ func (w *Window) paintLogFilters(r ui.Rect) {
 	rs := w.repo()
 	v := &w.lg
 	f := rs.Log.Filter
-	fr := rect(r.X+8, r.Y+5, min(260, r.Width*0.32), 28)
-	if w.field(idLogSearch, v.search, fr, fieldOpts{icon: icons.Search, placeholder: w.t(i18n.ChromeLogPlaceholder)}) {
+	placeholder := w.t(i18n.ChromeLogPlaceholder)
+	switch f.Pickaxe {
+	case vapp.PickaxeLiteral:
+		placeholder = w.t(i18n.LogPlaceholderPickaxeS)
+	case vapp.PickaxeRegex:
+		placeholder = w.t(i18n.LogPlaceholderPickaxeG)
+	}
+	fr := rect(r.X+8, r.Y+5, min(240, r.Width*0.28), 28)
+	if w.field(idLogSearch, v.search, fr, fieldOpts{icon: icons.Search, placeholder: placeholder}) {
 		w.after(func() { w.applyLogText() })
 	}
 	w.onKeys(idLogSearch, func(e ui.KeyEvent) bool {
@@ -218,8 +225,23 @@ func (w *Window) paintLogFilters(r ui.Rect) {
 	} else {
 		v.queryAt = 0
 	}
-	x := right(fr) + 8
+	x := right(fr) + 6
 	cy := r.Y + 6
+	if w.ws.Caps.PickaxeSearch {
+		modeVal := ""
+		switch f.Pickaxe {
+		case vapp.PickaxeLiteral:
+			modeVal = w.t(i18n.LogSearchModeChipLiteral)
+		case vapp.PickaxeRegex:
+			modeVal = w.t(i18n.LogSearchModeChipRegex)
+		}
+		clicked, cw := w.filterChip(idLogSearchMode, x, cy, 26, w.t(i18n.LogSearchModeLabel), modeVal)
+		if clicked {
+			ar := rect(x, cy, cw, 26)
+			w.after(func() { w.openMenuBelow(ar, w.searchModeMenu(), 210) })
+		}
+		x += cw + 2
+	}
 	branchVal := f.Branch
 	clicked, cw := w.filterChip(idLogBranchF, x, cy, 26, w.t(i18n.ChromeLogFilterBranch), branchVal)
 	if clicked {
@@ -289,6 +311,27 @@ func (w *Window) setFilter(mut func(f *vapp.LogFilter)) {
 	f := w.repo().Log.Filter
 	mut(&f)
 	w.ws.SetLogFilter(f)
+}
+
+func (w *Window) searchModeMenu() []item {
+	cur := w.repo().Log.Filter.Pickaxe
+	opt := func(title string, mode vapp.PickaxeMode) item {
+		return item{
+			title:   title,
+			checked: cur == mode,
+			run: func() {
+				w.setFilter(func(f *vapp.LogFilter) {
+					f.Pickaxe = mode
+					f.Text = strings.TrimSpace(w.lg.search.String())
+				})
+			},
+		}
+	}
+	return []item{
+		opt(w.t(i18n.LogSearchModeMessage), vapp.PickaxeNone),
+		opt(w.t(i18n.LogSearchModePickaxeLiteral), vapp.PickaxeLiteral),
+		opt(w.t(i18n.LogSearchModePickaxeRegex), vapp.PickaxeRegex),
+	}
 }
 
 func sinceTitle(d time.Duration) string {

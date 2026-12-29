@@ -7,6 +7,11 @@ import (
 
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/ui"
+
+	"viff/internal/domain"
+	"viff/internal/i18n"
+	"viff/internal/ui/icons"
+	"viff/internal/vcs"
 )
 
 // Text selection in the read-only file view.
@@ -340,6 +345,128 @@ func (t *diffTab) selectAllText(unified bool) bool {
 	return !t.textSel.empty()
 }
 
+// selectedLineRange resolves the active text selection or caret into a backend
+// revision, repository-relative path, and 1-based inclusive line range
+// [startLine, endLine] suitable for line-range history queries.
+func (t *diffTab) selectedLineRange() (rev vcs.Revision, path string, startLine, endLine int, ok bool) {
+	if t == nil || t.res == nil || !t.textSel.set || t.src.Area == domain.AreaConflicts || t.res.Image != nil || t.res.Notice != "" {
+		return vcs.Revision{}, "", 0, 0, false
+	}
+	start, end := t.textSel.normalize()
+	first, last := start.line, end.line
+	if end.cell == 0 && last > first {
+		last--
+	}
+	sideFor := func(oldSide bool) (vcs.Revision, string, bool) {
+		if t.src.View {
+			if t.src.Commit != "" {
+				return vcs.RevCommit(t.src.Commit), t.src.Path, t.src.Path != ""
+			}
+			return vcs.RevWorktree, t.src.Path, t.src.Path != ""
+		}
+		if t.src.Working {
+			if oldSide {
+				if t.src.Area == domain.AreaUntracked {
+					return vcs.Revision{}, "", false
+				}
+				p := t.src.Path
+				if t.src.OldPath != "" {
+					p = t.src.OldPath
+				}
+				if t.src.Area == domain.AreaStaged {
+					return vcs.RevHead, p, p != ""
+				}
+				return vcs.RevIndex, p, p != ""
+			}
+			if t.src.Area == domain.AreaStaged {
+				return vcs.RevIndex, t.src.Path, t.src.Path != ""
+			}
+			return vcs.RevWorktree, t.src.Path, t.src.Path != ""
+		}
+		if oldSide {
+			if t.src.Parent == "" {
+				return vcs.Revision{}, "", false
+			}
+			p := t.src.Path
+			if t.src.OldPath != "" {
+				p = t.src.OldPath
+			}
+			return vcs.RevCommit(t.src.Parent), p, p != ""
+		}
+		if t.src.Commit == "" {
+			return vcs.RevWorktree, t.src.Path, t.src.Path != ""
+		}
+		return vcs.RevCommit(t.src.Commit), t.src.Path, t.src.Path != ""
+	}
+
+	switch t.textSel.kind {
+	case selUnified:
+		if len(t.unified) == 0 {
+			return vcs.Revision{}, "", 0, 0, false
+		}
+		first = max(0, min(first, len(t.unified)-1))
+		last = max(first, min(last, len(t.unified)-1))
+		minNew, maxNew := -1, -1
+		minOld, maxOld := -1, -1
+		for i := first; i <= last; i++ {
+			u := t.unified[i]
+			if u.new >= 0 {
+				if minNew < 0 || u.new < minNew {
+					minNew = u.new
+				}
+				if u.new > maxNew {
+					maxNew = u.new
+				}
+			}
+			if u.old >= 0 {
+				if minOld < 0 || u.old < minOld {
+					minOld = u.old
+				}
+				if u.old > maxOld {
+					maxOld = u.old
+				}
+			}
+		}
+		if minNew >= 0 {
+			r, p, ok := sideFor(false)
+			if !ok {
+				return vcs.Revision{}, "", 0, 0, false
+			}
+			return r, p, minNew + 1, maxNew + 1, true
+		}
+		if minOld >= 0 {
+			r, p, ok := sideFor(true)
+			if !ok {
+				return vcs.Revision{}, "", 0, 0, false
+			}
+			return r, p, minOld + 1, maxOld + 1, true
+		}
+		return vcs.Revision{}, "", 0, 0, false
+	case selOldPane:
+		if len(t.oldDisp) == 0 {
+			return vcs.Revision{}, "", 0, 0, false
+		}
+		r, p, ok := sideFor(true)
+		if !ok {
+			return vcs.Revision{}, "", 0, 0, false
+		}
+		first = max(0, min(first, len(t.oldDisp)-1))
+		last = max(first, min(last, len(t.oldDisp)-1))
+		return r, p, first + 1, last + 1, true
+	default:
+		if len(t.newDisp) == 0 {
+			return vcs.Revision{}, "", 0, 0, false
+		}
+		r, p, ok := sideFor(false)
+		if !ok {
+			return vcs.Revision{}, "", 0, 0, false
+		}
+		first = max(0, min(first, len(t.newDisp)-1))
+		last = max(first, min(last, len(t.newDisp)-1))
+		return r, p, first + 1, last + 1, true
+	}
+}
+
 // ---- painting --------------------------------------------------------------
 
 // paintTextSelection paints the selection of one visible line behind its text.
@@ -428,6 +555,36 @@ func (w *Window) textPointer(t *diffTab, id ui.ID, disp []string, kind selKind, 
 		}
 	})
 	w.onKeys(idDiffText, w.viewKeys(t, kind, lineH, tr.Height))
+	w.onContext(id, func(x, y float32) {
+		p := point(x, y)
+		if !t.textSel.set || t.textSel.kind != kind || t.textSel.empty() {
+			t.textSel = textSel{anchor: p, focus: p, set: true, kind: kind}
+		} else {
+			s0, e0 := t.textSel.normalize()
+			if p.line < s0.line || p.line > e0.line {
+				t.textSel = textSel{anchor: p, focus: p, set: true, kind: kind}
+			}
+		}
+		selTxt := t.selectionText()
+		items := []item{
+			{
+				title:    w.t(i18n.LineHistoryCopySelection),
+				icon:     icons.Copy,
+				disabled: selTxt == "",
+				run:      func() { w.copyText(selTxt) },
+			},
+		}
+		if w.ws.Has("linehistory") {
+			rev, path, startLine, endLine, ok := t.selectedLineRange()
+			items = append(items, sep(), item{
+				title:    w.t(i18n.LineHistoryMenuAction),
+				icon:     icons.History,
+				disabled: !ok,
+				run:      func() { w.openLineHistoryDialog(rev, path, startLine, endLine) },
+			})
+		}
+		w.openMenu(x, y, items)
+	})
 }
 
 // viewKeys is the file view's key handler: the caret keys move the selection,

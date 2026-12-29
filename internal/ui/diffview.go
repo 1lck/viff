@@ -911,6 +911,13 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 			w.showDiffInNewTab(vapp.DiffSource{Path: src.Path, Commit: src.Commit, View: true})
 		})
 	}
+	if w.ws.Has("linehistory") {
+		x += actionSize + 2
+		rev, lpath, startLine, endLine, lineOK := t.selectedLineRange()
+		if w.action(idFileSelectionHistory, x, y, icons.History, w.t(i18n.LineHistoryToolbarTip), actOpts{disabled: !lineOK}) {
+			w.after(func() { w.openLineHistoryDialog(rev, lpath, startLine, endLine) })
+		}
+	}
 	x += actionSize + 8
 	w.p.vline(x-4, y+5, actionSize-10, w.pal.Separator)
 	mode := w.t(i18n.DiffViewSideBySide)

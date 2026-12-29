@@ -66,6 +66,7 @@ func CapabilitiesOf(g Git) Capabilities {
 		Amend:          true,
 		SeparatePush:   true,
 		BranchUpdate:   true,
+		PickaxeSearch:  true,
 		Locks:          false,
 		OfflineHistory: false,
 		Properties:     false,
@@ -76,6 +77,7 @@ func CapabilitiesOf(g Git) Capabilities {
 		caps.Amend = flags.Amend
 		caps.SeparatePush = flags.SeparatePush
 		caps.BranchUpdate = flags.BranchUpdate
+		caps.PickaxeSearch = flags.PickaxeSearch
 		caps.Properties = flags.Properties
 		caps.Locks = flags.Locks
 		caps.OfflineHistory = flags.OfflineHistory
@@ -106,6 +108,9 @@ func CapabilitiesOf(g Git) Capabilities {
 	}
 	if ig, ok := g.(vcs.IgnoreWriter); ok {
 		caps.Ignore = ig
+	}
+	if lh, ok := g.(vcs.LineHistoryReader); ok {
+		caps.LineHistory = lh
 	}
 	return caps
 }

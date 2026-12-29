@@ -200,7 +200,14 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		p := t.src.Path
 		w.after(func() { w.showPathHistory(p) })
 	}
-	x += hw + 6
+	x += hw + 4
+	if w.ws.Has("linehistory") {
+		rev, lpath, startLine, endLine, lineOK := t.selectedLineRange()
+		if w.action(idFileSelectionHistory, x, r.Y+(r.Height-actionSize)/2, icons.History, w.t(i18n.LineHistoryToolbarTip), actOpts{disabled: !lineOK || t.filePreviewActive()}) {
+			w.after(func() { w.openLineHistoryDialog(rev, lpath, startLine, endLine) })
+		}
+		x += actionSize + 4
+	}
 	// The map belongs to this viewer alone, so its switch lives here; the diff
 	// toolbar switch it replaced toggled the setting without changing what was
 	// on screen.
@@ -418,12 +425,16 @@ func (w *Window) showInLog(hash string) {
 	// when it starts outside the filtered history. The pending reveal selects
 	// it once the reload arrives. Give up when the filter cannot change or the
 	// commit is still missing, so a later reload does not re-apply the search.
-	if rs.Log.Filter.Text == hash || v.revealTries >= 2 {
+	if (rs.Log.Filter.Text == hash && rs.Log.Filter.Pickaxe == vapp.PickaxeNone) || v.revealTries >= 2 {
 		v.reveal, v.revealGen, v.revealTries = "", 0, 0
 		return
 	}
 	v.reveal, v.revealGen = hash, rs.Log.Gen
 	v.revealTries++
 	setText(v.search, hash)
-	w.applyLogText()
+	f := rs.Log.Filter
+	f.Text = hash
+	f.Pickaxe = vapp.PickaxeNone
+	v.queryAt = 0
+	w.ws.SetLogFilter(f)
 }
