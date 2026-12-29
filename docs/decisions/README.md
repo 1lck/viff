@@ -78,3 +78,4 @@
 | [0072](0072-image-diff-modes-and-svg-webp.md) | 图像对比四模式与有界离线 SVG / WebP 预览 |
 | [0073](0073-ai-pr-description-and-spot-check.md) | AI 分支 PR 描述生成与提交前变更自检（Spot Check） |
 | [0074](0074-ssh-remote-terminal-and-session-writes.md) | SSH 远程仓库的内置终端直连、Unix ControlMaster 连接复用与会话级写入解锁 |
+| [0075](0075-command-palette-and-custom-keymap.md) | 全局命令面板（Command Palette）与键位预设及自定义快捷键 |

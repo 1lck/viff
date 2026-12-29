@@ -369,6 +369,10 @@ func (w *Window) terminalShortcut(e ui.KeyEvent) (ui.EventResult, bool) {
 		return ui.EventResult{}, false
 	}
 	handled := ui.EventResult{Handled: true, Repaint: true}
+	if chord, ok := chordFromKeyEvent(e); ok && chord == w.effectiveChord(actCommandPalette) {
+		w.openCommandPalette()
+		return handled, true
+	}
 	shift := mod&ui.ModifierShift != 0
 	switch ch := keyChar(e); {
 	case ch == "c" && !shift:

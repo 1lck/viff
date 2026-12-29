@@ -805,6 +805,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 	askUpdate := !s.SkipUpdateDialog
 	gitDraft := newGitSettingsDraft(s)
 	aiDraft := newAISettingsDraft(s)
+	keymapDraft := newKeymapSettingsDraft(s)
 	searchToolTitle := map[string]string{
 		"auto": w.t(i18n.SettingsSearchAuto),
 		"git":  w.t(i18n.SettingsSearchGit),
@@ -824,14 +825,38 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 		settings: true,
 		title:    w.t(i18n.SettingsTitle), ok: w.t(i18n.CommonOK), cancel: w.t(i18n.CommonCancel), width: 600,
 		collapsed: collapsed,
+		capturing: func() bool {
+			return page == 3 && keymapDraft.recording != ""
+		},
+		key: func(e ui.KeyEvent) bool {
+			if page == 3 && keymapDraft.recording != "" {
+				return keymapDraft.handleKey(w, e)
+			}
+			return false
+		},
+		shortcut: func(e ui.KeyEvent) bool {
+			if page == 3 && keymapDraft.recording != "" {
+				return keymapDraft.handleKey(w, e)
+			}
+			return false
+		},
 		// The page tabs sit in the header, outside the scrolling body: they stay
 		// put at any offset, so switching pages never needs a scroll first.
 		// settingsTabs adds its own bottom gap, which becomes the header height.
 		header: func(f *form) {
-			settingsTabs(f, &page, []string{w.t(i18n.SettingsTabGeneral), w.t(i18n.SettingsTabGit), w.t(i18n.SettingsTabAI)})
+			settingsTabs(f, &page, []string{
+				w.t(i18n.SettingsTabGeneral),
+				w.t(i18n.SettingsTabGit),
+				w.t(i18n.SettingsTabAI),
+				w.t(i18n.SettingsTabKeymap),
+			})
 		},
 		body: func(f *form) {
 			f.labelW = 170
+			if page == 3 {
+				keymapDraft.paint(w, f)
+				return
+			}
 			if page == 2 {
 				f.bold(w.t(i18n.SettingsTabAI))
 				aiDraft.form(f)
@@ -1041,6 +1066,9 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 			}
 		},
 		okDisabled: func() bool {
+			if keymapDraft.hasConflict() {
+				return true
+			}
 			n, err := strconv.Atoi(strings.TrimSpace(font.String()))
 			if err != nil || n < 8 || n > 32 {
 				return true
@@ -1067,6 +1095,7 @@ func (w *Window) openSettingsDialog(page int, revealSearch bool) {
 			s.ExternalEditor = strings.TrimSpace(editor.String())
 			gitDraft.commit(s)
 			aiDraft.commit(s)
+			keymapDraft.commit(s)
 			s.AutoFetch, s.FetchPrune, s.PullMode = autoFetch, prune, pull
 			s.SkipUpdateDialog = !askUpdate
 			s.AutoUpdateCheck = autoUpdate

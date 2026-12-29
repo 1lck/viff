@@ -353,7 +353,7 @@ var (
 	idProjectHide        = tree.ID(fProject, "hide")
 )
 
-// Quick Open dialog.
+// Quick Open, Command Palette & Keymap settings.
 var (
 	fQuickOpen = tree.Feature("quick-open")
 
@@ -362,6 +362,15 @@ var (
 	idSearchSettings = tree.ID(fQuickOpen, "settings")
 	scQuickRows      = tree.Sub(fQuickOpen, tree.Name("rows"))
 	idQuickBar       = tree.ID(fQuickOpen, "scroll")
+
+	fPalette         = tree.Feature("palette")
+	idPaletteInput   = tree.ID(fPalette, "input")
+	idPaletteList    = tree.ID(fPalette, "list")
+	scPaletteRows    = tree.Sub(fPalette, tree.Name("rows"))
+	idPaletteScroll  = tree.ID(fPalette, "scroll")
+	scKeymapRecord   = tree.Sub(fDialog, tree.Name("keymap-record"))
+	scKeymapReset    = tree.Sub(fDialog, tree.Name("keymap-reset"))
+	idKeymapResetAll = tree.ID(fDialog, "keymap-reset-all")
 )
 
 // Text selection in the read-only viewer and the diff panes. The file view and

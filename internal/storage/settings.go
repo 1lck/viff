@@ -163,6 +163,12 @@ type Settings struct {
 	// settings file keeps rendering 24-hour times) or TimeFormat12Hour.
 	TimeFormat string `json:"timeFormat,omitempty"`
 
+	// KeymapPreset selects the base shortcut table: KeymapDefault ("default",
+	// also implied when empty) or KeymapVSCode ("vscode"). Keybindings stores
+	// optional per-action canonical overrides on top of the active preset.
+	KeymapPreset string            `json:"keymapPreset,omitempty"`
+	Keybindings  map[string]string `json:"keybindings,omitempty"`
+
 	Recent []Recent `json:"recent"`
 
 	Window Window `json:"window"`
@@ -450,6 +456,12 @@ func (s *Settings) sanitize() {
 	if len(s.Recent) > MaxRecentProjects {
 		s.Recent = s.Recent[:MaxRecentProjects]
 	}
+	if NormalizeKeymapPreset(s.KeymapPreset) == KeymapVSCode {
+		s.KeymapPreset = KeymapVSCode
+	} else {
+		s.KeymapPreset = ""
+	}
+	s.Keybindings = sanitizeKeybindings(s.Keybindings)
 }
 
 // sanitizeFamily keeps a family name the renderer can use, or "" for the

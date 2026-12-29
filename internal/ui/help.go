@@ -12,6 +12,8 @@ import (
 // chooses (docs/observability.md §8).
 func (w *Window) helpMenu() []item {
 	items := []item{
+		{title: w.t(i18n.PaletteMenuOpen), icon: icons.Search, shortcut: w.actionGlyph(actCommandPalette), run: w.openCommandPalette},
+		sep(),
 		{title: w.t(i18n.HelpReportProblem), icon: icons.Problems, run: w.openReportProblem},
 	}
 	if w.ws.ProblemRecording() {

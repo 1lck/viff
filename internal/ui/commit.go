@@ -342,11 +342,11 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 	}
 	x += actionSize + 2
 	sel := w.selectedEntries()
-	if w.action(idCmRollback, x, y, icons.Revert, w.t(i18n.WorkspaceActionRollback)+"\t⌥⌘Z", actOpts{disabled: w.readOnly() || len(w.rollbackTargets()) == 0}) {
+	if w.action(idCmRollback, x, y, icons.Revert, w.t(i18n.WorkspaceActionRollback)+"\t"+w.actionGlyph(actRollback), actOpts{disabled: w.readOnly() || len(w.rollbackTargets()) == 0}) {
 		w.after(w.openRollback)
 	}
 	x += actionSize + 2
-	if w.action(idCmDiff, x, y, icons.Diff, w.t(i18n.WorkspaceActionShowDiff)+"\t⌘D", actOpts{disabled: len(sel) == 0}) {
+	if w.action(idCmDiff, x, y, icons.Diff, w.t(i18n.WorkspaceActionShowDiff)+"\t"+w.actionGlyph(actShowDiff), actOpts{disabled: len(sel) == 0}) {
 		w.after(func() { w.openSelectedDiff(true) })
 	}
 	x += actionSize + 8

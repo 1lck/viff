@@ -73,6 +73,7 @@ periodically; if it no longer works, open an issue and we will refresh it.</sub>
 | Run commands          | Integrated terminal in the current repository (including `ssh -t` remote shells for `ssh://` repositories): multiple tabs with one shell each, scrollback, selection copy, paste, clear, restart, and resize |
 | Open WSL repositories | On Windows, open a repository inside a WSL distribution: Git, the integrated terminal, and ripgrep run in the distribution while files are read through `\\wsl.localhost` |
 | Work with SSH repositories | Open a working tree on a Linux/macOS server as `ssh://host/path` (read-only by default, with Unix `ControlMaster` connection multiplexing, one-click `SSH Terminal`, and optional session-scoped Git write unlock for staging, committing, stashing, branches, fetch/pull, and push) |
+| Drive from the keyboard | Global Command Palette (`⇧⌘P` / `Ctrl+Shift+P`, with `>` commands, `@` branches, and `/` repositories & worktrees prefixes) plus `Default (IntelliJ)` and `VS Code` keymap presets with conflict-checked per-action shortcut recording in Settings → Keymap |
 | Work in your language | English and Simplified Chinese interface, English by default, switchable in Settings                                                                          |
 
 In Log → Branch, type to search local branches, remote branches, and tags.

@@ -805,6 +805,9 @@ func (w *Window) onKey(e ui.KeyEvent) ui.EventResult {
 		return ui.EventResult{}
 	}
 	if w.dialog != nil {
+		if w.dialog.key != nil && w.dialog.key(e) {
+			return handled
+		}
 		if fn, ok := w.keys[e.Target]; ok && fn(e) {
 			return handled
 		}
