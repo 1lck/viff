@@ -373,6 +373,25 @@ func (w *Window) paintCommitWindow(r ui.Rect) {
 		}
 		x += actionSize + 2
 	}
+	revDone, revTotal := w.ws.WorkingReviewProgress()
+	if revTotal > 0 {
+		tip := w.t(i18n.ReviewActionNextUnreviewed) + " (" + w.t(i18n.ReviewProgressLabel, revDone, revTotal) + ")"
+		if w.action(idCmNextUnreviewed, x, y, icons.Checked, tip, actOpts{toggled: revDone == revTotal}) {
+			w.after(func() { w.openNextUnreviewedWorkingFile("") })
+		}
+		x += actionSize + 2
+	}
+	if len(rs.ReviewNotes) > 0 {
+		nbLabel := w.t(i18n.ReviewBasketButton, len(rs.ReviewNotes))
+		nbW := w.p.width(nbLabel, w.uiSmall, semibold) + 16
+		rx := right(tb) - 8
+		if rx-nbW > x+4 {
+			if w.button(idCmReviewBasket, rect(rx-nbW, tb.Y+(tb.Height-24)/2, nbW, 24), nbLabel, btnBorderless, false) {
+				w.after(w.openReviewBasketDialog)
+			}
+			w.tip(idCmReviewBasket, w.t(i18n.ReviewBasketTip))
+		}
+	}
 
 	// Change-list bar: the active filter and how many files it shows. It also
 	// states that committing is not scoped to the selected list.
@@ -570,11 +589,17 @@ func (w *Window) paintChanges(r ui.Rect) {
 		default:
 			e := row.entry
 			kind := e.KindIn(row.area)
+			reviewed := !e.Conflicted() && w.ws.IsWorkingFileReviewed(e.Path)
+			rightPad := float32(40)
+			if reviewed {
+				rightPad = 60
+				w.p.iconIn(icons.GreenCheckmark, rect(right(rr)-44, rr.Y, 16, rowH))
+			}
 			w.p.iconIn(fileIcon(e.Path), rect(x, rr.Y, 16, rowH))
 			x += 22
 			name := domain.FileName(e.Path)
 			fg := w.statusColor(kind)
-			tw := w.p.text(name, rect(x, rr.Y, right(rr)-x-40, rowH), w.uiFont, regular, fg)
+			tw := w.p.text(name, rect(x, rr.Y, right(rr)-x-rightPad, rowH), w.uiFont, regular, fg)
 			if kind == domain.ChangeDeleted {
 				w.p.hline(x, rr.Y+rowH/2, tw, fg)
 			}
@@ -590,7 +615,7 @@ func (w *Window) paintChanges(r ui.Rect) {
 			}
 			if hint != "" {
 				hx := x + tw + 8
-				w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, right(rr)-hx-40)), rect(hx, rr.Y, right(rr)-hx-36, rowH), w.uiFont, regular, w.pal.TextSecond)
+				w.p.text(w.p.truncateMiddle(hint, w.uiFont, regular, max(0, right(rr)-hx-rightPad)), rect(hx, rr.Y, right(rr)-hx-(rightPad-4), rowH), w.uiFont, regular, w.pal.TextSecond)
 			}
 		}
 		w.c.HitWithOptions(id, hl, w.rowLabel(row), ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected, Expandable: row.kind != rowFile, Expanded: row.kind != rowFile && !v.collapsed[row.key]})
@@ -1319,6 +1344,37 @@ func (w *Window) changesMenu() []item {
 	items = append(items,
 		item{title: w.t(i18n.WorkspaceMenuShowHistory), icon: icons.History, run: func() { w.showPathHistory(first.entry.Path) }},
 	)
+	if !conflict {
+		var revPaths []string
+		allReviewed := true
+		for _, r := range sel {
+			if r.entry.Path != "" && !r.entry.Conflicted() {
+				revPaths = append(revPaths, r.entry.Path)
+				if !w.ws.IsWorkingFileReviewed(r.entry.Path) {
+					allReviewed = false
+				}
+			}
+		}
+		if len(revPaths) > 0 {
+			label := w.t(i18n.ReviewMenuMarkReviewed)
+			targetState := true
+			if allReviewed {
+				label = w.t(i18n.ReviewMenuMarkUnreviewed)
+				targetState = false
+			}
+			items = append(items, item{
+				title: label,
+				icon:  icons.Checked,
+				run:   func() { w.ws.SetWorkingFilesReviewed(revPaths, targetState) },
+			})
+		}
+		if revDone, _ := w.ws.WorkingReviewProgress(); revDone > 0 {
+			items = append(items, item{
+				title: w.t(i18n.ReviewMenuClearReviewed),
+				run:   func() { w.ws.ClearWorkingReviewed() },
+			})
+		}
+	}
 	items = append(items, item{title: w.t(i18n.WorkspaceMenuAnnotate), disabled: !w.canAnnotate(first), run: func() { w.openFileView(first.entry.Path, "", true) }})
 	if !readOnly {
 		items = append(items,

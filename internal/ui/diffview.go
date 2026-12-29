@@ -975,6 +975,35 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 		w.after(func() { w.setDiffCollapse(!s.DiffCollapse) })
 	}
 	x += actionSize + 2
+	if !t.src.View && t.src.Area != domain.AreaConflicts && t.src.Path != "" {
+		isRev := w.isTabReviewed(t)
+		if w.action(idDiffReviewed, x, y, icons.Checked, w.t(i18n.ReviewActionToggleReviewed), actOpts{toggled: isRev}) {
+			w.after(func() { w.toggleTabReviewed(t) })
+		}
+		x += actionSize + 2
+		if t.src.Working {
+			_, revTotal := w.ws.WorkingReviewProgress()
+			if w.action(idDiffNextUnreviewed, x, y, icons.ArrowRight, w.t(i18n.ReviewActionNextUnreviewed), actOpts{disabled: revTotal == 0}) {
+				curPath := t.src.Path
+				w.after(func() { w.openNextUnreviewedWorkingFile(curPath) })
+			}
+			x += actionSize + 2
+		}
+		noteOK := res.Image == nil && res.Notice == ""
+		if w.action(idDiffAddNote, x, y, icons.Messages, w.t(i18n.ReviewActionAddNote), actOpts{disabled: !noteOK}) {
+			w.after(func() { w.openAddReviewNoteFromTab(t) })
+		}
+		x += actionSize + 2
+	}
+	if rs := w.repo(); rs != nil && len(rs.ReviewNotes) > 0 {
+		nbLabel := w.t(i18n.ReviewBasketButton, len(rs.ReviewNotes))
+		nbW := w.p.width(nbLabel, w.uiSmall, semibold) + 16
+		if w.button(idDiffReviewBasket, rect(x+2, r.Y+(r.Height-24)/2, nbW, 24), nbLabel, btnBorderless, false) {
+			w.after(w.openReviewBasketDialog)
+		}
+		w.tip(idDiffReviewBasket, w.t(i18n.ReviewBasketTip))
+		x += nbW + 6
+	}
 
 	// Right side: counts and file actions.
 	rx := right(r) - 8

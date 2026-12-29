@@ -28,16 +28,19 @@ type RepoState struct {
 	// rootKey is the canonical root used as the workspace list key.
 	rootKey string
 
-	Status       domain.Status
-	StatusLoaded bool
-	StatusTime   time.Time
-	Operation    domain.Operation
-	Conflicts    []domain.Conflict
-	Refs         []domain.Ref
-	Remotes      []domain.Remote
-	Stashes      []domain.Stash
-	Shelf        []storage.ShelfSummary
-	RefsLoaded   bool
+	Status           domain.Status
+	StatusLoaded     bool
+	StatusTime       time.Time
+	Operation        domain.Operation
+	Conflicts        []domain.Conflict
+	Refs             []domain.Ref
+	Remotes          []domain.Remote
+	Stashes          []domain.Stash
+	Shelf            []storage.ShelfSummary
+	ReviewDigests    map[string]string
+	ReviewNotes      []ReviewNote
+	nextReviewNoteID uint64
+	RefsLoaded       bool
 	// RemoteHeads maps a remote to the branch its HEAD points at, the default
 	// branch a pull request targets. Git writes refs/remotes/<remote>/HEAD; a
 	// remote without it is absent, and BaseBranch falls back to main/master.
@@ -346,20 +349,21 @@ func (w *Workspace) Refresh(meta bool) {
 		// one subprocess spawn after another (which dominates first paint on
 		// Windows). Overlapping refreshes stay coalesced by rs.refreshing.
 		var (
-			st           domain.Status
-			err          error
-			op           domain.Operation
-			conflicts    []domain.Conflict
-			refs         []domain.Ref
-			remotes      []domain.Remote
-			stashes      []domain.Stash
-			refsErr      error
-			worktrees    []domain.Worktree
-			worktreesErr error
-			shallow      bool
-			shallowErr   error
-			remoteHeads  map[string]string
-			headsErr     error
+			st            domain.Status
+			err           error
+			op            domain.Operation
+			conflicts     []domain.Conflict
+			reviewDigests map[string]string
+			refs          []domain.Ref
+			remotes       []domain.Remote
+			stashes       []domain.Stash
+			refsErr       error
+			worktrees     []domain.Worktree
+			worktreesErr  error
+			shallow       bool
+			shallowErr    error
+			remoteHeads   map[string]string
+			headsErr      error
 		)
 		var wg sync.WaitGroup
 		wg.Add(3)
@@ -369,6 +373,7 @@ func (w *Workspace) Refresh(meta bool) {
 			if err == nil {
 				op = w.Git.Operation(ctx, repo)
 				conflicts, _ = w.Git.Conflicts(ctx, repo, st)
+				reviewDigests = computeWorkingReviewDigests(repo, st)
 			}
 		}()
 		go func() {
@@ -425,6 +430,7 @@ func (w *Workspace) Refresh(meta bool) {
 				rs.StatusTime = w.Now()
 				rs.Operation = op
 				rs.Conflicts = conflicts
+				rs.ReviewDigests = reviewDigests
 				staged, unstaged, untracked, conflicted = st.Counts()
 				// Git reports a rename as one entry whose old path is gone;
 				// keep change-list membership attached to the new path. A

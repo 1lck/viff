@@ -85,6 +85,8 @@ var (
 	idCmCollapse        = tree.ID(fCommit, "collapse")
 	idCmGroup           = tree.ID(fCommit, "group")
 	idCmStash           = tree.ID(fCommit, "stash")
+	idCmNextUnreviewed  = tree.ID(fCommit, "next-unreviewed")
+	idCmReviewBasket    = tree.ID(fCommit, "review-basket")
 	idCmMessage         = tree.ID(fCommit, "message")
 	idCmAmend           = tree.ID(fCommit, "amend")
 	idCmOptions         = tree.ID(fCommit, "commit-options")
@@ -127,6 +129,10 @@ var (
 	idDiffMarksBtn         = tree.ID(fDiff, "change-marks-toggle")
 	idDiffOpen             = tree.ID(fDiff, "open-file")
 	idDiffJumpSource       = tree.ID(fDiff, "jump-source")
+	idDiffReviewed         = tree.ID(fDiff, "reviewed")
+	idDiffNextUnreviewed   = tree.ID(fDiff, "next-unreviewed")
+	idDiffAddNote          = tree.ID(fDiff, "add-review-note")
+	idDiffReviewBasket     = tree.ID(fDiff, "review-basket")
 	idDiffSettings         = tree.ID(fDiff, "settings")
 	idDiffStageFile        = tree.ID(fDiff, "stage-file")
 	idDiffScrollL          = tree.ID(fDiff, "scroll-left")
@@ -280,7 +286,17 @@ var (
 	idWelTheme  = tree.ID(fWelcome, "theme")
 
 	// Commit comparison dialog.
-	idCompareScroll = tree.ID(fDialog, "compare-scroll")
+	idCompareScroll       = tree.ID(fDialog, "compare-scroll")
+	scCompareReviewChecks = tree.Sub(fDialog, tree.Name("compare-review-checks"))
+
+	// Review Note & Review Basket dialogs.
+	idReviewCommentText         = tree.ID(fDialog, "review-comment-text")
+	idReviewSnippetScroll       = tree.ID(fDialog, "review-snippet-scroll")
+	idReviewBasketList          = tree.ID(fDialog, "review-basket-list")
+	scReviewBasketRows          = tree.Sub(fDialog, tree.Name("review-basket-rows"))
+	idReviewBasketScroll        = tree.ID(fDialog, "review-basket-scroll")
+	idReviewBasketPreviewScroll = tree.ID(fDialog, "review-basket-preview-scroll")
+	idReviewBasketDelete        = tree.ID(fDialog, "review-basket-delete")
 
 	// Line-range history dialog.
 	idLineHistoryList        = tree.ID(fDialog, "line-history-list")
