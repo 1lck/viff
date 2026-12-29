@@ -39,8 +39,10 @@ func TestHeadlessLogStaleBadgeAndAddIgnore(t *testing.T) {
 		t.Fatalf(".gitignore = %q, want /temp.tmp\\n", string(gi))
 	}
 
-	// Simulate an offline stale history snapshot and verify both English and
-	// Chinese badges render cleanly without idle repaint loops.
+	// Simulate an offline stale history snapshot at minimum window width (900px)
+	// and verify both English and Chinese warning strips remain visible without
+	// being clipped out by filter chips or triggering idle repaint loops.
+	f.s.Resize(900, 640)
 	f.ws.Repo.Log.Stale = true
 	f.ws.Repo.Log.StaleAt = time.Date(2026, 12, 29, 9, 30, 0, 0, time.UTC)
 	f.win.gitOpen = true
@@ -49,7 +51,7 @@ func TestHeadlessLogStaleBadgeAndAddIgnore(t *testing.T) {
 
 	joined := strings.Join(f.s.Texts(), " | ")
 	if !strings.Contains(joined, "Offline cache (stale)") {
-		t.Fatalf("English stale badge missing from log toolbar: %s", joined)
+		t.Fatalf("English stale warning missing at narrow width: %s", joined)
 	}
 
 	f.ws.Settings.Language = string(i18n.ZHCN)

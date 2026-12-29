@@ -35,7 +35,7 @@ func (r *Runner) AddIgnore(ctx context.Context, repo domain.Repo, paths []string
 		if clean == "" {
 			continue
 		}
-		pattern := "/" + clean
+		pattern := "/" + escapeGitignorePath(clean)
 		if !seen[pattern] {
 			seen[pattern] = true
 			entries = append(entries, pattern)
@@ -110,7 +110,7 @@ func (r *Runner) AddIgnore(ctx context.Context, repo domain.Repo, paths []string
 }
 
 func sanitizeIgnoreRelPath(p string) (string, error) {
-	p = strings.TrimSpace(strings.ReplaceAll(p, `\`, "/"))
+	p = strings.ReplaceAll(p, `\`, "/")
 	p = strings.TrimPrefix(p, "/")
 	p = strings.TrimSuffix(p, "/")
 	if p == "" || p == "." {
@@ -125,4 +125,27 @@ func sanitizeIgnoreRelPath(p string) (string, error) {
 		}
 	}
 	return p, nil
+}
+
+// escapeGitignorePath escapes fnmatch metacharacters (\, *, ?, [, ]) and
+// trailing spaces so anchored `/path` patterns match literal filenames such as
+// `src/routes/[id]/draft.ts`.
+func escapeGitignorePath(p string) string {
+	var b strings.Builder
+	b.Grow(len(p) + 4)
+	for i := 0; i < len(p); i++ {
+		ch := p[i]
+		switch ch {
+		case '\\', '*', '?', '[', ']':
+			b.WriteByte('\\')
+			b.WriteByte(ch)
+		default:
+			b.WriteByte(ch)
+		}
+	}
+	s := b.String()
+	if strings.HasSuffix(s, " ") {
+		s = s[:len(s)-1] + `\ `
+	}
+	return s
 }

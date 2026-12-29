@@ -19,7 +19,12 @@ func (w *Workspace) AddIgnore(paths []string) {
 		return
 	}
 	cp := append([]string(nil), paths...)
-	w.Run(w.tr(i18n.IgnoreCannotUpdate), func(ctx context.Context, repo domain.Repo, _ func(string)) error {
+	w.Run(w.tr(i18n.IgnoreTaskTitle), func(ctx context.Context, repo domain.Repo, _ func(string)) error {
 		return ig.AddIgnore(ctx, repo, cp)
-	}, RunOptions{})
+	}, RunOptions{
+		OnError: func(err error) bool {
+			w.NotifyError(w.tr(i18n.IgnoreCannotUpdate), err)
+			return true
+		},
+	})
 }

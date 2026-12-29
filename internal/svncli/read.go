@@ -574,6 +574,7 @@ type historyCache struct {
 type historyEntry struct {
 	commits []domain.Commit
 	fetched time.Time
+	headRev string
 }
 
 const (
@@ -650,18 +651,28 @@ func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter)
 	filterKey := strings.Join(f.Revisions, ",") + "|" + f.Text + "|" + f.Author
 	key := repo.Root + "|" + filterKey
 	var memFallback *historyEntry
+	fresh := false
 	logs.mu.Lock()
 	if e, ok := logs.entries[key]; ok {
-		if time.Since(e.fetched) < historyTTL {
-			commits := e.commits
-			fetched := e.fetched
-			logs.mu.Unlock()
-			return commits, false, fetched, nil
-		}
 		cp := *e
 		memFallback = &cp
+		fresh = time.Since(e.fetched) < historyTTL
 	}
 	logs.mu.Unlock()
+
+	if fresh && memFallback != nil && memFallback.headRev != "" && repo.RepoRoot != "" {
+		head, herr := r.headRevision(ctx, repo)
+		if herr != nil {
+			if ctx.Err() != nil {
+				return nil, false, time.Time{}, ctx.Err()
+			}
+			if len(memFallback.commits) > 0 {
+				return memFallback.commits, true, memFallback.fetched, nil
+			}
+		} else if head == memFallback.headRev {
+			return memFallback.commits, false, memFallback.fetched, nil
+		}
+	}
 
 	args := []string{"log", "--xml", "-v", "-r", "1:HEAD"}
 	if f.Text != "" {
@@ -697,6 +708,15 @@ func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter)
 		commits = filterAuthor(commits, f.Author)
 	}
 	fetched := time.Now()
+	headRev := ""
+	if repo.RepoRoot != "" {
+		if h, herr := r.headRevision(ctx, repo); herr == nil {
+			headRev = h
+		}
+	}
+	if headRev == "" && len(commits) > 0 && filterKey == "||" {
+		headRev = commits[0].Hash
+	}
 	logs.mu.Lock()
 	if len(logs.entries) >= historyKeep {
 		for k := range logs.entries {
@@ -704,7 +724,7 @@ func (r *Runner) loadLog(ctx context.Context, repo domain.Repo, f vcs.LogFilter)
 			break
 		}
 	}
-	logs.entries[key] = &historyEntry{commits: commits, fetched: fetched}
+	logs.entries[key] = &historyEntry{commits: commits, fetched: fetched, headRev: headRev}
 	logs.mu.Unlock()
 	r.writeDiskLogCache(repo, filterKey, commits, fetched)
 	return commits, false, fetched, nil

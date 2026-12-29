@@ -1,203 +1,143 @@
-// Package diffmodel provides pure, Viva-free layout and structural analysis
-// for unified and side-by-side diffs: unchanged-context folding and moved-block
-// detection over domain.Block slices. Keeping these algorithms independent of
-// UI rendering makes them fast to test and reusable across diff and review views.
+// Package diffmodel provides pure, Viva-free layout and projection logic for
+// collapsible unchanged stretches in side-by-side and unified diffs. Keeping
+// coordinate folding independent of UI rendering makes it fast to test and
+// guarantees a single source of truth across diff projections.
 package diffmodel
 
 import (
-	"strings"
+	"sort"
 
 	"viff/internal/domain"
 )
 
-// MinMovedBlockLines is the minimum number of consecutive lines a deleted region
-// and an inserted region must share to be classified as a relocated code block.
-const MinMovedBlockLines = 3
+// FoldContext is how many unchanged lines stay visible on each side of a
+// change. JetBrains and other diff viewers use the same small window: enough
+// to read the change in context, few enough that a long file stays short.
+const FoldContext = 3
 
-// FoldSpan describes a collapsible stretch of unchanged lines `[Start, End)`.
+// FoldRange names an unchanged half-open range in source coordinates. Both
+// panes collapse the same context, even when earlier edits changed line counts.
+// The unified projection reuses OldStart/NewStart as row indexes, because its
+// context rows interleave the two sides one to one.
+type FoldRange struct {
+	OldStart int
+	NewStart int
+	Count    int
+}
+
+// DiffFolds leaves FoldContext lines beside every change. Short gaps stay
+// intact; replacing a single line with a fold would save no space.
+func DiffFolds(blocks []domain.Block, oldN, newN int) []FoldRange {
+	if len(blocks) == 0 {
+		return nil
+	}
+	var folds []FoldRange
+	old, newLine := 0, 0
+	add := func(oldEnd, newEnd int, leading, trailing bool) {
+		n := min(oldEnd-old, newEnd-newLine)
+		before, after := FoldContext, FoldContext
+		if leading {
+			before = 0
+		}
+		if trailing {
+			after = 0
+		}
+		// One folded line still takes a row, so only two or more hidden lines
+		// make the view shorter.
+		if n-before-after > 1 {
+			folds = append(folds, FoldRange{
+				OldStart: old + before,
+				NewStart: newLine + before,
+				Count:    n - before - after,
+			})
+		}
+	}
+	for i, b := range blocks {
+		add(b.OldStart, b.NewStart, i == 0, false)
+		old, newLine = b.OldEnd, b.NewEnd
+	}
+	add(oldN, newN, false, true)
+	return folds
+}
+
+// FoldSpan is one collapsed range: source lines [Start, End) are hidden behind
+// Row, and Fold is the index in the tab's fold list so every projection of the
+// same fold shares the expansion state.
 type FoldSpan struct {
 	Start int
 	End   int
+	Row   int
+	Fold  int
 }
 
-// Lines returns how many unchanged lines the span folds away.
-func (f FoldSpan) Lines() int {
-	if f.End <= f.Start {
-		return 0
-	}
-	return f.End - f.Start
+// FoldedLines projects source lines onto visible rows without rewriting file
+// contents or Git block coordinates. A fold occupies one row; source positions
+// inside it map to that row. End-of-file positions remain valid boundaries.
+type FoldedLines struct {
+	Spans []FoldSpan
+	Total int
 }
 
-// ComputeUnchangedFolds locates stretches of unchanged lines `[0, totalLines)`
-// outside `changed` intervals `[start, end)` that can be folded while keeping
-// `contextLines` visible around every modified hunk.
-func ComputeUnchangedFolds(totalLines int, changed [][2]int, contextLines, minFoldLines int) []FoldSpan {
-	if totalLines <= 0 {
-		return nil
-	}
-	if contextLines < 0 {
-		contextLines = 0
-	}
-	if minFoldLines < 1 {
-		minFoldLines = 1
-	}
-	isChanged := make([]bool, totalLines)
-	for _, r := range changed {
-		s := max(0, r[0])
-		e := min(totalLines, r[1])
-		for i := s; i < e; i++ {
-			isChanged[i] = true
-		}
-	}
-
-	var spans []FoldSpan
-	for i := 0; i < totalLines; {
-		if isChanged[i] {
-			i++
+// ProjectFolds projects n source lines through folds, skipping any fold index
+// marked expanded.
+func ProjectFolds(n int, folds []FoldRange, old bool, expanded map[int]bool) FoldedLines {
+	p := FoldedLines{Total: n}
+	removed := 0
+	for i, f := range folds {
+		if f.Count <= 0 || expanded[i] {
 			continue
 		}
-		runStart := i
-		for i < totalLines && !isChanged[i] {
-			i++
+		start := f.NewStart
+		if old {
+			start = f.OldStart
 		}
-		runEnd := i
-		foldStart := runStart
-		if runStart > 0 {
-			foldStart += contextLines
+		if start < 0 || start+f.Count > n {
+			continue
 		}
-		foldEnd := runEnd
-		if runEnd < totalLines {
-			foldEnd -= contextLines
-		}
-		if foldEnd-foldStart >= minFoldLines {
-			spans = append(spans, FoldSpan{Start: foldStart, End: foldEnd})
-		}
+		p.Spans = append(p.Spans, FoldSpan{
+			Start: start,
+			End:   start + f.Count,
+			Row:   start - removed,
+			Fold:  i,
+		})
+		removed += f.Count - 1
 	}
-	return spans
+	p.Total -= removed
+	return p
 }
 
-// DetectMovedBlocks inspects `blocks` between `oldLines` and `newLines` and
-// returns boolean masks (`movedOld`, `movedNew`) marking old/new line indices
-// that belong to contiguous stretches (`>= minLines` with at least 2 non-blank
-// lines) deleted in one block and inserted verbatim in another block.
-func DetectMovedBlocks(oldLines, newLines []string, blocks []domain.Block, minLines int) (movedOld, movedNew []bool) {
-	movedOld = make([]bool, len(oldLines))
-	movedNew = make([]bool, len(newLines))
-	if len(blocks) < 2 || len(oldLines) == 0 || len(newLines) == 0 {
-		return movedOld, movedNew
+// Row maps a 0-based source line index to its visible projected row.
+func (p FoldedLines) Row(line int) int {
+	i := sort.Search(len(p.Spans), func(i int) bool { return p.Spans[i].End > line })
+	if i < len(p.Spans) && line >= p.Spans[i].Start {
+		return p.Spans[i].Row
 	}
-	if minLines < 1 {
-		minLines = MinMovedBlockLines
+	if i == 0 {
+		return line
 	}
-
-	aligned := alignBlockBoundaries(oldLines, newLines, blocks)
-
-	type seg struct {
-		blockIdx int
-		start    int
-		texts    []string
-	}
-	var dels, adds []seg
-	for bi, b := range aligned {
-		if b.OldEnd-b.OldStart >= minLines && b.OldStart >= 0 && b.OldEnd <= len(oldLines) {
-			texts := make([]string, b.OldEnd-b.OldStart)
-			for i := range texts {
-				texts[i] = normalizeMovedLine(oldLines[b.OldStart+i])
-			}
-			dels = append(dels, seg{blockIdx: bi, start: b.OldStart, texts: texts})
-		}
-		if b.NewEnd-b.NewStart >= minLines && b.NewStart >= 0 && b.NewEnd <= len(newLines) {
-			texts := make([]string, b.NewEnd-b.NewStart)
-			for i := range texts {
-				texts[i] = normalizeMovedLine(newLines[b.NewStart+i])
-			}
-			adds = append(adds, seg{blockIdx: bi, start: b.NewStart, texts: texts})
-		}
-	}
-	if len(dels) == 0 || len(adds) == 0 {
-		return movedOld, movedNew
-	}
-
-	for _, dr := range dels {
-		dLen := len(dr.texts)
-		for di := 0; di+minLines <= dLen; {
-			bestLen := 0
-			bestAddStart := -1
-			for _, ar := range adds {
-				if ar.blockIdx == dr.blockIdx {
-					continue
-				}
-				aLen := len(ar.texts)
-				for ai := 0; ai+minLines <= aLen; ai++ {
-					if movedNew[ar.start+ai] || dr.texts[di] != ar.texts[ai] {
-						continue
-					}
-					k := 0
-					nonBlank := 0
-					for di+k < dLen && ai+k < aLen &&
-						!movedNew[ar.start+ai+k] &&
-						dr.texts[di+k] == ar.texts[ai+k] {
-						if strings.TrimSpace(dr.texts[di+k]) != "" {
-							nonBlank++
-						}
-						k++
-					}
-					if k >= minLines && nonBlank >= 2 && k > bestLen {
-						bestLen = k
-						bestAddStart = ar.start + ai
-					}
-				}
-			}
-			if bestLen >= minLines && bestAddStart >= 0 {
-				for k := 0; k < bestLen; k++ {
-					movedOld[dr.start+di+k] = true
-					movedNew[bestAddStart+k] = true
-				}
-				di += bestLen
-			} else {
-				di++
-			}
-		}
-	}
-	return movedOld, movedNew
+	s := p.Spans[i-1]
+	return line - (s.End - s.Row - 1)
 }
 
-func normalizeMovedLine(s string) string {
-	return strings.TrimRight(s, "\r\n")
+// Source maps a 0-based visible projected row back to its first source line.
+func (p FoldedLines) Source(row int) int {
+	i := sort.Search(len(p.Spans), func(i int) bool { return p.Spans[i].Row >= row })
+	if i < len(p.Spans) && p.Spans[i].Row == row {
+		return p.Spans[i].Start
+	}
+	if i == 0 {
+		return row
+	}
+	s := p.Spans[i-1]
+	return row + s.End - s.Row - 1
 }
 
-// alignBlockBoundaries slides pure-insertion and pure-deletion diff blocks
-// downward when Myers suffix trimming split a trailing delimiter (such as "}")
-// across an identical line at the block boundary, without overlapping adjacent
-// blocks.
-func alignBlockBoundaries(oldLines, newLines []string, blocks []domain.Block) []domain.Block {
-	out := make([]domain.Block, len(blocks))
-	copy(out, blocks)
-	for i := range out {
-		b := &out[i]
-		maxOld := len(oldLines)
-		maxNew := len(newLines)
-		if i+1 < len(out) {
-			maxOld = out[i+1].OldStart
-			maxNew = out[i+1].NewStart
-		}
-		if b.OldStart == b.OldEnd && b.NewStart < b.NewEnd {
-			for b.OldEnd < maxOld && b.NewEnd < maxNew &&
-				normalizeMovedLine(newLines[b.NewStart]) == normalizeMovedLine(newLines[b.NewEnd]) {
-				b.OldStart++
-				b.OldEnd++
-				b.NewStart++
-				b.NewEnd++
-			}
-		} else if b.NewStart == b.NewEnd && b.OldStart < b.OldEnd {
-			for b.OldEnd < maxOld && b.NewEnd < maxNew &&
-				normalizeMovedLine(oldLines[b.OldStart]) == normalizeMovedLine(oldLines[b.OldEnd]) {
-				b.OldStart++
-				b.OldEnd++
-				b.NewStart++
-				b.NewEnd++
-			}
-		}
+// HiddenAt reports the fold drawn at row and how many source lines it hides.
+// row is not a fold row when fold is -1.
+func (p FoldedLines) HiddenAt(row int) (fold, count int) {
+	i := sort.Search(len(p.Spans), func(i int) bool { return p.Spans[i].Row >= row })
+	if i < len(p.Spans) && p.Spans[i].Row == row {
+		return p.Spans[i].Fold, p.Spans[i].End - p.Spans[i].Start
 	}
-	return out
+	return -1, 0
 }

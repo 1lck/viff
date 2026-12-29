@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"os"
@@ -169,19 +170,22 @@ func (r *Runner) AddIgnore(ctx context.Context, repo domain.Repo, paths []string
 		if parent != "." && parent != "" {
 			targetDir = filepath.FromSlash(parent)
 		}
-		out, err := r.Run(ctx, repo.Root, "propget", "--strict", "svn:ignore", targetDir)
-		if err != nil && ctx.Err() != nil {
-			return ctx.Err()
+		pegTarget := svnPegSafeTarget(targetDir)
+		out, err := r.Run(ctx, repo.Root, "proplist", "-v", "--xml", "--", pegTarget)
+		if err != nil {
+			return err
+		}
+		existingIgnore, err := parseSVNProplistIgnore(out)
+		if err != nil {
+			return fmt.Errorf("parse svn:ignore on %s: %w", targetDir, err)
 		}
 		var lines []string
 		seen := make(map[string]bool)
-		if err == nil && len(out) > 0 {
-			for _, line := range strings.Split(string(out), "\n") {
-				item := strings.TrimSpace(strings.TrimRight(line, "\r"))
-				if item != "" && !seen[item] {
-					seen[item] = true
-					lines = append(lines, item)
-				}
+		for _, line := range strings.Split(existingIgnore, "\n") {
+			item := strings.TrimRight(line, "\r")
+			if strings.TrimSpace(item) != "" && !seen[item] {
+				seen[item] = true
+				lines = append(lines, item)
 			}
 		}
 		changed := false
@@ -196,15 +200,65 @@ func (r *Runner) AddIgnore(ctx context.Context, repo domain.Repo, paths []string
 			continue
 		}
 		propVal := strings.Join(lines, "\n") + "\n"
-		if _, err := r.Run(ctx, repo.Root, "propset", "svn:ignore", propVal, targetDir); err != nil {
+		if err := r.setSVNPropertyFromFile(ctx, repo.Root, "svn:ignore", propVal, pegTarget); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+func svnPegSafeTarget(target string) string {
+	if strings.Contains(target, "@") {
+		return target + "@"
+	}
+	return target
+}
+
+func parseSVNProplistIgnore(xmlBytes []byte) (string, error) {
+	if len(strings.TrimSpace(string(xmlBytes))) == 0 {
+		return "", nil
+	}
+	var doc struct {
+		Targets []struct {
+			Properties []struct {
+				Name  string `xml:"name,attr"`
+				Value string `xml:",chardata"`
+			} `xml:"property"`
+		} `xml:"target"`
+	}
+	if err := xml.Unmarshal(xmlBytes, &doc); err != nil {
+		return "", err
+	}
+	for _, t := range doc.Targets {
+		for _, p := range t.Properties {
+			if p.Name == "svn:ignore" {
+				return p.Value, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+func (r *Runner) setSVNPropertyFromFile(ctx context.Context, root, propName, propVal, pegTarget string) error {
+	tmp, err := os.CreateTemp("", "viff-svnprop-*")
+	if err != nil {
+		return fmt.Errorf("create temp property file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if _, err := tmp.WriteString(propVal); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write temp property file: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temp property file: %w", err)
+	}
+	_, err = r.Run(ctx, root, "propset", propName, "--file", tmpPath, "--", pegTarget)
+	return err
+}
+
 func sanitizeSVNIgnorePath(p string) (string, error) {
-	p = strings.TrimSpace(strings.ReplaceAll(p, `\`, "/"))
+	p = strings.ReplaceAll(p, `\`, "/")
 	p = strings.TrimPrefix(p, "/")
 	p = strings.TrimSuffix(p, "/")
 	if p == "" || p == "." {

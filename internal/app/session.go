@@ -33,6 +33,7 @@ type repoSession struct {
 	remotes         []domain.Remote
 	stashes         []domain.Stash
 	refsLoaded      bool
+	refsKey         string
 	remoteHeads     map[string]string
 	refsByHash      map[string][]domain.Ref
 	worktrees       []domain.Worktree
@@ -86,6 +87,7 @@ func (w *Workspace) parkRepoSession(rs *RepoState) {
 		remotes:         slices.Clone(rs.Remotes),
 		stashes:         slices.Clone(rs.Stashes),
 		refsLoaded:      rs.RefsLoaded,
+		refsKey:         rs.refsKey,
 		remoteHeads:     cloneStringMap(rs.RemoteHeads),
 		refsByHash:      indexRefs(rs.Refs, rs.Status.Branch),
 		worktrees:       slices.Clone(rs.Worktrees),
@@ -93,6 +95,7 @@ func (w *Workspace) parkRepoSession(rs *RepoState) {
 		shallow:         rs.Shallow,
 	}
 	snap.approxBytes = estimateSessionBytes(snap)
+	w.evictRepoSession(rs.rootKey)
 	if snap.approxBytes > maxInactiveSessionBytes {
 		return
 	}
@@ -100,7 +103,6 @@ func (w *Workspace) parkRepoSession(rs *RepoState) {
 	if w.sessions.byKey == nil {
 		w.sessions.byKey = make(map[string]*repoSession)
 	}
-	w.evictRepoSession(rs.rootKey)
 	w.sessions.byKey[rs.rootKey] = snap
 	w.sessions.order = append(w.sessions.order, rs.rootKey)
 	w.sessions.totalBytes += snap.approxBytes
@@ -130,6 +132,7 @@ func (w *Workspace) restoreRepoSession(rs *RepoState) bool {
 	rs.Remotes = snap.remotes
 	rs.Stashes = snap.stashes
 	rs.RefsLoaded = snap.refsLoaded
+	rs.refsKey = snap.refsKey
 	rs.RemoteHeads = snap.remoteHeads
 	rs.RefsByHash = snap.refsByHash
 	rs.Worktrees = snap.worktrees
@@ -152,6 +155,23 @@ func (w *Workspace) evictRepoSession(rootKey string) {
 	if idx := slices.Index(w.sessions.order, rootKey); idx >= 0 {
 		w.sessions.order = slices.Delete(w.sessions.order, idx, idx+1)
 	}
+}
+
+// teardownActiveRepo parks the active repository's lightweight navigation
+// snapshot and releases all repository-scoped background resources (log reader,
+// commit-detail queries, LFS scans, file watcher, content search, and undo stack).
+func (w *Workspace) teardownActiveRepo() {
+	oldRoot := ""
+	if w.Repo != nil {
+		oldRoot = w.Repo.Repo.Root
+		w.parkRepoSession(w.Repo)
+		w.Repo.Log.close()
+		w.Repo.cancelDetail()
+		w.cancelLFS(w.Repo)
+	}
+	w.closeWatcher(oldRoot)
+	w.cancelSearch()
+	w.clearUndo()
 }
 
 func (w *Workspace) clearRepoSessions() {

@@ -1,123 +1,72 @@
 package viffui
 
 import (
-	"sort"
-
 	"viff/internal/domain"
+	"viff/internal/ui/diffmodel"
 )
 
-// foldContext is how many unchanged lines stay visible on each side of a
-// change. JetBrains and other diff viewers use the same small window: enough
-// to read the change in context, few enough that a long file stays short.
-const foldContext = 3
+const foldContext = diffmodel.FoldContext
 
-// foldRange names an unchanged half-open range in source coordinates. Both
-// panes collapse the same context, even when earlier edits changed line counts.
-// The unified projection reuses oldStart/newStart as row indexes, because its
-// context rows interleave the two sides one to one.
+// foldRange wraps diffmodel.FoldRange so internal/ui views keep concise field
+// access while internal/ui/diffmodel owns the pure folding algorithm.
 type foldRange struct {
 	oldStart, newStart, count int
 }
 
-// diffFolds leaves foldContext lines beside every change. Short gaps stay
-// intact; replacing a single line with a fold would save no space.
 func diffFolds(blocks []domain.Block, oldN, newN int) []foldRange {
-	if len(blocks) == 0 {
+	raw := diffmodel.DiffFolds(blocks, oldN, newN)
+	if len(raw) == 0 {
 		return nil
 	}
-	var folds []foldRange
-	old, newLine := 0, 0
-	add := func(oldEnd, newEnd int, leading, trailing bool) {
-		n := min(oldEnd-old, newEnd-newLine)
-		before, after := foldContext, foldContext
-		if leading {
-			before = 0
-		}
-		if trailing {
-			after = 0
-		}
-		// One folded line still takes a row, so only two or more hidden lines
-		// make the view shorter.
-		if n-before-after > 1 {
-			folds = append(folds, foldRange{old + before, newLine + before, n - before - after})
-		}
+	out := make([]foldRange, len(raw))
+	for i, f := range raw {
+		out[i] = foldRange{oldStart: f.OldStart, newStart: f.NewStart, count: f.Count}
 	}
-	for i, b := range blocks {
-		add(b.OldStart, b.NewStart, i == 0, false)
-		old, newLine = b.OldEnd, b.NewEnd
-	}
-	add(oldN, newN, false, true)
-	return folds
+	return out
 }
 
-// foldedLines projects source lines onto visible rows without rewriting file
-// contents or Git block coordinates. A fold occupies one row; source positions
-// inside it map to that row. End-of-file positions remain valid boundaries.
-type foldedLines struct {
-	spans []foldSpan
-	total int
-}
-
-// foldSpan is one collapsed range: source lines [start, end) are hidden behind
-// row, and fold is the index in the tab's fold list so every projection of the
-// same fold shares the expansion state.
 type foldSpan struct {
 	start, end, row, fold int
 }
 
+type foldedLines struct {
+	inner diffmodel.FoldedLines
+	spans []foldSpan
+	total int
+}
+
 func projectFolds(n int, folds []foldRange, old bool, expanded map[int]bool) foldedLines {
-	p := foldedLines{total: n}
-	removed := 0
+	mf := make([]diffmodel.FoldRange, len(folds))
 	for i, f := range folds {
-		if f.count <= 0 || expanded[i] {
-			continue
-		}
-		start := f.newStart
-		if old {
-			start = f.oldStart
-		}
-		if start < 0 || start+f.count > n {
-			continue
-		}
-		p.spans = append(p.spans, foldSpan{start, start + f.count, start - removed, i})
-		removed += f.count - 1
+		mf[i] = diffmodel.FoldRange{OldStart: f.oldStart, NewStart: f.newStart, Count: f.count}
 	}
-	p.total -= removed
-	return p
+	p := diffmodel.ProjectFolds(n, mf, old, expanded)
+	spans := make([]foldSpan, len(p.Spans))
+	for i, s := range p.Spans {
+		spans[i] = foldSpan{start: s.Start, end: s.End, row: s.Row, fold: s.Fold}
+	}
+	return foldedLines{inner: p, spans: spans, total: p.Total}
 }
 
 func (p foldedLines) row(line int) int {
-	i := sort.Search(len(p.spans), func(i int) bool { return p.spans[i].end > line })
-	if i < len(p.spans) && line >= p.spans[i].start {
-		return p.spans[i].row
-	}
-	if i == 0 {
+	if p.inner.Total == 0 && p.total > 0 {
 		return line
 	}
-	s := p.spans[i-1]
-	return line - (s.end - s.row - 1)
+	return p.inner.Row(line)
 }
 
 func (p foldedLines) source(row int) int {
-	i := sort.Search(len(p.spans), func(i int) bool { return p.spans[i].row >= row })
-	if i < len(p.spans) && p.spans[i].row == row {
-		return p.spans[i].start
-	}
-	if i == 0 {
+	if p.inner.Total == 0 && p.total > 0 {
 		return row
 	}
-	s := p.spans[i-1]
-	return row + s.end - s.row - 1
+	return p.inner.Source(row)
 }
 
-// hiddenAt reports the fold drawn at row and how many source lines it hides.
-// row is not a fold row when fold is -1.
 func (p foldedLines) hiddenAt(row int) (fold, count int) {
-	i := sort.Search(len(p.spans), func(i int) bool { return p.spans[i].row >= row })
-	if i < len(p.spans) && p.spans[i].row == row {
-		return p.spans[i].fold, p.spans[i].end - p.spans[i].start
+	if p.inner.Total == 0 && p.total > 0 {
+		return -1, 0
 	}
-	return -1, 0
+	return p.inner.HiddenAt(row)
 }
 
 // rebuildFolds runs on content, expansion or toggle changes, never for each
@@ -158,6 +107,6 @@ func (t *diffTab) projection(kind selKind) foldedLines {
 	case selUnified:
 		return t.foldUni
 	default:
-		return foldedLines{total: len(t.newDisp)}
+		return foldedLines{inner: diffmodel.FoldedLines{Total: len(t.newDisp)}, total: len(t.newDisp)}
 	}
 }

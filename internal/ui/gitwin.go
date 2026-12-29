@@ -168,6 +168,19 @@ func (w *Window) paintLog(r ui.Rect) {
 	w.p.hline(r.X, r.Y, r.Width, w.pal.Border)
 	r.Y++
 	r.Height--
+	if rs := w.repo(); rs != nil && rs.Log.Stale {
+		sb := splitTop(&r, 26)
+		w.p.fill(sb, w.pal.BannerWarn)
+		w.p.hline(sb.X, bottom(sb)-1, sb.Width, w.pal.BannerWarnBorder)
+		badge := w.t(i18n.LogStaleBadge)
+		detail := badge
+		if !rs.Log.StaleAt.IsZero() {
+			detail = badge + " — " + w.t(i18n.LogStaleTip, rs.Log.StaleAt.Local().Format("2006-01-02 "+w.clockLayout()))
+		}
+		w.p.text(detail, rect(sb.X+10, sb.Y, max(0, sb.Width-20), sb.Height), w.uiSmall, regular, w.pal.Warning)
+		w.c.HitWithOptions(idLogStale, sb, badge, ui.HitOptions{SkipFocus: true})
+		w.tip(idLogStale, detail)
+	}
 	w.paintLogTable(r)
 }
 
@@ -236,21 +249,6 @@ func (w *Window) paintLogFilters(r ui.Rect) {
 		w.after(func() { w.openPathFilter(ar) })
 	}
 	x += cw + 4
-	if rs.Log.Stale {
-		staleText := w.t(i18n.LogStaleBadge)
-		sw := w.p.width(staleText, w.uiSmall, regular) + 16
-		sr := rect(x+4, cy+2, sw, 22)
-		if right(sr) < right(r)-76 {
-			w.p.outline(sr, 4, 1, w.pal.BannerWarnBorder, w.pal.BannerWarn)
-			w.p.textCenter(staleText, sr, w.uiSmall, regular, w.pal.Warning)
-			w.c.HitWithOptions(idLogStale, sr, staleText, ui.HitOptions{SkipFocus: true})
-			tip := staleText
-			if !rs.Log.StaleAt.IsZero() {
-				tip = w.t(i18n.LogStaleTip, rs.Log.StaleAt.Local().Format("2006-01-02 15:04"))
-			}
-			w.tip(idLogStale, tip)
-		}
-	}
 	ax := right(r) - 8 - actionSize
 	ay := r.Y + (r.Height-actionSize)/2
 	// No separate publish step means no fetch either: the update already talks
