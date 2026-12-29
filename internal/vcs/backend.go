@@ -273,6 +273,8 @@ type Capabilities struct {
 	// LineHistory traces how a 1-based line range [startLine, endLine] evolved
 	// across commits and renames (`git log -L`).
 	LineHistory LineHistoryReader
+	// Bisect drives interactive binary-search debugging (`git bisect`).
+	Bisect BisectWriter
 }
 
 // HistoryWriter is the set of operations that rewrite commits. Subversion has
@@ -338,6 +340,14 @@ type BranchWriter interface {
 	CreateBranch(ctx context.Context, repo domain.Repo, name, start string, checkout, force bool) error
 	RenameBranch(ctx context.Context, repo domain.Repo, old, name string) error
 	DeleteBranch(ctx context.Context, repo domain.Repo, name string, force bool) error
+}
+
+// BisectWriter drives interactive binary-search debugging (`git bisect`).
+type BisectWriter interface {
+	BisectStatus(ctx context.Context, repo domain.Repo) (domain.BisectStatus, error)
+	BisectStart(ctx context.Context, repo domain.Repo, badRev, goodRev string) (Output, error)
+	BisectMark(ctx context.Context, repo domain.Repo, verdict domain.BisectVerdict, rev string) (Output, error)
+	BisectReset(ctx context.Context, repo domain.Repo) (Output, error)
 }
 
 // ReferenceWriter creates, moves and deletes branches and tags. Reading them

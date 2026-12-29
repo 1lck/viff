@@ -73,3 +73,4 @@
 | [0067](0067-partial-stash-and-local-shelf.md) | 局部路径储藏（Partial Stash）与本地补丁暂存架（Local Shelf） |
 | [0068](0068-content-hash-reviewed-and-review-basket.md) | 内容哈希驱动的已审阅（Reviewed）进度追踪与会话级 Diff 审查批注篮 |
 | [0069](0069-worktree-cockpit-and-multi-repo-sync.md) | 并行 Worktree 驾驶舱与多仓库批量同步（Fetch / Update / Push All） |
+| [0070](0070-interactive-bisect-and-autosquash.md) | 交互式 `git bisect` 二分排查向导与 `fixup!` / `squash!` 自动整理变基（Autosquash） |

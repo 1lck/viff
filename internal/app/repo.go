@@ -32,6 +32,7 @@ type RepoState struct {
 	StatusLoaded     bool
 	StatusTime       time.Time
 	Operation        domain.Operation
+	Bisect           domain.BisectStatus
 	Conflicts        []domain.Conflict
 	Refs             []domain.Ref
 	Remotes          []domain.Remote
@@ -340,6 +341,7 @@ func (w *Workspace) Refresh(meta bool) {
 	rs.statusSeq++
 	seq := rs.statusSeq
 	repo := rs.Repo
+	bisectCap := w.Caps.Bisect
 	generation := rs.lfs.rules.generation
 	go func() {
 		ctx, cancel := context.WithTimeout(w.lifetime, 2*time.Minute)
@@ -352,6 +354,7 @@ func (w *Workspace) Refresh(meta bool) {
 			st            domain.Status
 			err           error
 			op            domain.Operation
+			bisectState   domain.BisectStatus
 			conflicts     []domain.Conflict
 			reviewDigests map[string]string
 			refs          []domain.Ref
@@ -372,6 +375,9 @@ func (w *Workspace) Refresh(meta bool) {
 			st, err = w.Git.Status(ctx, repo)
 			if err == nil {
 				op = w.Git.Operation(ctx, repo)
+				if op.Kind == domain.OpBisect && bisectCap != nil {
+					bisectState, _ = bisectCap.BisectStatus(ctx, repo)
+				}
 				conflicts, _ = w.Git.Conflicts(ctx, repo, st)
 				reviewDigests = computeWorkingReviewDigests(repo, st)
 			}
@@ -429,6 +435,7 @@ func (w *Workspace) Refresh(meta bool) {
 				rs.StatusLoaded = true
 				rs.StatusTime = w.Now()
 				rs.Operation = op
+				rs.Bisect = bisectState
 				rs.Conflicts = conflicts
 				rs.ReviewDigests = reviewDigests
 				staged, unstaged, untracked, conflicted = st.Counts()
@@ -653,6 +660,12 @@ func (rs *RepoState) HeadLabel() string {
 	}
 	if rs.Operation.Kind == domain.OpRebase && rs.Operation.HeadName != "" {
 		label = "Rebasing " + rs.Operation.HeadName
+	} else if rs.Operation.Kind == domain.OpBisect {
+		if rs.Bisect.FirstBad != "" {
+			label = "Bisect: " + domain.ShortHash(rs.Bisect.FirstBad)
+		} else {
+			label = "Bisecting " + label
+		}
 	}
 	return label
 }

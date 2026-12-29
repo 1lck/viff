@@ -75,6 +75,13 @@ func (w *Workspace) conflictResolver() (vcs.ConflictResolver, error) {
 	return w.Caps.Conflicts, nil
 }
 
+func (w *Workspace) bisect() (vcs.BisectWriter, error) {
+	if w.Caps.Bisect == nil {
+		return nil, ErrUnsupported
+	}
+	return w.Caps.Bisect, nil
+}
+
 // The worktree writes are wrapped so the command layer keeps one line per call
 // site while still going through the capability check.
 func (w *Workspace) addWorktree(ctx context.Context, repo domain.Repo, path, branch, start string) error {
@@ -129,6 +136,8 @@ func (w *Workspace) Has(feature string) bool {
 		return w.Caps.Locks
 	case "linehistory":
 		return w.Caps.LineHistory != nil
+	case "bisect":
+		return w.Caps.Bisect != nil
 	case "pickaxe":
 		return w.Caps.PickaxeSearch
 	}

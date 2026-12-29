@@ -551,7 +551,10 @@ func (w *Window) paintLogTable(r ui.Rect) {
 		if len(refs) > 0 {
 			refsW = w.paintRefLabels(id, refs, rect(sx, y, subjectW-graphW-12, logRowH), true)
 		}
-		w.p.text(c.Subject, rect(sx, y, subjectW-graphW-12-refsW, logRowH), w.uiFont, weight, fg)
+		if rs.Operation.Kind == domain.OpBisect {
+			refsW += w.paintBisectBadge(rs.Bisect, c.Hash, sx+refsW, y)
+		}
+		w.p.text(c.Subject, rect(sx+refsW, y, max(0, subjectW-graphW-12-refsW), logRowH), w.uiFont, weight, fg)
 		w.p.text(c.Author, rect(r.X+subjectW, y, authorW-10, logRowH), w.uiFont, regular, w.pal.TextMuted)
 		w.p.text(ago(c.AuthorTime, now, w.clockLayout()), rect(r.X+subjectW+authorW, y, dateW-14, logRowH), w.uiFont, regular, w.pal.TextMuted)
 		w.c.HitWithOptions(id, rr, c.Subject, ui.HitOptions{Role: ui.RoleOption, SkipFocus: true, Selected: selected})
@@ -870,7 +873,15 @@ func (w *Window) commitMenu() []item {
 		item{title: w.t(i18n.ChromeMenuRevert), icon: icons.Revert, disabled: readOnly || !canRewrite || rs.Operation.Active(), run: func() { w.ws.RevertCommits(reverse(hashes)) }},
 		item{title: rebaseTitle, disabled: readOnly || !canRewrite || !single || branch == "" || isHead || rs.Operation.Active(), run: func() { w.ws.Rebase(c.Hash) }},
 		item{title: w.t(i18n.ChromeMenuInteractiveRebase), disabled: readOnly || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebase(c) }},
+		item{title: w.t(i18n.FixupMenuAutosquashRebase), disabled: readOnly || !canRewrite || !single || branch == "" || rs.Operation.Active(), run: func() { w.openInteractiveRebaseMode(c, true) }},
 	)
+	if canRewrite && single && branch != "" && !rs.Operation.Active() {
+		canFixup := !readOnly && w.canCommitFixup()
+		items = append(items,
+			item{title: w.t(i18n.FixupMenuCommitFixup, short), disabled: !canFixup, run: func() { w.commitAsFixup(c, false) }},
+			item{title: w.t(i18n.FixupMenuCommitSquash, short), disabled: !canFixup, run: func() { w.commitAsFixup(c, true) }},
+		)
+	}
 	if canRewrite && single && isHead && len(c.Parents) == 1 && rs.Status.Branch.Ahead > 0 {
 		items = append(items, item{title: w.t(i18n.ChromeMenuUndoCommit), icon: icons.Undo, disabled: readOnly, run: func() {
 			w.confirm(w.t(i18n.ChromeDialogUndoCommit), w.t(i18n.ChromeDialogUndoCommitMessage, c.Subject), w.t(i18n.ChromeDialogUndoCommit), func() {
@@ -900,6 +911,34 @@ func (w *Window) commitMenu() []item {
 		items = append(items, item{title: w.t(i18n.ChromeMenuPushUpToCommit), icon: icons.Push, disabled: readOnly || !single || len(c.Parents) > 1 || len(rs.Remotes) == 0, run: func() { w.openPushUpToCommit(c) }})
 	}
 	items = append(items, item{title: w.t(i18n.ChromeMenuBrowseAtRevision), icon: icons.Folder, disabled: !single, run: func() { w.openRevisionBrowser(c) }})
+	if w.ws.Has("bisect") {
+		items = append(items, sep())
+		if rs.Operation.Kind == domain.OpBisect {
+			if single {
+				items = append(items,
+					item{title: w.t(i18n.BisectMenuMarkGood, short), disabled: readOnly || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectGood, c.Hash) }},
+					item{title: w.t(i18n.BisectMenuMarkBad, short), disabled: readOnly || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectBad, c.Hash) }},
+					item{title: w.t(i18n.BisectMenuSkip, short), disabled: readOnly || w.ws.Busy(), run: func() { w.ws.BisectMark(domain.BisectSkip, c.Hash) }},
+				)
+			}
+			items = append(items, item{title: w.t(i18n.BisectMenuReset), disabled: readOnly || w.ws.Busy(), run: w.ws.BisectReset})
+		} else {
+			if len(sel) == 2 {
+				older, newer := sel[1], sel[0]
+				items = append(items, item{
+					title:    w.t(i18n.BisectMenuRange),
+					disabled: readOnly || rs.Operation.Active() || w.ws.Busy(),
+					run:      func() { w.ws.BisectStart(newer.Hash, older.Hash) },
+				})
+			} else if single {
+				items = append(items, item{
+					title:    w.t(i18n.BisectMenuStart),
+					disabled: readOnly || rs.Operation.Active() || w.ws.Busy(),
+					run:      func() { w.openStartBisectDialog(c) },
+				})
+			}
+		}
+	}
 	// The service name comes from the remote, so the entry reads "Open Commit on
 	// GitHub" and names the host for a self-hosted instance. It is omitted, not
 	// disabled, when the remote has no web page at all.

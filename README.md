@@ -63,7 +63,7 @@ periodically; if it no longer works, open an issue and we will refresh it.</sub>
 | Organize work         | Multiple repositories with per-repository commit drafts, `↑Ahead / ↓Behind` badges, and batch `Fetch All` / `Update All` / `Push All…` across workspace repositories; separate repository windows from the project menu, a Project panel that groups the workspace and switches the active repository, directory grouping, named ChangeLists, and discovery of repositories below a parent folder |
 | Read history          | Commit graph with stashes drawn off their base commit (apply or drop them from the context menu), message or Pickaxe diff search (`-S` / `-G`), branch/author/path filters, single- and multi-commit changed-file lists with directory tree grouping, selected line-range history (`git log -L`), blame, reflog, and revision tree browsing |
 | Browse and edit files | Project tool window with folders, status colours, Quick Open, read-only viewing with an optional code map, PNG/JPEG/GIF previews, Markdown rendering, CSV/TSV tables, blame, file history, and editing of working-tree UTF-8 text files (up to 1 MiB, saved text included) |
-| Manage branches       | Checkout, merge, rebase, cherry-pick, revert, reset, and stash-assisted checkout                                                                              |
+| Manage branches       | Checkout, merge, rebase, interactive & `Autosquash` rebase (with one-click `fixup!` / `squash!` target commits), interactive `git bisect` wizard, cherry-pick, revert, reset, and stash-assisted checkout |
 | Undo mistakes         | Command-Z reverses the last local commit, merge, rebase, checkout, or branch change from this session                                                         |
 | Resolve conflicts     | Ours / Result / Theirs views with an editable Result pane, per-block Ours/Theirs/Both applied to that buffer, stale-checked Save, explicit mark-as-resolved, and a copyable context for an external AI tool |
 | Work across checkouts | Parallel Worktree Cockpit showing live `Clean` / `dirty` / `conflicted` and `↑Ahead / ↓Behind` pills across linked worktrees, with one-click `Compare…`, `Merge into Current…`, and `New Window`; create worktrees from new or existing branches; manage submodules with dirty-work protection |
@@ -163,7 +163,7 @@ path before opening a Subversion working copy.
 | Conflict display and in-app result editing                        | Yes                       | Display only                               |
 | Property editing (`svn:ignore`, `svn:eol-style`)                  | Not applicable            | `svn:ignore` (context menu); other properties not yet |
 | lock / unlock                                                     | Not applicable            | Not implemented yet                        |
-| rebase, cherry-pick, reset, interactive rebase                    | Yes                       | Not applicable                             |
+| rebase, cherry-pick, reset, interactive rebase, bisect            | Yes                       | Not applicable                             |
 | stash                                                             | Yes                       | Not applicable                             |
 | worktree, reflog, submodule                                       | Yes                       | Not applicable                             |
 | Staging area (partial staging)                                    | Yes                       | Not applicable                             |

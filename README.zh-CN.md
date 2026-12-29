@@ -58,7 +58,7 @@ Git 仍是核心。围绕它，Viff 提供项目浏览与 Quick Open、工作树
 | 管理工作区 | 多仓库、各仓库独立提交草稿、分支 `↑Ahead / ↓Behind` 偏离指示与工作区批量 `全部抓取` / `全部更新` / `批量推送…`、从项目菜单在独立窗口打开仓库、Project 面板按工作区聚合与切换、目录分组、命名 ChangeList、从父目录发现子仓库                    |
 | 阅读历史   | 提交图（stash 挂在其基于的提交上，可右键应用或删除）、提交说明或 Pickaxe 差异检索（`-S` / `-G`）、分支 / 作者 / 路径筛选、单提交与多提交已更改文件（支持按目录树分组）、所选行区间演化历史（`git log -L`）、Blame、Reflog、历史仓库树                                         |
 | 浏览与编辑 | Project 面板（目录折叠、状态着色）、Quick Open、只读查看（可选代码缩略图）、PNG/JPEG/GIF 预览、Markdown 排版、CSV/TSV 表格、Blame、文件历史，以及工作树 UTF-8 文本编辑（不超过 1 MiB，保存后也需在上限内） |
-| 操作分支   | Checkout、Merge、Rebase、Cherry-pick、Revert、Reset、借助 Stash 切换分支                                                          |
+| 操作分支   | Checkout、Merge、Rebase、交互式与 `Autosquash` 自动整理变基（支持针对历史提交一键创建 `fixup!` / `squash!` 提交）、交互式 `git bisect` 二分排查向导、Cherry-pick、Revert、Reset、借助 Stash 切换分支 |
 | 撤销操作   | ⌘Z 撤销本会话内上一次本地提交、合并、rebase、检出或分支改动                                                                       |
 | 解决冲突   | Ours / Result / Theirs 三栏，中间 Result 栏可直接编辑，逐块接受 Ours / Theirs / Both 应用到结果缓冲区，带陈旧检测的保存，显式标记解决，可复制冲突上下文给外部 AI |
 | 多工作目录 | 并行 Worktree 驾驶舱（实时展示各关联工作树的 `干净 / N 项改动 / N 项冲突` 与相对当前分支的 `↑Ahead / ↓Behind` 胶囊，支持一键 `对比改动…`、`合并到当前分支…` 与 `新窗口打开`），从新分支或已有分支创建 Worktree，管理子模块，保护未提交改动                                                                       |
@@ -136,7 +136,7 @@ Subversion 使用本机安装的 `svn`。在 **设置 → 常规 → Subversion 
 | 冲突展示与应用内结果编辑                          | 有                   | 仅展示                         |
 | 属性编辑（`svn:ignore`、`svn:eol-style`）         | 不适用               | 已支持右键添加 `svn:ignore`（其他属性尚未实现） |
 | lock / unlock                                     | 不适用               | 尚未实现                       |
-| rebase、cherry-pick、reset、交互式 rebase         | 有                   | 不适用                         |
+| rebase、cherry-pick、reset、交互式 rebase、bisect | 有                   | 不适用                         |
 | stash                                             | 有                   | 不适用                         |
 | worktree、reflog、submodule                       | 有                   | 不适用                         |
 | 暂存区（部分暂存）                                | 有                   | 不适用                         |

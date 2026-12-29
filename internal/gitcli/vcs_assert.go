@@ -21,5 +21,6 @@ var (
 	_ vcs.SubmoduleWriter  = (*Runner)(nil)
 	_ vcs.ReferenceWriter  = (*Runner)(nil)
 	_ vcs.ConflictResolver = (*Runner)(nil)
+	_ vcs.BisectWriter     = (*Runner)(nil)
 	_ vcs.LogReader        = (*LogReader)(nil)
 )

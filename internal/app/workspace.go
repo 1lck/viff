@@ -206,6 +206,9 @@ type Workspace struct {
 	// OpenGitSettings opens the Settings dialog on the Git page when wired by
 	// the UI; nil in headless app-only tests.
 	OpenGitSettings func()
+	// ShowCommitInLog reveals and selects a commit hash in the Git Log UI when
+	// wired by Window; nil in app-only tests falls back to SelectCommit.
+	ShowCommitInLog func(string)
 	// Now is the clock (replaceable in tests).
 	Now func() time.Time
 	// startedAt anchors startup duration measurement (app.ready).
@@ -391,7 +394,7 @@ var quietReads = map[string]bool{
 // or the working tree. Ambiguous families (branch, tag, stash, remote, config,
 // worktree, submodule) are decided per invocation in commandWrites.
 var writeCommands = map[string]bool{
-	"add": true, "am": true, "apply": true, "checkout": true,
+	"add": true, "am": true, "apply": true, "bisect": true, "checkout": true,
 	"cherry-pick": true, "clean": true, "clone": true, "commit": true,
 	"fetch": true, "filter-branch": true, "gc": true, "init": true,
 	"merge": true, "mv": true, "pull": true, "push": true, "rebase": true,

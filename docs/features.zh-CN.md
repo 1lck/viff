@@ -49,7 +49,7 @@
   - 引用名称提示：悬停在提交的分支/标签区域或 `+N` 数字上，显示完整名称（包括折叠项）；长名称自动换行，列表保持紧凑。单击、右键和键盘选择仍按提交行处理。
   - 提交详情：文件列表和可滚动的完整提交信息，支持拖选、双击选词、`⌘A` 全选、`⌘C` 复制选区，右上角一键复制完整提交信息与右键复制；多选提交显示受影响文件的去重并集，点击文件可查看来源提交的 diff。
   - stash 行：未过滤的日志里，每条 stash 画在它所基于的提交正上方，带 `stash@{n}` 标签与方形节点；选中后详情显示 stash 相对 base 的改动，右键可 Apply、Apply with Index、Pop、转为分支、复制 stash 名称或修订号、Drop，与 Stash 页签一致，见 [0056](decisions/0056-log-stash-rows.md)。
-  - 提交右键菜单：复制修订号、复制提交信息、cherry-pick、revert、reset（Soft/Mixed/Hard/Keep）、将当前分支变基到此提交、交互式变基、撤销提交、检出、新建分支或标签、与工作树比较；选中两个提交可比较它们之间的文件。
+  - 提交右键菜单：复制修订号、复制提交信息、cherry-pick、revert、reset（Soft/Mixed/Hard/Keep）、将当前分支变基到此提交、交互式变基、从此处自动整理变基（`Autosquash`，自动将 `fixup!` / `squash!` 提交移至目标提交之后并预选合并动作；也可在提交右键直接将当前勾选或暂存更改提交为针对该提交的 `Fixup` / `Squash`）、开始或推进交互式 `git bisect` 二分排查（单选启动向导、双选直接对旧好新坏区间二分，配合顶部操作横幅 `Good / Bad / Skip / Reset` 与日志行 `正常 / 异常 / 首个异常` 胶囊定位回归提交，见 [0070](decisions/0070-interactive-bisect-and-autosquash.md)）、撤销提交、检出、新建分支或标签、与工作树比较；选中两个提交可比较它们之间的文件。
   - 直接编辑历史：修改提交信息、把提交 squash 进父提交、删除提交（drop），冲突时自动 abort 并保持分支不变。
   - 控制台显示所有执行过的 Git 命令及其输出，支持长行横向滚动；引用日志页签可以查看 reflog。
 - **分支弹窗**（⌥⇧`）：速搜、收藏、本地和远程分支的子菜单，可执行检出、新建、重命名、合并、rebase、比较、设置上游、推送、删除；“Show Changed Files”列出两个分支 tip 之间的文件，双击打开 diff。删除本地分支后，若存在对应的远端追踪分支（或同名 `origin` / 唯一同名远端分支），成功通知会同时提供「恢复」与「删除远程分支」动作，后者先打开确认对话框再执行远端删除，见 [0060](decisions/0060-branch-tree-search-remote-delete.md)。
@@ -136,7 +136,7 @@ VIFF_SHOTS=/some/dir go test -tags vivahead ./internal/ui/  # 同时把截图写
   - 历史查询需要访问仓库（网络或 `file://`），因此保留有界本地缓存（最多 8 个缓存文件、单文件最多 1,000 条记录）；离线且存在缓存时在日志栏显式标注「离线缓存（可能过期）」，此时看到的历史不是最新。支持对未跟踪文件右键添加 `svn:ignore` 属性（修改所在目录的版本化属性，随下次提交生效），其余 SVN 属性编辑与 `lock`/`unlock` 尚未实现，见 [0065](decisions/0065-repo-session-and-svn-offline-cache.md)。
   - 没有暂存区，提交改用显式的提交目标集；`Ahead` 恒为 0，「有远程更新」由工作副本 BASE 与仓库 HEAD 比较得出。
   - 提交是远程原子操作，没有本地提交；提交完成后无法在本地撤销，中断后须重新查询工作副本确认是否已提交，不自动重试。目录过期时 SVN 自身会拒绝提交，需要先 update。
-  - 不支持 rebase、stash、worktree、reflog、submodule；这些入口按能力位隐藏，而不是显示后报错。
+  - 不支持 rebase、bisect、stash、worktree、reflog、submodule；这些入口按能力位隐藏，而不是显示后报错。
   - 分支是目录约定加 `switch` 语义，不是轻量引用，所以「分支」操作的效果与 Git 不同。
   - 冲突解决后会在工作副本留下 `.mine` / `.r2` / `.r3` 辅助文件；Viff 已把它们从状态列表中过滤，但用户仍可能在文件系统里看到。
 - 远程仓库是只读观察模式：只能使用 key/agent 认证，不弹密码/口令；服务器需为 Linux/macOS 并安装 Git，不支持 Windows 的 OpenSSH 服务器；本机设置里的 Git 路径、签名、凭据助手与 SSH 命令对远程仓库不生效。fetch/pull/push、应用内编辑、冲突结果编辑、终端、外部打开、ripgrep、交互式 rebase 与 worktree/submodule 增删均不可用（worktree/submodule 面板可只读查看）；刷新依赖 5 秒轮询并每 30 秒补一次元数据刷新，未做连接复用。见 [0043](decisions/0043-remote-ssh-readonly.md)。

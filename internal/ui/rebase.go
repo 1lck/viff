@@ -7,6 +7,7 @@ import (
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 
+	vapp "viff/internal/app"
 	"viff/internal/domain"
 	"viff/internal/gitcli"
 	"viff/internal/i18n"
@@ -45,6 +46,10 @@ var rebaseActions = []struct {
 // openInteractiveRebase loads the commits from c to HEAD and opens the plan
 // editor, as IntelliJ's "Interactively Rebase from Here".
 func (w *Window) openInteractiveRebase(c domain.Commit) {
+	w.openInteractiveRebaseMode(c, false)
+}
+
+func (w *Window) openInteractiveRebaseMode(c domain.Commit, autosquash bool) {
 	if w.guardReadOnly() {
 		return
 	}
@@ -63,6 +68,9 @@ func (w *Window) openInteractiveRebase(c domain.Commit) {
 		for _, x := range list {
 			v.rows = append(v.rows, rebaseRow{c: x, action: gitcli.RebasePick, msg: text.NewEditor(x.Message)})
 			v.orig = append(v.orig, x.Hash)
+		}
+		if autosquash && !v.applyAutosquash() {
+			w.ws.Notify(vapp.NoticeInfo, w.t(i18n.FixupNoticeNothingMatches), "")
 		}
 		w.openRebaseDialog(v)
 	})
@@ -130,6 +138,63 @@ func (v *rebaseView) reset() {
 	}
 }
 
+func (v *rebaseView) autosquashRows() ([]rebaseRow, bool) {
+	commits := make([]gitcli.RebaseCommit, len(v.rows))
+	byHash := make(map[string]rebaseRow, len(v.rows))
+	for i, r := range v.rows {
+		commits[i] = r.c
+		byHash[r.c.Hash] = r
+	}
+	ordered, actions, changed := vapp.AutosquashOrder(commits)
+	if !changed {
+		return nil, false
+	}
+	cand := make([]rebaseRow, len(ordered))
+	for i, c := range ordered {
+		row := byHash[c.Hash]
+		if actions[i] != gitcli.RebasePick {
+			row.action = actions[i]
+		}
+		cand[i] = row
+	}
+	steps := make([]gitcli.RebaseStep, len(cand))
+	for i, r := range cand {
+		steps[i] = gitcli.RebaseStep{Action: r.action, Hash: r.c.Hash}
+		if r.action == gitcli.RebaseReword {
+			steps[i].Message = r.msg.String()
+		}
+	}
+	if gitcli.ValidateRebasePlan(steps) != nil {
+		for i, c := range ordered {
+			row := byHash[c.Hash]
+			row.action = actions[i]
+			cand[i] = row
+		}
+	}
+	differs := false
+	for i := range cand {
+		if cand[i].c.Hash != v.rows[i].c.Hash || cand[i].action != v.rows[i].action {
+			differs = true
+			break
+		}
+	}
+	return cand, differs
+}
+
+func (v *rebaseView) canAutosquash() bool {
+	_, ok := v.autosquashRows()
+	return ok
+}
+
+func (v *rebaseView) applyAutosquash() bool {
+	cand, ok := v.autosquashRows()
+	if !ok {
+		return false
+	}
+	copy(v.rows, cand)
+	return true
+}
+
 const rebaseRowH = float32(26)
 
 func (w *Window) openRebaseDialog(v *rebaseView) {
@@ -138,7 +203,7 @@ func (w *Window) openRebaseDialog(v *rebaseView) {
 	w.openDialog(&dialog{
 		title:    "Rebasing " + plural(len(v.rows), "Commit", "Commits") + " onto " + rebaseBaseTitle(v.base),
 		ok:       "Start Rebasing",
-		width:    760,
+		width:    780,
 		contentH: 34 + listH + 12 + 22 + 110 + 26,
 		textarea: idRebaseMessage,
 		shortcut: v.shortcut,
@@ -208,9 +273,17 @@ func (w *Window) paintRebaseToolbar(v *rebaseView, r ui.Rect) {
 		w.after(func() { v.move(1) })
 	}
 	x += actionSize + 10
-	if w.button(scRebaseActions.At(12), rect(x, r.Y+3, w.p.width("Reset", w.uiFont, regular)+20, 26), "Reset", btnBorderless, !v.changed()) {
+	resetW := w.p.width("Reset", w.uiFont, regular) + 20
+	if w.button(scRebaseActions.At(12), rect(x, r.Y+3, resetW, 26), "Reset", btnBorderless, !v.changed()) {
 		w.after(v.reset)
 	}
+	x += resetW + 4
+	autoLabel := w.t(i18n.FixupButtonAutosquash)
+	autoW := w.p.width(autoLabel, w.uiFont, regular) + 20
+	if w.button(idRebaseAutosquash, rect(x, r.Y+3, autoW, 26), autoLabel, btnBorderless, !v.canAutosquash()) {
+		w.after(func() { v.applyAutosquash() })
+	}
+	w.tip(idRebaseAutosquash, w.t(i18n.FixupTipAutosquash))
 }
 
 func (w *Window) paintRebaseList(v *rebaseView, r ui.Rect) {

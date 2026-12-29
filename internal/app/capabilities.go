@@ -112,5 +112,8 @@ func CapabilitiesOf(g Git) Capabilities {
 	if lh, ok := g.(vcs.LineHistoryReader); ok {
 		caps.LineHistory = lh
 	}
+	if bi, ok := g.(vcs.BisectWriter); ok {
+		caps.Bisect = bi
+	}
 	return caps
 }
