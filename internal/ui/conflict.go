@@ -265,7 +265,7 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 			simX += btnW + 8
 		}
 		cbSimW := w.buttonWidth(w.t(i18n.ConflictActionCopyBlock))
-		if maxAcceptX-cbSimW <= simX-4 && simX > 34 {
+		if simX+cbSimW > maxAcceptX && simX > 34 {
 			acceptExtraRows++
 		}
 	}
@@ -466,7 +466,7 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		// The block-level counterpart of Copy for AI, pinned to the right of the
 		// accept row when space permits and wrapped onto the next row otherwise.
 		cx := right(inner) - 8 - cbw
-		if cx <= rx+4 {
+		if cx < rx {
 			cx, _ = placeAccept(cbw)
 		}
 		if w.button(idConflictCopyBlock, rect(cx, acceptY, cbw, 26), cbLabel, btnBorderless, disabled) {

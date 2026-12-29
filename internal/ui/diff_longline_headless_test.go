@@ -53,21 +53,28 @@ func TestDiffLongSVGLineKeepsLabelTexturesBounded(t *testing.T) {
 			Kind:   domain.ChangeAdded,
 		}, true)
 		f.settleTab()
-		if err := f.s.Settle(60*time.Millisecond, time.Second); err != nil {
-			t.Fatalf("%s: paint failed for long SVG line: %v", mode, err)
-		}
-		assertBounded(mode + " initial")
-		if _, err := f.s.Image(); err != nil {
-			t.Fatalf("%s initial: render failed: %v", mode, err)
-		}
-
-		// Switch from default Visual SVG preview to XML Source diff and scroll all
-		// the way right: the tail must become painted and textures stay bounded.
 		tab := f.win.ed.cur()
 		if tab == nil {
 			t.Fatalf("%s: missing active diff tab", mode)
 		}
+		tab.source = false
+		tab.x = 0
+		diffHScrollPaint(t, f)
+		assertBounded(mode + " visual")
+		if _, err := f.s.Image(); err != nil {
+			t.Fatalf("%s visual: render failed: %v", mode, err)
+		}
+
+		// Switch from default Visual SVG preview to XML Source diff at x=0, then
+		// scroll all the way right: the tail must become painted and textures stay bounded.
 		tab.source = true
+		tab.x = 0
+		diffHScrollPaint(t, f)
+		assertBounded(mode + " source initial")
+		if _, err := f.s.Image(); err != nil {
+			t.Fatalf("%s source initial: render failed: %v", mode, err)
+		}
+
 		tab.x = 1e6
 		diffHScrollPaint(t, f)
 		assertBounded(mode + " scrolled right")
@@ -86,19 +93,27 @@ func TestDiffLongSVGLineKeepsLabelTexturesBounded(t *testing.T) {
 		}
 	}
 
-	// File edit mode must also slice long lines to the viewport.
+	// Read-only file view (both Visual SVG preview and XML Source) and file edit
+	// mode must also slice long lines to the viewport.
 	f.win.openRepoFile("assets/icon.svg", true)
 	f.settleTab()
 	if err := f.s.Settle(60*time.Millisecond, time.Second); err != nil {
 		t.Fatalf("file view paint failed for long SVG line: %v", err)
 	}
-	assertBounded("file view")
+	assertBounded("file view visual")
 	if _, err := f.s.Image(); err != nil {
-		t.Fatalf("file view: render failed: %v", err)
+		t.Fatalf("file view visual: render failed: %v", err)
 	}
 	tab := f.win.ed.cur()
 	if tab == nil {
 		t.Fatal("missing active file view tab")
+	}
+	tab.source = true
+	tab.x = 0
+	diffHScrollPaint(t, f)
+	assertBounded("file view source")
+	if _, err := f.s.Image(); err != nil {
+		t.Fatalf("file view source: render failed: %v", err)
 	}
 	f.win.enterEdit(tab)
 	if err := f.s.Settle(60*time.Millisecond, time.Second); err != nil {

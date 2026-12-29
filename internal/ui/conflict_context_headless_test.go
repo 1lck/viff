@@ -186,3 +186,108 @@ func TestConflictViewerCopyForAIDisabledWithoutText(t *testing.T) {
 		t.Fatalf("a disabled button copied %d texts", len(*copied))
 	}
 }
+
+// TestConflictViewerCopyBlockWrapStaysWithinBanner sweeps the window width
+// across the exact threshold where Copy This Block wraps onto an extra accept
+// row, asserting that banner height estimation and paint placement never
+// disagree (no overlap with Auto-Resolve and no overflow into the 3-way pane
+// header).
+func TestConflictViewerCopyBlockWrapStaysWithinBanner(t *testing.T) {
+	f := newUIFixture(t)
+	uiMergeConflict(t, f, "conflict.txt", "base\n", "ours\n", "theirs\n")
+	f.start(1600, 800)
+	copied := copySeam(f)
+	f.win.openRepo(f.dir)
+	f.settle()
+	uiWaitConflicts(t, f)
+	f.settle()
+	f.click("conflict.txt")
+	f.settleTab()
+
+	findResultHeaderY := func(minY float32) float32 {
+		t.Helper()
+		for _, txt := range f.s.Snapshot().Texts {
+			if strings.HasPrefix(txt.Value, "Result (") && txt.Bounds.Y >= minY-40 {
+				return txt.Bounds.Y
+			}
+		}
+		t.Fatalf("Result pane title missing:\n%s", strings.Join(f.s.Texts(), " | "))
+		return 0
+	}
+	assertBannerBounds := func(width int) (wrapped bool) {
+		t.Helper()
+		cb, ok := f.s.Hit("Copy This Block")
+		if !ok || cb.Disabled {
+			t.Fatalf("width=%d: Copy This Block hit = %+v (ok=%v)", width, cb, ok)
+		}
+		ours, ok := paintedHit(f, "Accept Ours")
+		if !ok {
+			t.Fatalf("width=%d: Accept Ours missing", width)
+		}
+		auto, ok := paintedHit(f, "Auto-Resolve")
+		if !ok {
+			t.Fatalf("width=%d: Auto-Resolve missing", width)
+		}
+		headerY := findResultHeaderY(cb.Bounds.Y)
+		if cb.Bounds.Y+cb.Bounds.Height > headerY {
+			t.Fatalf("width=%d: Copy This Block bottom %v overflows into pane header Y=%v", width, cb.Bounds.Y+cb.Bounds.Height, headerY)
+		}
+		if cb.Bounds.Y == auto.Bounds.Y {
+			if cb.Bounds.X < auto.Bounds.X+auto.Bounds.Width+7.5 {
+				t.Fatalf("width=%d: Copy This Block X=%v overlaps or crowds Auto-Resolve right=%v", width, cb.Bounds.X, auto.Bounds.X+auto.Bounds.Width)
+			}
+		} else if cb.Bounds.Y < auto.Bounds.Y+auto.Bounds.Height {
+			t.Fatalf("width=%d: wrapped Copy This Block Y=%v overlaps Auto-Resolve bottom=%v", width, cb.Bounds.Y, auto.Bounds.Y+auto.Bounds.Height)
+		}
+		return cb.Bounds.Y > ours.Bounds.Y
+	}
+
+	if assertBannerBounds(1600) {
+		t.Fatal("expected Copy This Block on the primary accept row at 1600px")
+	}
+
+	// Binary-search the exact 1px boundary between 1600 (unwrapped) and 1280
+	// (Copy This Block wrapped onto row 2), then sweep every 1px step across
+	// [wrapW-8, wrapW+8] to cover the entire wrap transition band.
+	lo, hi := 1280, 1600
+	if err := f.s.Resize(lo, 800); err != nil {
+		t.Fatalf("resize %d: %v", lo, err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if !assertBannerBounds(lo) {
+		t.Fatalf("expected Copy This Block to wrap at %dpx", lo)
+	}
+	for hi-lo > 1 {
+		mid := (lo + hi) / 2
+		if err := f.s.Resize(mid, 800); err != nil {
+			t.Fatalf("resize %d: %v", mid, err)
+		}
+		f.s.Settle(40*time.Millisecond, time.Second)
+		if assertBannerBounds(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	for w := lo - 8; w <= hi+8; w++ {
+		if err := f.s.Resize(w, 800); err != nil {
+			t.Fatalf("resize %d: %v", w, err)
+		}
+		f.s.Settle(40*time.Millisecond, time.Second)
+		assertBannerBounds(w)
+	}
+
+	// Also verify narrow 960px window layout and clickability while wrapped.
+	if err := f.s.Resize(960, 760); err != nil {
+		t.Fatalf("resize 960: %v", err)
+	}
+	f.s.Settle(40*time.Millisecond, time.Second)
+	if !assertBannerBounds(960) {
+		t.Fatal("expected Copy This Block to stay wrapped at 960px")
+	}
+	f.click("Copy This Block")
+	if len(*copied) != 1 || !strings.Contains((*copied)[0], "includes block 1 only") {
+		t.Fatalf("wrapped Copy This Block copied %d texts", len(*copied))
+	}
+	f.assertIdle()
+}
