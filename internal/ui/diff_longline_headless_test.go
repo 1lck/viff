@@ -61,11 +61,13 @@ func TestDiffLongSVGLineKeepsLabelTexturesBounded(t *testing.T) {
 			t.Fatalf("%s initial: render failed: %v", mode, err)
 		}
 
-		// Scroll all the way right: the tail must become painted and textures stay bounded.
+		// Switch from default Visual SVG preview to XML Source diff and scroll all
+		// the way right: the tail must become painted and textures stay bounded.
 		tab := f.win.ed.cur()
 		if tab == nil {
 			t.Fatalf("%s: missing active diff tab", mode)
 		}
+		tab.source = true
 		tab.x = 1e6
 		diffHScrollPaint(t, f)
 		assertBounded(mode + " scrolled right")

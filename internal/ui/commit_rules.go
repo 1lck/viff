@@ -92,15 +92,6 @@ func (w *Window) promptRulesItems() []item {
 		// rules stay in the list, so the way back is not lost.
 		item{title: w.t(i18n.WorkspaceAIRulesRestore), icon: icons.Revert, disabled: !hasBuiltin || sel.Builtin, run: func() { w.selectPromptRule(builtin.ID) }},
 		sep(),
-		// A real switch, not a checked row: it is a setting of this button, and
-		// the user who wants it off is already looking at this menu. Flipping it
-		// keeps the menu open so it reads as a control rather than a command.
-		item{
-			title:       w.t(i18n.WorkspaceAIConfirmToggle),
-			switchOn:    w.confirmAIGenerate(),
-			switchOnSet: func(on bool) { w.setAIConfirm(on) },
-		},
-		sep(),
 		item{title: w.t(i18n.AISpotCheckMenu), icon: icons.Problems, disabled: w.cm.spotBusy, run: w.startAISpotCheck},
 	)
 	if rs := w.repo(); rs != nil && w.ws.Caps.SeparatePush {
@@ -111,6 +102,17 @@ func (w *Window) promptRulesItems() []item {
 			run:      func() { w.openPRDescriptionDialog(rs.CurrentBranch()) },
 		})
 	}
+	items = append(items,
+		sep(),
+		// A real switch, not a checked row: it is a setting of this button, and
+		// the user who wants it off is already looking at this menu. Flipping it
+		// keeps the menu open so it reads as a control rather than a command.
+		item{
+			title:       w.t(i18n.WorkspaceAIConfirmToggle),
+			switchOn:    w.confirmAIGenerate(),
+			switchOnSet: func(on bool) { w.setAIConfirm(on) },
+		},
+	)
 	return items
 }
 
