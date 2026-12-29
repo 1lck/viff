@@ -77,7 +77,7 @@ func (w *Window) conflictEditable(t *diffTab) bool {
 	if t == nil || t.res == nil || t.res.Conflict == nil {
 		return false
 	}
-	return w.ws.Caps.Conflicts != nil && !w.readOnly() && conflictEditableContent(t.res.Conflict)
+	return w.ws.Caps.Conflicts != nil && !w.readOnly() && !w.isSSH() && conflictEditableContent(t.res.Conflict)
 }
 
 // syncConflictEdit creates or refreshes the Result buffer after a load. A dirty

@@ -77,3 +77,4 @@
 | [0071](0071-compare-clipboard-moved-blocks-and-3way-conflict.md) | 与剪贴板 / 任意双文件对比、有界移动代码块高亮与三方冲突 Base 词级差异及自动合并 |
 | [0072](0072-image-diff-modes-and-svg-webp.md) | 图像对比四模式与有界离线 SVG / WebP 预览 |
 | [0073](0073-ai-pr-description-and-spot-check.md) | AI 分支 PR 描述生成与提交前变更自检（Spot Check） |
+| [0074](0074-ssh-remote-terminal-and-session-writes.md) | SSH 远程仓库的内置终端直连、Unix ControlMaster 连接复用与会话级写入解锁 |

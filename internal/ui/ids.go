@@ -104,6 +104,9 @@ var (
 	idCmBisectGood      = tree.ID(fCommit, "bisect-good")
 	idCmBisectBad       = tree.ID(fCommit, "bisect-bad")
 	idCmBisectSkip      = tree.ID(fCommit, "bisect-skip")
+	idCmRemoteUnlock    = tree.ID(fCommit, "remote-unlock")
+	idCmRemoteLock      = tree.ID(fCommit, "remote-lock")
+	idCmRemoteTerm      = tree.ID(fCommit, "remote-terminal")
 	idCmEmptyCommit     = tree.ID(fCommit, "empty")
 
 	// Editor and diff.

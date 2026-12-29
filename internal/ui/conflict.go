@@ -342,7 +342,7 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 		w.tip(idConflictRevert, w.t(i18n.ConflictTipRevert))
 		bx += rw + 8
 	}
-	if w.button(idConflictOpen, rect(bx, by, ow, 26), w.t(i18n.ConflictActionOpenEditor), btnNormal, w.readOnly() || !cv.Current.Content.Exists) {
+	if w.button(idConflictOpen, rect(bx, by, ow, 26), w.t(i18n.ConflictActionOpenEditor), btnNormal, w.readOnly() || w.isSSH() || !cv.Current.Content.Exists) {
 		p := t.src.Path
 		line := 0
 		if t.conflictBlock < len(blocks) && len(blocks) > 0 {

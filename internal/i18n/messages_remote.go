@@ -25,16 +25,29 @@ const (
 	RemoteDialogInvalidHost     = Key("remote.dialog.invalidHost")
 	RemoteDialogInvalidPath     = Key("remote.dialog.invalidPath")
 
-	ChromeMenuOpenRemote    = Key("chrome.menu.openRemote")
-	WelcomeOpenRemote       = Key("welcome.openRemote")
-	ChromeStatusReadOnly    = Key("chrome.status.readOnlyRemote")
-	ChromeTipReadOnlyRemote = Key("chrome.tip.readOnlyRemote")
+	ChromeMenuOpenRemote       = Key("chrome.menu.openRemote")
+	WelcomeOpenRemote          = Key("welcome.openRemote")
+	ChromeStatusReadOnly       = Key("chrome.status.readOnlyRemote")
+	ChromeTipReadOnlyRemote    = Key("chrome.tip.readOnlyRemote")
+	ChromeStatusRemoteWritable = Key("chrome.status.writableRemote")
+	ChromeTipRemoteWritable    = Key("chrome.tip.writableRemote")
 
-	WorkspaceBannerRemoteTitle = Key("workspace.banner.remoteTitle")
-	WorkspaceBannerRemoteBody  = Key("workspace.banner.remoteBody")
-	WorkspaceTipReadOnly       = Key("workspace.tip.readOnlyRemote")
-	WorkspaceRemoteCommitHint  = Key("workspace.remote.commitHint")
-	WorkspaceRemoteCommitBody  = Key("workspace.remote.commitBody")
+	WorkspaceBannerRemoteTitle         = Key("workspace.banner.remoteTitle")
+	WorkspaceBannerRemoteBody          = Key("workspace.banner.remoteBody")
+	WorkspaceBannerRemoteWritableTitle = Key("workspace.banner.remoteWritableTitle")
+	WorkspaceBannerRemoteWritableBody  = Key("workspace.banner.remoteWritableBody")
+	WorkspaceTipReadOnly               = Key("workspace.tip.readOnlyRemote")
+	WorkspaceRemoteCommitHint          = Key("workspace.remote.commitHint")
+	WorkspaceRemoteCommitBody          = Key("workspace.remote.commitBody")
+
+	RemoteUnlockButton      = Key("remote.unlock.button")
+	RemoteLockButton        = Key("remote.lock.button")
+	RemoteTerminalButton    = Key("remote.terminal.button")
+	RemoteUnlockDialogTitle = Key("remote.unlock.dialogTitle")
+	RemoteUnlockDialogBody  = Key("remote.unlock.dialogBody")
+	RemoteUnlockConfirm     = Key("remote.unlock.confirm")
+	RemoteNoticeUnlocked    = Key("remote.notice.unlocked")
+	RemoteNoticeLocked      = Key("remote.notice.locked")
 )
 
 func init() {
@@ -60,16 +73,29 @@ func init() {
 		RemoteDialogInvalidHost:     "Enter a host such as dev or me@host:2222.",
 		RemoteDialogInvalidPath:     "Enter an absolute path on the server, such as /srv/app.",
 
-		ChromeMenuOpenRemote:    "Open Remote Repository…",
-		WelcomeOpenRemote:       "Open Remote",
-		ChromeStatusReadOnly:    "SSH · read-only",
-		ChromeTipReadOnlyRemote: "Only viewing is available for a repository opened over SSH.\nChanges are made on the server.",
+		ChromeMenuOpenRemote:       "Open Remote Repository…",
+		WelcomeOpenRemote:          "Open Remote",
+		ChromeStatusReadOnly:       "SSH · read-only",
+		ChromeTipReadOnlyRemote:    "Only viewing is available for a repository opened over SSH.\nClick to enable session-scoped Git writes.",
+		ChromeStatusRemoteWritable: "SSH · writable",
+		ChromeTipRemoteWritable:    "Session-scoped Git writes are enabled over SSH.\nClick to lock back to read-only.",
 
-		WorkspaceBannerRemoteTitle: "Remote repository (read-only)",
-		WorkspaceBannerRemoteBody:  "Git runs on %s. Editing, staging and pushing are disabled in this version; use the server or another terminal.",
-		WorkspaceTipReadOnly:       "Not available for a read-only remote repository.",
-		WorkspaceRemoteCommitHint:  "This repository is open read-only.",
-		WorkspaceRemoteCommitBody:  "Viff shows the server's Git state but does not change it. Use the server or another terminal to edit and commit.",
+		WorkspaceBannerRemoteTitle:         "Remote repository (read-only)",
+		WorkspaceBannerRemoteBody:          "Git runs on %s. Enable session writes to stage, commit, fetch, pull and push, or open an SSH terminal.",
+		WorkspaceBannerRemoteWritableTitle: "Remote writes enabled (this session)",
+		WorkspaceBannerRemoteWritableBody:  "Git write commands run on %s. Re-locks automatically when you switch or close this repository.",
+		WorkspaceTipReadOnly:               "Not available for a read-only remote repository.",
+		WorkspaceRemoteCommitHint:          "This repository is open read-only.",
+		WorkspaceRemoteCommitBody:          "Viff shows the server's Git state without changing it. Click Enable Writes… above to stage and commit for this session, or open an SSH terminal.",
+
+		RemoteUnlockButton:      "Enable Writes…",
+		RemoteLockButton:        "Lock Read-Only",
+		RemoteTerminalButton:    "SSH Terminal",
+		RemoteUnlockDialogTitle: "Enable Remote Git Writes",
+		RemoteUnlockDialogBody:  "Allow staging, committing, branch/tag updates, stash, fetch, pull and push on %s for this session?\n\nCommands execute directly on the remote server via SSH. Closing or switching repositories automatically locks it back to read-only. Local-disk features (in-app file/conflict editor, local Shelf, worktrees and submodules) stay disabled.",
+		RemoteUnlockConfirm:     "Enable Writes",
+		RemoteNoticeUnlocked:    "Remote Git writes enabled for this session",
+		RemoteNoticeLocked:      "Remote repository locked back to read-only",
 	})
 	register(ZHCN, map[Key]string{
 		AppNoticeRemoteRefreshFailed: "无法刷新远程仓库",
@@ -93,15 +119,28 @@ func init() {
 		RemoteDialogInvalidHost:     "请输入主机，例如 dev 或 me@host:2222。",
 		RemoteDialogInvalidPath:     "请输入服务器上的绝对路径，例如 /srv/app。",
 
-		ChromeMenuOpenRemote:    "打开远程仓库…",
-		WelcomeOpenRemote:       "打开远程",
-		ChromeStatusReadOnly:    "SSH · 只读",
-		ChromeTipReadOnlyRemote: "通过 SSH 打开的仓库在当前版本只能查看。\n修改请在服务器上或其他终端里进行。",
+		ChromeMenuOpenRemote:       "打开远程仓库…",
+		WelcomeOpenRemote:          "打开远程",
+		ChromeStatusReadOnly:       "SSH · 只读",
+		ChromeTipReadOnlyRemote:    "通过 SSH 打开的仓库默认只读查看。\n点击可在当前会话中启用远程 Git 写入。",
+		ChromeStatusRemoteWritable: "SSH · 可写",
+		ChromeTipRemoteWritable:    "当前会话已启用 SSH 远程 Git 写入。\n点击可恢复为只读模式。",
 
-		WorkspaceBannerRemoteTitle: "远程仓库（只读）",
-		WorkspaceBannerRemoteBody:  "Git 在 %s 上执行。当前版本禁用编辑、暂存和推送；请使用服务器上的终端或其他工具。",
-		WorkspaceTipReadOnly:       "只读远程仓库不支持此操作。",
-		WorkspaceRemoteCommitHint:  "此仓库以只读方式打开。",
-		WorkspaceRemoteCommitBody:  "Viff 只显示服务器上的 Git 状态，不会修改它。编辑和提交请在服务器上或其他终端里完成。",
+		WorkspaceBannerRemoteTitle:         "远程仓库（只读）",
+		WorkspaceBannerRemoteBody:          "Git 在 %s 上执行。可在当前会话中启用远程写入以暂存、提交、抓取、拉取与推送，或直接打开 SSH 终端。",
+		WorkspaceBannerRemoteWritableTitle: "已启用远程写入（仅当前会话）",
+		WorkspaceBannerRemoteWritableBody:  "Git 写操作将在 %s 上执行；切换或关闭此仓库后会自动恢复只读。",
+		WorkspaceTipReadOnly:               "只读远程仓库不支持此操作。",
+		WorkspaceRemoteCommitHint:          "此仓库当前处于只读模式。",
+		WorkspaceRemoteCommitBody:          "Viff 当前仅展示服务器上的 Git 状态。可点击上方「启用远程写入…」在当前会话中暂存与提交，或打开 SSH 终端。",
+
+		RemoteUnlockButton:      "启用远程写入…",
+		RemoteLockButton:        "恢复只读",
+		RemoteTerminalButton:    "SSH 终端",
+		RemoteUnlockDialogTitle: "启用远程 Git 写入",
+		RemoteUnlockDialogBody:  "是否在当前会话中允许在 %s 上执行暂存、提交、分支/标签更新、储藏、抓取、拉取与推送？\n\nGit 命令将通过 SSH 直接在远程服务器上执行；关闭或切换仓库后会自动恢复为只读模式。依赖本机磁盘的功能（应用内文件/冲突编辑器、本地暂存架、工作树与子模块）仍保持禁用。",
+		RemoteUnlockConfirm:     "启用远程写入",
+		RemoteNoticeUnlocked:    "当前会话已启用远程 Git 写入",
+		RemoteNoticeLocked:      "远程仓库已恢复为只读模式",
 	})
 }

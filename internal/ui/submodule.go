@@ -89,8 +89,9 @@ func (w *Window) openSubmodules() {
 		title: w.t(i18n.SubmoduleTitle), ok: w.t(i18n.CommonClose), noCancel: true, width: 940,
 		body: func(f *form) {
 			f.custom(34, func(r ui.Rect) {
+				subRO := w.readOnly() || w.isSSH()
 				bw := w.buttonWidth("Add Submodule…")
-				if w.button(idSubmoduleAdd, rect(r.X, r.Y+3, bw, 28), "Add Submodule…", btnNormal, w.readOnly()) {
+				if w.button(idSubmoduleAdd, rect(r.X, r.Y+3, bw, 28), "Add Submodule…", btnNormal, subRO) {
 					w.after(func() {
 						w.dialog = nil
 						w.openSubmoduleAdd()
@@ -98,11 +99,11 @@ func (w *Window) openSubmodules() {
 				}
 				empty := loading || len(subs) == 0
 				x := r.X + bw + 12
-				if w.button(idSubmoduleUpdateAll, rect(x, r.Y+3, 110, 28), "Update All", btnNormal, empty || w.readOnly()) {
+				if w.button(idSubmoduleUpdateAll, rect(x, r.Y+3, 110, 28), "Update All", btnNormal, empty || subRO) {
 					w.after(func() { w.ws.UpdateSubmodule("", true, func(error) { reload() }) })
 				}
 				x += 118
-				if w.button(idSubmoduleSyncAll, rect(x, r.Y+3, 100, 28), "Sync All", btnNormal, empty || w.readOnly()) {
+				if w.button(idSubmoduleSyncAll, rect(x, r.Y+3, 100, 28), "Sync All", btnNormal, empty || subRO) {
 					w.after(func() { w.ws.SyncSubmodules("", func(error) { reload() }) })
 				}
 			})
@@ -198,7 +199,8 @@ func (w *Window) paintSubmoduleRow(r ui.Rect, i int, sm domain.Submodule, direct
 		}
 		x += widths[j] + 6
 	}
-	action(0, !w.readOnly(), func() {
+	subRO := w.readOnly() || w.isSSH()
+	action(0, !subRO, func() {
 		w.after(func() {
 			w.ws.UpdateSubmodule(sm.Path, true, func(err error) {
 				if err == nil {
@@ -207,7 +209,7 @@ func (w *Window) paintSubmoduleRow(r ui.Rect, i int, sm domain.Submodule, direct
 			})
 		})
 	})
-	action(1, !w.readOnly(), func() {
+	action(1, !subRO, func() {
 		w.after(func() {
 			w.ws.SyncSubmodules(sm.Path, func(err error) {
 				if err == nil {
@@ -222,10 +224,10 @@ func (w *Window) paintSubmoduleRow(r ui.Rect, i int, sm domain.Submodule, direct
 			w.openSubmodule(sm.Path)
 		})
 	})
-	action(3, !w.readOnly() && sm.Initialized() && manageable, func() {
+	action(3, !subRO && sm.Initialized() && manageable, func() {
 		w.after(func() { w.startSubmoduleAction(sm, submoduleDeinit) })
 	})
-	action(4, !w.readOnly() && manageable, func() {
+	action(4, !subRO && manageable, func() {
 		w.after(func() { w.startSubmoduleAction(sm, submoduleRemove) })
 	})
 }

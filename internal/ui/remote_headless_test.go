@@ -140,3 +140,127 @@ func TestRemoteRepositoryReadOnly(t *testing.T) {
 	}
 	f.assertIdle()
 }
+
+func TestRemoteRepositorySessionWritesAndTerminalLaunch(t *testing.T) {
+	f := newUIFixture(t)
+	f.start(1440, 900)
+	tr := &uiLocalSSH{dir: f.dir, env: f.env}
+	runner := &gitcli.Runner{Env: f.env, SSH: tr}
+	f.ws.Git = runner
+	f.ws.Caps = vapp.CapabilitiesOf(runner)
+	root, err := sshpath.URLOf("ssh://test@example:2222/", f.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.win.openRepo(root)
+	f.settle()
+
+	// 1. Built-in TerminalLaunch routes to ssh -t at the remote repository path even while read-only.
+	launch := f.ws.TerminalLaunch()
+	if base := strings.TrimSuffix(strings.ToLower(filepath.Base(launch.Shell)), ".exe"); base != "ssh" || len(launch.Args) < 4 || launch.Args[0] != "-t" {
+		t.Fatalf("unexpected SSH TerminalLaunch: %+v", launch)
+	}
+	if !f.s.HasText("Enable Writes…") || !f.s.HasText("SSH Terminal") {
+		t.Fatalf("remote banner missing unlock/terminal buttons, texts=%v", f.s.Texts())
+	}
+
+	// 2. Unlock remote Git writes for this session via the confirmation dialog.
+	hit, ok := findHitByID(f.s.Snapshot().Hits, idCmRemoteUnlock)
+	if !ok {
+		t.Fatal("missing idCmRemoteUnlock button")
+	}
+	if err := f.s.Click(hit.Bounds.X+hit.Bounds.Width/2, hit.Bounds.Y+hit.Bounds.Height/2); err != nil {
+		t.Fatalf("click unlock: %v", err)
+	}
+	f.s.Settle(30*time.Millisecond, 2*time.Second)
+	if f.win.dialog == nil || !f.s.HasText("Enable Remote Git Writes") {
+		t.Fatalf("expected Enable Remote Git Writes confirmation dialog, texts=%v", f.s.Texts())
+	}
+	okHit, ok := findHitByID(f.s.Snapshot().Hits, idDialogOK)
+	if !ok {
+		t.Fatal("missing idDialogOK in unlock confirmation")
+	}
+	if err := f.s.Click(okHit.Bounds.X+okHit.Bounds.Width/2, okHit.Bounds.Y+okHit.Bounds.Height/2); err != nil {
+		t.Fatalf("confirm unlock: %v", err)
+	}
+	f.settle()
+
+	if f.win.readOnly() || !f.ws.RemoteWritesUnlocked() {
+		t.Fatal("expected remote writes unlocked after confirmation")
+	}
+	if !f.s.HasText("SSH · writable") || !f.s.HasText("Lock Read-Only") {
+		t.Fatalf("expected writable status badge and Lock Read-Only button, texts=%v", f.s.Texts())
+	}
+	if f.s.HasText("Shelf") {
+		t.Fatal("local-disk Shelf tab should remain hidden on SSH repositories even when Git writes are unlocked")
+	}
+
+	// Local-disk in-app file editor must stay disabled even when Git writes are unlocked.
+	f.win.openFileView("README.md", "", false)
+	f.settleTab()
+	if f.win.canEdit(f.win.ed.cur()) {
+		t.Fatal("local-disk file editor should remain disabled on SSH repositories")
+	}
+
+	// 3. Stage All and commit over the unlocked SSH transport!
+	stageHit, ok := findHitByID(f.s.Snapshot().Hits, idCmStage)
+	if !ok {
+		t.Fatal("missing idCmStage button")
+	}
+	if err := f.s.Click(stageHit.Bounds.X+stageHit.Bounds.Width/2, stageHit.Bounds.Y+stageHit.Bounds.Height/2); err != nil {
+		t.Fatalf("click stage all: %v", err)
+	}
+	f.settle()
+
+	setText(f.win.cm.msg, "feat(remote): commit over unlocked ssh session")
+	f.win.Invalidate()
+	f.s.Settle(20*time.Millisecond, time.Second)
+	cmHit, ok := findHitByID(f.s.Snapshot().Hits, idCmCommit)
+	if !ok {
+		t.Fatal("missing idCmCommit button")
+	}
+	if err := f.s.Click(cmHit.Bounds.X+cmHit.Bounds.Width/2, cmHit.Bounds.Y+cmHit.Bounds.Height/2); err != nil {
+		t.Fatalf("click commit: %v", err)
+	}
+	f.settle()
+	if got := strings.TrimSpace(f.git("log", "-1", "--format=%s")); got != "feat(remote): commit over unlocked ssh session" {
+		t.Fatalf("remote HEAD subject = %q", got)
+	}
+
+	// 4. Verify zh-CN & narrow 200px Commit dock layout, then lock back to read-only.
+	f.ws.Settings.Language = "zh-CN"
+	f.win.applyLanguage()
+	f.ws.Settings.LeftPanelWidth = 200
+	f.win.Invalidate()
+	f.s.Settle(30*time.Millisecond, time.Second)
+	if !f.s.HasText("SSH · 可写") || !f.s.HasText("恢复只读") {
+		t.Fatalf("expected zh-CN writable labels, texts=%v", f.s.Texts())
+	}
+	lockHit, ok := findHitByID(f.s.Snapshot().Hits, idCmRemoteLock)
+	if !ok {
+		t.Fatal("missing idCmRemoteLock at 200px")
+	}
+	if err := f.s.Click(lockHit.Bounds.X+lockHit.Bounds.Width/2, lockHit.Bounds.Y+lockHit.Bounds.Height/2); err != nil {
+		t.Fatalf("click lock: %v", err)
+	}
+	f.s.Settle(30*time.Millisecond, time.Second)
+	if !f.win.readOnly() || !f.s.HasText("SSH · 只读") {
+		t.Fatalf("expected repository locked back to read-only, texts=%v", f.s.Texts())
+	}
+
+	// 5. Unlocking again and reopening/switching repositories automatically resets to read-only.
+	f.ws.SetRemoteWrites(true)
+	if f.win.readOnly() {
+		t.Fatal("expected unlocked before reopen")
+	}
+	f.ws.Settings.Language = "en"
+	f.win.applyLanguage()
+	f.ws.Settings.LeftPanelWidth = 340
+	f.win.openRepo(root)
+	f.settle()
+	if !f.win.readOnly() || f.ws.RemoteWritesUnlocked() {
+		t.Fatal("reopening SSH repository did not reset session write unlock back to read-only")
+	}
+
+	f.assertIdle()
+}

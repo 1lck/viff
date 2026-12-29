@@ -23,6 +23,7 @@ import (
 	"viff/internal/gitcli"
 	"viff/internal/i18n"
 	"viff/internal/observability"
+	"viff/internal/sshpath"
 	"viff/internal/storage"
 	"viff/internal/vcs"
 )
@@ -333,6 +334,7 @@ func (w *Workspace) Dispose() {
 	for _, task := range w.Tasks {
 		w.CancelTask(task.ID)
 	}
+	w.closeAllSSH()
 	w.cancel()
 	w.cancelAllAskpass()
 	w.DismissUpdate()
@@ -712,11 +714,77 @@ func (w *Workspace) NotifyError(title string, err error) {
 	w.notify(NoticeError, title, w.ErrorText(err), gitcli.CodeOf(err), actions...)
 }
 
-// ReadOnly reports whether the active repository is opened over SSH and
-// therefore accepts no writes in this version. The interface uses it to hide
-// write actions instead of showing them and failing afterwards.
+type remoteWriteController interface {
+	SetRemoteWritesAllowed(root string, allowed bool)
+}
+
+type sshConnectionCloser interface {
+	CloseSSH(root string)
+	CloseAllSSH()
+}
+
+// ReadOnly reports whether the active repository is opened over SSH without
+// session write unlock. The interface uses it to hide write actions by default.
 func (w *Workspace) ReadOnly() bool {
-	return w.Repo != nil && w.Repo.Repo.IsSSH()
+	return w.Repo != nil && w.Repo.Repo.IsSSH() && !w.Repo.RemoteWritesUnlocked
+}
+
+// RemoteWritesUnlocked reports whether the active SSH repository currently has
+// session-scoped Git writes enabled.
+func (w *Workspace) RemoteWritesUnlocked() bool {
+	return w.Repo != nil && w.Repo.Repo.IsSSH() && w.Repo.RemoteWritesUnlocked
+}
+
+// SetRemoteWrites unlocks or re-locks session-scoped Git writes for the active
+// SSH repository. Re-locking while a write task is still running is refused.
+func (w *Workspace) SetRemoteWrites(unlocked bool) bool {
+	if w.Repo == nil || !w.Repo.Repo.IsSSH() {
+		return false
+	}
+	if !unlocked && w.Busy() {
+		return false
+	}
+	w.Repo.RemoteWritesUnlocked = unlocked
+	if ctl, ok := w.Git.(remoteWriteController); ok {
+		ctl.SetRemoteWritesAllowed(w.Repo.Repo.Root, unlocked)
+	}
+	if w.invalidate != nil {
+		w.invalidate()
+	}
+	return true
+}
+
+func (w *Workspace) eachBackend(fn func(Git)) {
+	if w.Git != nil {
+		fn(w.Git)
+	}
+	for _, t := range w.backends {
+		if t.backend != nil && t.backend != w.Git {
+			fn(t.backend)
+		}
+	}
+}
+
+func (w *Workspace) closeRemoteSession(root string) {
+	if !sshpath.Is(root) {
+		return
+	}
+	w.eachBackend(func(b Git) {
+		if ctl, ok := b.(remoteWriteController); ok {
+			ctl.SetRemoteWritesAllowed(root, false)
+		}
+		if closer, ok := b.(sshConnectionCloser); ok {
+			closer.CloseSSH(root)
+		}
+	})
+}
+
+func (w *Workspace) closeAllSSH() {
+	w.eachBackend(func(b Git) {
+		if closer, ok := b.(sshConnectionCloser); ok {
+			closer.CloseAllSSH()
+		}
+	})
 }
 
 // ErrorText is the message of an error suitable for the UI, with a hint for

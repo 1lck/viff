@@ -663,7 +663,7 @@ func (w *Window) filesMenu(row fileRow) []item {
 	items := []item{
 		{title: w.t(i18n.WorkspaceMenuOpen), icon: icons.OpenNewTab, run: func() { w.openRepoFile(row.path, true) }},
 	}
-	if !w.readOnly() {
+	if !w.readOnly() && !w.isSSH() {
 		items = append(items, item{title: w.t(i18n.WorkspaceMenuOpenInEditor), icon: icons.Edit, shortcut: "F4", run: func() { w.openExternal(row.path, 0) }})
 	}
 	items = append(items,
@@ -687,7 +687,7 @@ func (w *Window) filesMenu(row fileRow) []item {
 		item{title: w.t(i18n.WorkspaceActionCopyPath), icon: icons.Copy, shortcut: "⇧⌘C", run: func() { w.copyText(full) }},
 		item{title: w.t(i18n.WorkspaceActionCopyRelativePath), run: func() { w.copyText(row.path) }},
 	)
-	if !w.readOnly() {
+	if !w.readOnly() && !w.isSSH() {
 		items = append(items, item{title: w.t(i18n.WorkspaceMenuRevealInFinder), icon: icons.Folder, run: func() { revealPath(full) }})
 	}
 	return items

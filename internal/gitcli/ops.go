@@ -40,7 +40,7 @@ const (
 )
 
 func (r *Runner) write(ctx context.Context, repo domain.Repo, args ...string) error {
-	if err := readOnlyRemote(repo, "write"); err != nil {
+	if err := r.checkRemoteWrite(repo, "write"); err != nil {
 		return err
 	}
 	_, err := r.Run(ctx, repo.Root, args...)
@@ -83,10 +83,33 @@ func (r *Runner) Revert(ctx context.Context, repo domain.Repo, paths []string) e
 	return r.writePaths(ctx, repo, []string{"restore", "--staged", "--worktree", "--source=HEAD"}, paths)
 }
 
+// CleanUntracked deletes untracked files/directories listed in paths through
+// Git (`git --literal-pathspecs clean -f -d -q -- <paths...>`). Unlike add and
+// restore, `git clean` does not accept `--pathspec-from-file`, so paths are
+// passed literally after `--` in bounded batches and never run with an empty
+// path list.
+func (r *Runner) CleanUntracked(ctx context.Context, repo domain.Repo, paths []string) error {
+	clean := uniquePaths(paths)
+	if len(clean) == 0 {
+		return nil
+	}
+	const batchSize = 128
+	for start := 0; start < len(clean); start += batchSize {
+		end := min(len(clean), start+batchSize)
+		args := make([]string, 0, 6+(end-start))
+		args = append(args, "--literal-pathspecs", "clean", "-f", "-d", "-q", "--")
+		args = append(args, clean[start:end]...)
+		if err := r.write(ctx, repo, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // writePaths passes paths through a pathspec file on stdin, so any number of
 // paths with any characters reach Git unchanged and literal.
 func (r *Runner) writePaths(ctx context.Context, repo domain.Repo, args []string, paths []string) error {
-	if err := readOnlyRemote(repo, "write"); err != nil {
+	if err := r.checkRemoteWrite(repo, "write"); err != nil {
 		return err
 	}
 	input := strings.Join(paths, "\x00")
@@ -165,6 +188,9 @@ func commitArgs(o CommitOptions) ([]string, bool, error) {
 // file instead; that keeps any number of paths with spaces, quotes or leading
 // dashes literal.
 func (r *Runner) commitPaths(ctx context.Context, repo domain.Repo, o CommitOptions, paths, args []string, useStdin bool) (Output, error) {
+	if err := r.checkRemoteWrite(repo, "commit"); err != nil {
+		return Output{}, err
+	}
 	wanted := make(map[string]bool, len(paths))
 	for _, p := range paths {
 		wanted[p] = true
@@ -188,6 +214,25 @@ func (r *Runner) commitPaths(ctx context.Context, repo domain.Repo, o CommitOpti
 			}
 			return Output{}, err
 		}
+	}
+	if repo.IsSSH() {
+		// Remote servers cannot read a local temp file; pass literal pathspecs
+		// after "--" while keeping the commit message on stdin.
+		full := append([]string{"--literal-pathspecs"}, args...)
+		full = append(full, "--only", "--")
+		full = append(full, paths...)
+		var out []byte
+		if useStdin {
+			out, err = r.RunInput(ctx, repo.Root, []byte(o.Message), full...)
+		} else {
+			out, err = r.Run(ctx, repo.Root, full...)
+		}
+		if err != nil {
+			if cleanupErr := r.dropIntentToAdd(ctx, repo, added); cleanupErr != nil {
+				err = errors.Join(err, fmt.Errorf("restore intent-to-add paths: %w", cleanupErr))
+			}
+		}
+		return Output{Stdout: string(out)}, err
 	}
 	spec, err := os.CreateTemp("", "viff-commit-paths-")
 	if err != nil {

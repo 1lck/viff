@@ -3,9 +3,14 @@ package gitcli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +19,11 @@ import (
 	"viff/internal/process"
 	"viff/internal/sshpath"
 )
+
+type sshMuxEntry struct {
+	target   sshpath.Repo
+	sockPath string
+}
 
 // SSHTransport is the seam between Viff and a repository that lives on
 // another machine. Production leaves Runner.SSH nil and uses the system ssh;
@@ -79,7 +89,7 @@ func (r *Runner) sshCommand(ctx context.Context, target sshpath.Repo, remote str
 	if err != nil {
 		return nil, &Error{Kind: ErrNoSSH, Args: []string{"ssh"}, Err: err}
 	}
-	cmd := exec.CommandContext(ctx, binary, sshArgs(target, remote)...)
+	cmd := exec.CommandContext(ctx, binary, r.sshCommandArgs(target, remote)...)
 	process.HideConsoleWindow(cmd)
 	// Keep ssh's own diagnostics in English so the error classification does
 	// not depend on the user's locale. The remote Git environment is set by
@@ -541,6 +551,246 @@ func sshArgs(target sshpath.Repo, remote string) []string {
 		args = append(args, "-p", strconv.Itoa(target.Port))
 	}
 	return append(args, host, remote)
+}
+
+func (r *Runner) sshCommandArgs(target sshpath.Repo, remote string) []string {
+	mux := r.sshControlArgs(target)
+	if len(mux) == 0 {
+		return sshArgs(target, remote)
+	}
+	base := sshArgs(target, remote)
+	// Insert ControlMaster options right after "-T" and before host/remote.
+	out := make([]string, 0, len(base)+len(mux))
+	out = append(out, base[0])
+	out = append(out, mux...)
+	out = append(out, base[1:]...)
+	return out
+}
+
+func sshAuthorityKey(target sshpath.Repo) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(target.User))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(strings.ToLower(target.Host)))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(strconv.Itoa(target.Port)))
+	sum := h.Sum(nil)
+	return hex.EncodeToString(sum[:6])
+}
+
+// maxUnixControlSocketLen keeps ControlPath + OpenSSH's 17-byte ".XXXXXXXXXXXX"
+// temporary suffix strictly below macOS/BSD sockaddr_un.sun_path (104 bytes).
+const maxUnixControlSocketLen = 84
+
+func (r *Runner) sshControlArgs(target sshpath.Repo) []string {
+	if r == nil || runtime.GOOS == "windows" || r.DisableSSHMultiplexing {
+		return nil
+	}
+	r.sshMuxMu.Lock()
+	defer r.sshMuxMu.Unlock()
+
+	if r.sshMuxDir == "" {
+		baseTmp := os.TempDir()
+		if len(baseTmp) > 36 {
+			if st, err := os.Stat("/tmp"); err == nil && st.IsDir() {
+				baseTmp = "/tmp"
+			}
+		}
+		dir, err := os.MkdirTemp(baseTmp, "viff-ssh-")
+		if err != nil {
+			return nil
+		}
+		_ = os.Chmod(dir, 0o700)
+		r.sshMuxDir = dir
+	}
+	key := sshAuthorityKey(target)
+	sockPath := filepath.Join(r.sshMuxDir, key+".sock")
+	if len(sockPath) > maxUnixControlSocketLen {
+		return nil
+	}
+	if r.sshMuxSockets == nil {
+		r.sshMuxSockets = make(map[string]sshMuxEntry)
+	}
+	r.sshMuxSockets[key] = sshMuxEntry{target: target, sockPath: sockPath}
+	return []string{
+		"-o", "ControlMaster=auto",
+		"-o", "ControlPersist=60",
+		"-o", "ControlPath=" + sockPath,
+	}
+}
+
+func stopSSHMasterSocket(entry sshMuxEntry) {
+	if entry.sockPath == "" {
+		return
+	}
+	if _, err := os.Stat(entry.sockPath); err == nil {
+		if binary, lerr := exec.LookPath("ssh"); lerr == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+			host := entry.target.Host
+			if entry.target.User != "" {
+				host = entry.target.User + "@" + host
+			}
+			args := []string{"-O", "exit", "-o", "ControlPath=" + entry.sockPath}
+			if entry.target.Port != 0 && entry.target.Port != 22 {
+				args = append(args, "-p", strconv.Itoa(entry.target.Port))
+			}
+			args = append(args, host)
+			cmd := exec.CommandContext(ctx, binary, args...)
+			process.HideConsoleWindow(cmd)
+			cmd.WaitDelay = time.Second
+			_ = cmd.Run()
+			cancel()
+		}
+		_ = os.Remove(entry.sockPath)
+	}
+}
+
+// CloseSSH closes any pooled Unix ControlMaster socket for root's authority.
+func (r *Runner) CloseSSH(root string) {
+	if r == nil {
+		return
+	}
+	target, err := sshpath.Parse(root)
+	if err != nil {
+		return
+	}
+	key := sshAuthorityKey(target)
+	r.sshMuxMu.Lock()
+	entry, ok := r.sshMuxSockets[key]
+	if ok {
+		delete(r.sshMuxSockets, key)
+	}
+	r.sshMuxMu.Unlock()
+	if ok {
+		stopSSHMasterSocket(entry)
+	}
+}
+
+// CloseAllSSH terminates all pooled Unix ControlMaster sockets and removes the
+// private socket directory.
+func (r *Runner) CloseAllSSH() {
+	if r == nil {
+		return
+	}
+	r.sshMuxMu.Lock()
+	entries := make([]sshMuxEntry, 0, len(r.sshMuxSockets))
+	for _, e := range r.sshMuxSockets {
+		entries = append(entries, e)
+	}
+	r.sshMuxSockets = nil
+	dir := r.sshMuxDir
+	r.sshMuxDir = ""
+	r.sshMuxMu.Unlock()
+
+	for _, e := range entries {
+		stopSSHMasterSocket(e)
+	}
+	if dir != "" {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// SetRemoteWritesAllowed enables or locks session-scoped Git writes for an
+// ssh:// repository identity. Reopening or closing the repository resets it.
+func (r *Runner) SetRemoteWritesAllowed(root string, allowed bool) {
+	if r == nil {
+		return
+	}
+	norm, ok := sshpath.Normalize(root)
+	if !ok {
+		return
+	}
+	r.sshWriteMu.Lock()
+	if allowed {
+		if r.sshWrites == nil {
+			r.sshWrites = make(map[string]bool)
+		}
+		r.sshWrites[norm] = true
+	} else {
+		delete(r.sshWrites, norm)
+	}
+	r.sshWriteMu.Unlock()
+}
+
+// RemoteWritesAllowed reports whether Git writes are currently unlocked for root.
+func (r *Runner) RemoteWritesAllowed(root string) bool {
+	if r == nil {
+		return false
+	}
+	norm, ok := sshpath.Normalize(root)
+	if !ok {
+		return false
+	}
+	r.sshWriteMu.RLock()
+	allowed := r.sshWrites[norm]
+	r.sshWriteMu.RUnlock()
+	return allowed
+}
+
+func (r *Runner) checkRemoteWrite(repo domain.Repo, what string) error {
+	if !repo.IsSSH() || r.RemoteWritesAllowed(repo.Root) {
+		return nil
+	}
+	return readOnlyRemote(repo, what)
+}
+
+// remoteWriteCommand is the second-tier allowlist consulted only after the user
+// explicitly unlocks remote writes for the active SSH session. Interactive
+// editors, local-helper operations (rebase -i, worktree/submodule mutations),
+// and external pager/diff-filter flags remain forbidden.
+func remoteWriteCommand(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--output", "-O", "--open-files-in-pager", "--filters", "--ext-diff", "--textconv", "-i", "--interactive":
+			return false
+		}
+		if strings.HasPrefix(a, "--output=") || strings.HasPrefix(a, "--open-files-in-pager=") ||
+			strings.HasPrefix(a, "--filters=") || strings.HasPrefix(a, "-O") ||
+			strings.HasPrefix(a, "--interactive=") {
+			return false
+		}
+	}
+	sub, rest, ok := gitSubcommand(args)
+	if !ok {
+		return false
+	}
+	switch sub {
+	case "add", "restore", "fetch", "pull", "push", "switch", "checkout",
+		"branch", "tag", "stash", "apply", "reset", "cherry-pick", "revert":
+		return true
+	case "commit":
+		for _, a := range rest {
+			if a == "--file=-" || a == "-F" || a == "--no-edit" || strings.HasPrefix(a, "--fixup=") || strings.HasPrefix(a, "--squash=") {
+				return true
+			}
+		}
+		return false
+	case "merge":
+		return slices.Contains(rest, "--no-edit") || slices.Contains(rest, "--abort") || slices.Contains(rest, "--continue")
+	case "rebase":
+		for _, a := range rest {
+			if a == "-x" || a == "--exec" || strings.HasPrefix(a, "--exec=") {
+				return false
+			}
+		}
+		if slices.Contains(rest, "--abort") || slices.Contains(rest, "--skip") {
+			return true
+		}
+		return slices.Contains(args, "core.editor=true")
+	case "am":
+		return slices.Contains(rest, "--abort") || slices.Contains(rest, "--skip")
+	case "remote":
+		return len(rest) >= 2 && (rest[0] == "add" || rest[0] == "remove" || rest[0] == "rename" || rest[0] == "set-url")
+	case "rm":
+		return slices.Contains(rest, "--cached")
+	case "clean":
+		if !slices.Contains(rest, "-f") || slices.Contains(rest, "-x") || slices.Contains(rest, "-X") {
+			return false
+		}
+		sepIdx := slices.Index(rest, "--")
+		return sepIdx >= 0 && sepIdx+1 < len(rest) && rest[sepIdx+1] != ""
+	}
+	return false
 }
 
 // readOnlyRemote refuses a write on an SSH repository before any local file

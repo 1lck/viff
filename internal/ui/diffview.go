@@ -1055,7 +1055,7 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	// it stands, and offering "Stage" for it would only produce an svn error.
 	staging := w.ws.Caps.Index || t.src.Area == domain.AreaUntracked
 	if t.src.Working && t.src.Area != domain.AreaConflicts {
-		if !w.readOnly() {
+		if !w.readOnly() && !w.isSSH() {
 			if w.action(idDiffOpen, rx-actionSize, y, icons.Edit, w.t(i18n.DiffActionOpenEditor), actOpts{}) {
 				p := t.src.Path
 				w.after(func() { w.openExternal(p, w.currentLine(t)) })
