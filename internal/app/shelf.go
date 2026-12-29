@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"viff/internal/domain"
 	"viff/internal/i18n"
@@ -66,7 +65,7 @@ func (w *Workspace) DeleteShelf(entryID string) {
 		return
 	}
 	if err := w.shelfStore().DeleteEntry(rs.rootKey, entryID); err != nil {
-		w.NotifyError(w.tr(i18n.ShelfErrorCannotUnshelve), err)
+		w.NotifyError(w.tr(i18n.ShelfErrorCannotDelete), err)
 		return
 	}
 	w.reloadShelfState()
@@ -78,9 +77,9 @@ func (w *Workspace) DeleteShelf(entryID string) {
 // Shelve captures the selected repository-relative paths (or all non-conflicted
 // changes when paths is empty) into Viff's local patch-backed ShelfStore.
 //
-// Invariant: every patch/raw file is collected and durably synced to ShelfStore
-// BEFORE any working-tree or index change is reverted, so a failure never loses
-// uncommitted work.
+// Invariant: every patch/raw file is collected, validated non-empty, and durably
+// synced to ShelfStore BEFORE any working-tree or index change is reverted, so
+// a failure never loses uncommitted work.
 func (w *Workspace) Shelve(title string, paths []string, keepChanges bool) {
 	rs := w.Repo
 	if rs == nil || rs.Repo.IsSSH() {
@@ -102,9 +101,21 @@ func (w *Workspace) Shelve(title string, paths []string, keepChanges bool) {
 			return err
 		}
 		hasHead := st.Branch.Head != ""
+		// Expand selection with OrigPath of any selected rename so an untracked
+		// replacement file occupying OrigPath is shelved alongside the rename
+		// rather than overwritten when OrigPath is restored from HEAD.
+		if len(wantSet) > 0 {
+			for _, e := range st.Entries {
+				if e.OrigPath != "" && (wantSet[e.Path] || wantSet[e.OrigPath]) {
+					wantSet[e.Path] = true
+					wantSet[e.OrigPath] = true
+				}
+			}
+		}
+
 		var targets []domain.StatusEntry
 		for _, e := range st.Entries {
-			if e.Ignored() {
+			if e.Ignored() || e.IsSubmodule() || e.Worktree == 'X' {
 				continue
 			}
 			if len(wantSet) > 0 && !wantSet[e.Path] && (e.OrigPath == "" || !wantSet[e.OrigPath]) {
@@ -112,9 +123,6 @@ func (w *Workspace) Shelve(title string, paths []string, keepChanges bool) {
 			}
 			if e.Conflicted() {
 				return errors.New("cannot shelve conflicted paths; resolve conflicts first")
-			}
-			if e.IsSubmodule() {
-				continue
 			}
 			targets = append(targets, e)
 		}
@@ -142,15 +150,14 @@ func (w *Workspace) Shelve(title string, paths []string, keepChanges bool) {
 				return err
 			}
 		}
-
-		w.post(func() {
-			if w.Repo == rs {
-				w.reloadShelfState()
-			}
-		})
 		return nil
 	}, RunOptions{
 		Success: w.tr(i18n.ShelfNoticeShelved),
+		Always: func() {
+			if w.Repo == rs {
+				w.reloadShelfState()
+			}
+		},
 		OnError: func(err error) bool {
 			w.NotifyError(w.tr(i18n.ShelfErrorCannotShelve), err)
 			return true
@@ -224,7 +231,13 @@ func (w *Workspace) buildShelfFile(ctx context.Context, repo domain.Repo, e doma
 		if err != nil {
 			return storage.ShelfFile{}, fmt.Errorf("create patch for %s: %w", e.Path, err)
 		}
+		if bytes.Contains(p, []byte("Cannot display: file marked as a binary type.")) {
+			return storage.ShelfFile{}, fmt.Errorf("cannot shelve binary Subversion file %s without binary patch support", e.Path)
+		}
 		sf.Patch = p
+	}
+	if len(bytes.TrimSpace(sf.StagedPatch)) == 0 && len(bytes.TrimSpace(sf.Patch)) == 0 {
+		return storage.ShelfFile{}, fmt.Errorf("refusing to shelve %s: backend produced an empty patch", e.Path)
 	}
 	return sf, nil
 }
@@ -269,7 +282,8 @@ func (w *Workspace) revertShelvedEntries(ctx context.Context, repo domain.Repo, 
 			unstageRemove = append(unstageRemove, e.Path)
 			removeFiles = append(removeFiles, e.Path)
 		case e.OrigPath != "" || e.Index == 'R':
-			// Renamed in index: unstage both ends, restore original path, delete new path.
+			// Renamed in index: remove renamed file and any replacement at OrigPath
+			// BEFORE unstaging + discarding restores HEAD's OrigPath.
 			unstageRemove = append(unstageRemove, e.Path)
 			if e.OrigPath != "" {
 				unstageRemove = append(unstageRemove, e.OrigPath)
@@ -283,6 +297,17 @@ func (w *Workspace) revertShelvedEntries(ctx context.Context, repo domain.Repo, 
 		}
 	}
 
+	// Remove untracked / newly-added / renamed-destination files FIRST so
+	// subsequent Discard(OrigPath) restores HEAD's copy without being deleted.
+	for _, p := range removeFiles {
+		full, err := safeRepoChildPath(repo.Root, p)
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(full); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	if len(unstageRemove) > 0 {
 		if err := w.Git.Unstage(ctx, repo, unstageRemove, hasHead); err != nil {
 			return err
@@ -295,15 +320,6 @@ func (w *Workspace) revertShelvedEntries(ctx context.Context, repo domain.Repo, 
 	}
 	if len(discardIndex) > 0 {
 		if err := w.Git.Discard(ctx, repo, discardIndex); err != nil {
-			return err
-		}
-	}
-	for _, p := range removeFiles {
-		full, err := safeRepoChildPath(repo.Root, p)
-		if err != nil {
-			return err
-		}
-		if err := os.Remove(full); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
@@ -332,33 +348,64 @@ func (w *Workspace) Unshelve(entryID string, paths []string, removeAfter bool) {
 		if err != nil {
 			return err
 		}
-		var targets []storage.ShelfFile
+		var trackedTargets, untrackedTargets []storage.ShelfFile
+		vacated := make(map[string]bool)
 		for _, f := range entry.Files {
-			if len(filterSet) == 0 || filterSet[f.Path] {
-				targets = append(targets, f)
+			if len(filterSet) > 0 && !filterSet[f.Path] {
+				continue
+			}
+			if f.Untracked {
+				untrackedTargets = append(untrackedTargets, f)
+			} else {
+				trackedTargets = append(trackedTargets, f)
+				if f.OldPath != "" {
+					vacated[f.OldPath] = true
+				}
+				if f.Kind == "D" {
+					vacated[f.Path] = true
+				}
 			}
 		}
-		if len(targets) == 0 {
+		if len(trackedTargets) == 0 && len(untrackedTargets) == 0 {
 			return nil
 		}
 
-		// Pre-check untracked file destinations before touching disk so an
-		// existing modified file is never overwritten.
-		for _, f := range targets {
-			if !f.Untracked {
-				continue
-			}
+		// Pre-check untracked file destinations via os.Lstat before mutating the
+		// working tree so symlinks, directories, or existing modified files are
+		// never overwritten (unless a tracked rename/delete in the same batch is
+		// about to vacate that path first).
+		for _, f := range untrackedTargets {
 			full, err := safeRepoChildPath(repo.Root, f.Path)
 			if err != nil {
 				return err
 			}
-			if existing, rerr := os.ReadFile(full); rerr == nil && !bytes.Equal(existing, f.Raw) {
-				return &vcs.Error{Kind: vcs.ErrUntrackedOverwrite, Stderr: fmt.Sprintf("refusing to overwrite existing file %s", f.Path)}
+			if vacated[f.Path] {
+				continue
+			}
+			info, lerr := os.Lstat(full)
+			if lerr == nil {
+				if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+					return &vcs.Error{Kind: vcs.ErrUntrackedOverwrite, Stderr: fmt.Sprintf("refusing to overwrite non-regular path %s", f.Path)}
+				}
+				existing, rerr := os.ReadFile(full)
+				if rerr != nil || !bytes.Equal(existing, f.Raw) {
+					return &vcs.Error{Kind: vcs.ErrUntrackedOverwrite, Stderr: fmt.Sprintf("refusing to overwrite existing file %s", f.Path)}
+				}
+			} else if !errors.Is(lerr, os.ErrNotExist) {
+				return lerr
 			}
 		}
 
 		var applied []string
-		for _, f := range targets {
+		// Apply tracked patches first (so renames/deletions vacate old paths),
+		// then write untracked files.
+		for _, f := range trackedTargets {
+			if err := w.applyShelfFile(ctx, repo, f); err != nil {
+				return err
+			}
+			applied = append(applied, f.Path)
+		}
+		for _, f := range untrackedTargets {
 			if err := w.applyShelfFile(ctx, repo, f); err != nil {
 				return err
 			}
@@ -376,15 +423,14 @@ func (w *Workspace) Unshelve(entryID string, paths []string, removeAfter bool) {
 				}
 			}
 		}
-
-		w.post(func() {
-			if w.Repo == rs {
-				w.reloadShelfState()
-			}
-		})
 		return nil
 	}, RunOptions{
 		Success: w.tr(i18n.ShelfNoticeUnshelved),
+		Always: func() {
+			if w.Repo == rs {
+				w.reloadShelfState()
+			}
+		},
 		OnError: func(err error) bool {
 			w.NotifyError(w.tr(i18n.ShelfErrorCannotUnshelve), err)
 			return true
@@ -397,6 +443,17 @@ func (w *Workspace) applyShelfFile(ctx context.Context, repo domain.Repo, f stor
 		full, err := safeRepoChildPath(repo.Root, f.Path)
 		if err != nil {
 			return err
+		}
+		// Re-verify immediately before writing in case a vacated path remained.
+		if info, lerr := os.Lstat(full); lerr == nil {
+			if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+				return &vcs.Error{Kind: vcs.ErrUntrackedOverwrite, Stderr: fmt.Sprintf("refusing to overwrite non-regular path %s", f.Path)}
+			}
+			if existing, rerr := os.ReadFile(full); rerr != nil || !bytes.Equal(existing, f.Raw) {
+				return &vcs.Error{Kind: vcs.ErrUntrackedOverwrite, Stderr: fmt.Sprintf("refusing to overwrite existing file %s", f.Path)}
+			}
+		} else if !errors.Is(lerr, os.ErrNotExist) {
+			return lerr
 		}
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			return err
@@ -444,12 +501,15 @@ func (w *Workspace) applyShelfFile(ctx context.Context, repo domain.Repo, f stor
 }
 
 func safeRepoChildPath(repoRoot, rel string) (string, error) {
-	cleanRel := strings.TrimPrefix(strings.ReplaceAll(rel, `\`, "/"), "/")
-	if cleanRel == "" || cleanRel == "." || strings.ContainsAny(cleanRel, "\r\n\x00") {
+	if rel == "" || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, `\`) || filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+		return "", fmt.Errorf("invalid repository path %q", rel)
+	}
+	cleanRel := strings.ReplaceAll(rel, `\`, "/")
+	if cleanRel == "." || strings.ContainsAny(cleanRel, "\r\n\x00") {
 		return "", fmt.Errorf("invalid repository path %q", rel)
 	}
 	for _, seg := range strings.Split(cleanRel, "/") {
-		if seg == "" || seg == "." || seg == ".." || seg == ".git" || seg == ".svn" {
+		if seg == "" || seg == "." || seg == ".." || strings.EqualFold(seg, ".git") || strings.EqualFold(seg, ".svn") {
 			return "", fmt.Errorf("invalid repository path %q", rel)
 		}
 	}
@@ -470,5 +530,3 @@ func safeRepoChildPath(repoRoot, rel string) (string, error) {
 	}
 	return full, nil
 }
-
-var _ = time.Now

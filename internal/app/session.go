@@ -69,7 +69,10 @@ func estimateSessionBytes(s *repoSession) int {
 		total += 96 + len(st.Ref) + len(st.Hash) + len(st.Message)
 	}
 	for _, sh := range s.shelf {
-		total += 96 + len(sh.ID) + len(sh.Title) + len(sh.Files)*48
+		total += 96 + len(sh.ID) + len(sh.Title)
+		for _, f := range sh.Files {
+			total += 48 + len(f.Path) + len(f.OldPath)
+		}
 	}
 	for _, wt := range s.worktrees {
 		total += 96 + len(wt.Path) + len(wt.Branch) + len(wt.Head)

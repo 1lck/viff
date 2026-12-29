@@ -73,3 +73,66 @@ func TestWorkspaceShelveSelectiveUnshelveAndPartialStash(t *testing.T) {
 		t.Fatalf("staged_new.txt after full unshelve = (%q, %v)", gotStagedNew, err)
 	}
 }
+
+func TestWorkspaceShelveGlobPathRenameCollisionAndOverwriteGuard(t *testing.T) {
+	f := newFixture(t)
+	routePath := "routes/[id]/page.tsx"
+	f.write(routePath, "export default function Page() { return 1 }\n")
+	f.write("old_name.txt", "original body\n")
+	f.git("add", "-A")
+	f.git("commit", "-q", "-m", "Seed route and rename source")
+
+	// 1. Modify tracked path with bracket pathspec characters, stage rename
+	// old_name.txt -> new_name.txt, AND place a brand-new untracked file at old_name.txt!
+	f.write(routePath, "export default function Page() { return 2 }\n")
+	f.git("mv", "old_name.txt", "new_name.txt")
+	f.write("old_name.txt", "replacement untracked at old path\n")
+	f.open()
+
+	// Shelving new_name.txt + routePath must automatically include old_name.txt
+	// so old_name.txt's untracked replacement is preserved rather than clobbered.
+	f.w.Shelve("Bracket and rename collision", []string{routePath, "new_name.txt"}, false)
+	f.settle(func() bool { return f.idle() && len(f.w.Repo.Shelf) == 1 })
+
+	gotRoute, err := os.ReadFile(filepath.Join(f.dir, filepath.FromSlash(routePath)))
+	if err != nil || string(gotRoute) != "export default function Page() { return 1 }\n" {
+		t.Fatalf("routePath after shelve = (%q, %v)", gotRoute, err)
+	}
+	gotOldAfterShelve, err := os.ReadFile(filepath.Join(f.dir, "old_name.txt"))
+	if err != nil || string(gotOldAfterShelve) != "original body\n" {
+		t.Fatalf("old_name.txt after shelve = (%q, %v), want HEAD 'original body\\n'", gotOldAfterShelve, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, "new_name.txt")); !os.IsNotExist(err) {
+		t.Fatalf("new_name.txt still exists after shelve: %v", err)
+	}
+
+	// Unshelving applies the tracked rename first (vacating old_name.txt -> new_name.txt)
+	// and then restores the replacement untracked old_name.txt!
+	shelfID := f.w.Repo.Shelf[0].ID
+	f.w.Unshelve(shelfID, nil, false)
+	f.settle(func() bool { return f.idle() })
+
+	gotRouteRestored, err := os.ReadFile(filepath.Join(f.dir, filepath.FromSlash(routePath)))
+	if err != nil || string(gotRouteRestored) != "export default function Page() { return 2 }\n" {
+		t.Fatalf("routePath after unshelve = (%q, %v)", gotRouteRestored, err)
+	}
+	gotNewName, err := os.ReadFile(filepath.Join(f.dir, "new_name.txt"))
+	if err != nil || string(gotNewName) != "original body\n" {
+		t.Fatalf("new_name.txt after unshelve = (%q, %v)", gotNewName, err)
+	}
+	gotOldReplacement, err := os.ReadFile(filepath.Join(f.dir, "old_name.txt"))
+	if err != nil || string(gotOldReplacement) != "replacement untracked at old path\n" {
+		t.Fatalf("old_name.txt replacement after unshelve = (%q, %v)", gotOldReplacement, err)
+	}
+
+	// 2. Overwrite guard: modify untracked old_name.txt on disk and attempt
+	// selective unshelve of old_name.txt -> must refuse without overwriting!
+	f.write("old_name.txt", "different local edits\n")
+	prevNotices := len(f.w.Notifications)
+	f.w.Unshelve(shelfID, []string{"old_name.txt"}, true)
+	f.settle(func() bool { return f.idle() && len(f.w.Notifications) > prevNotices })
+	gotProtected, err := os.ReadFile(filepath.Join(f.dir, "old_name.txt"))
+	if err != nil || string(gotProtected) != "different local edits\n" {
+		t.Fatalf("overwrite guard failed; old_name.txt = (%q, %v)", gotProtected, err)
+	}
+}

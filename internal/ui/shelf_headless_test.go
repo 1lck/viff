@@ -74,6 +74,9 @@ func TestHeadlessPartialStashAndLocalShelf(t *testing.T) {
 	if !f.s.HasText("暂存架") {
 		t.Fatalf("Chinese Shelf tab title missing: %s", strings.Join(f.s.Texts(), " | "))
 	}
+	if !f.s.HasText("共 2 个文件（Config and scratch shelf）") {
+		t.Fatalf("Chinese Shelf files header corrupted or missing: %s", strings.Join(f.s.Texts(), " | "))
+	}
 
 	// Selective single-file pop of scratch.txt, then full pop of remaining config.json.
 	shelfID := f.ws.Repo.Shelf[0].ID

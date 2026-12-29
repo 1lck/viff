@@ -31,6 +31,7 @@ const (
 	ShelfNoticeUnshelved          = Key("shelf.notice.unshelved")
 	ShelfErrorCannotShelve        = Key("shelf.error.cannotShelve")
 	ShelfErrorCannotUnshelve      = Key("shelf.error.cannotUnshelve")
+	ShelfErrorCannotDelete        = Key("shelf.error.cannotDelete")
 )
 
 func init() {
@@ -65,6 +66,7 @@ func init() {
 		ShelfNoticeUnshelved:          "Shelved changes applied",
 		ShelfErrorCannotShelve:        "Cannot shelve changes",
 		ShelfErrorCannotUnshelve:      "Cannot unshelve changes",
+		ShelfErrorCannotDelete:        "Cannot delete shelved entry",
 	})
 	register(ZHCN, map[Key]string{
 		ShelfPanelTab:                 "暂存架",
@@ -83,8 +85,8 @@ func init() {
 		ShelfEmpty:                    "暂无搁置的更改",
 		ShelfEmptyHint:                "在提交面板右键将所选文件搁置到本地暂存架，不占用 Git stash 栈",
 		ShelfListLabel:                "暂存架列表",
-		ShelfFilesHeaderOne:           "%2$s 中共 %1$d 个文件",
-		ShelfFilesHeaderMany:          "%2$s 中共 %1$d 个文件",
+		ShelfFilesHeaderOne:           "共 %d 个文件（%s）",
+		ShelfFilesHeaderMany:          "共 %d 个文件（%s）",
 		ShelfMenuUnshelveFile:         "仅恢复此文件",
 		ShelfMenuPopFile:              "恢复并从暂存架移除此文件",
 		ShelfMenuPreviewPatch:         "预览搁置补丁…",
@@ -97,5 +99,6 @@ func init() {
 		ShelfNoticeUnshelved:          "已恢复暂存架更改",
 		ShelfErrorCannotShelve:        "无法搁置更改",
 		ShelfErrorCannotUnshelve:      "无法恢复暂存架更改",
+		ShelfErrorCannotDelete:        "无法删除暂存架条目",
 	})
 }

@@ -313,7 +313,7 @@ func collectSelectedChangePaths(rows []changeRow) (trackedPaths, untrackedPaths,
 	seenUntracked := make(map[string]bool)
 	seenDisplay := make(map[string]bool)
 	for _, r := range rows {
-		if r.area == domain.AreaConflicts || r.entry.IsSubmodule() || r.entry.Path == "" {
+		if r.area == domain.AreaConflicts || r.entry.IsSubmodule() || r.entry.Worktree == 'X' || r.entry.Path == "" {
 			continue
 		}
 		if !seenDisplay[r.entry.Path] {
@@ -411,7 +411,7 @@ func (w *Window) openShelveDialog(rows []changeRow) {
 		}
 	} else if rs := w.repo(); rs != nil {
 		for _, e := range rs.Status.Entries {
-			if !e.Ignored() && !e.Conflicted() && !e.IsSubmodule() {
+			if !e.Ignored() && !e.Conflicted() && !e.IsSubmodule() && e.Worktree != 'X' {
 				display = append(display, e.Path)
 			}
 		}

@@ -126,16 +126,18 @@ type ShelfSummary struct {
 // (such as unit tests using storage.Defaults()), ShelfStore operates purely in
 // memory and never touches the filesystem.
 type ShelfStore struct {
-	mu  sync.Mutex
-	dir string
-	mem map[string][]ShelfEntry
+	mu    sync.Mutex
+	dir   string
+	mem   map[string][]ShelfEntry
+	cache map[string][]ShelfSummary
 }
 
 // NewShelfStore constructs a ShelfStore backed by dir (or in-memory when dir == "").
 func NewShelfStore(dir string) *ShelfStore {
 	return &ShelfStore{
-		dir: strings.TrimSpace(dir),
-		mem: make(map[string][]ShelfEntry),
+		dir:   strings.TrimSpace(dir),
+		mem:   make(map[string][]ShelfEntry),
+		cache: make(map[string][]ShelfSummary),
 	}
 }
 
@@ -214,6 +216,7 @@ func (s *ShelfStore) SaveEntry(repoKey, title string, files []ShelfFile) (ShelfS
 	}
 	pruneRepoShelfDir(repoDir)
 	pruneShelfRepos(s.dir)
+	delete(s.cache, repoKey)
 	return entry.Summary(), nil
 }
 
@@ -231,6 +234,11 @@ func (s *ShelfStore) List(repoKey string) ([]ShelfSummary, error) {
 		for i, e := range entries {
 			out[i] = e.Summary()
 		}
+		return out, nil
+	}
+	if cached, ok := s.cache[repoKey]; ok {
+		out := make([]ShelfSummary, len(cached))
+		copy(out, cached)
 		return out, nil
 	}
 
@@ -258,6 +266,9 @@ func (s *ShelfStore) List(repoKey string) ([]ShelfSummary, error) {
 		}
 		return summaries[i].ID > summaries[j].ID
 	})
+	cached := make([]ShelfSummary, len(summaries))
+	copy(cached, summaries)
+	s.cache[repoKey] = cached
 	return summaries, nil
 }
 
@@ -281,6 +292,7 @@ func (s *ShelfStore) LoadEntry(repoKey, id string) (*ShelfEntry, error) {
 	}
 
 	target := filepath.Join(s.dir, shelfRepoDirName(repoKey), id+".json")
+	delete(s.cache, repoKey)
 	e, ok := readShelfFile(target)
 	if !ok {
 		return nil, os.ErrNotExist
@@ -308,6 +320,7 @@ func (s *ShelfStore) DeleteEntry(repoKey, id string) error {
 	}
 
 	target := filepath.Join(s.dir, shelfRepoDirName(repoKey), id+".json")
+	delete(s.cache, repoKey)
 	err := os.Remove(target)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -355,6 +368,7 @@ func (s *ShelfStore) RemoveFiles(repoKey, id string, paths []string) error {
 	}
 
 	target := filepath.Join(s.dir, shelfRepoDirName(repoKey), id+".json")
+	delete(s.cache, repoKey)
 	e, ok := readShelfFile(target)
 	if !ok {
 		return nil

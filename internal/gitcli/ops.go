@@ -547,6 +547,7 @@ func (r *Runner) Clone(ctx context.Context, parent, url, dir string, progress fu
 // paths whatever diff.* the user configured, so another checkout can apply it.
 func (r *Runner) CreatePatch(ctx context.Context, repo domain.Repo, paths []string, staged bool) ([]byte, error) {
 	args := []string{
+		"--literal-pathspecs",
 		"diff", "--no-color", "--binary",
 		"--no-ext-diff", "--no-textconv", "--no-relative",
 		"--src-prefix=a/", "--dst-prefix=b/",

@@ -1290,17 +1290,21 @@ func (w *Window) changesMenu() []item {
 		items = append(items, item{title: w.t(i18n.WorkspaceActionRollback), icon: icons.Revert, shortcut: "⌥⌘Z", disabled: len(w.rollbackTargets()) == 0, run: w.openRollback})
 		if !conflict {
 			selCopy := append([]changeRow(nil), sel...)
+			_, _, shelfDisplay := collectSelectedChangePaths(selCopy)
+			canShelve := len(shelfDisplay) > 0
 			if w.ws.Caps.Stash != nil {
 				items = append(items, item{
-					title: w.t(i18n.ShelfMenuStashSelected),
-					icon:  icons.Shelve,
-					run:   func() { w.openStashPathsDialog(selCopy) },
+					title:    w.t(i18n.ShelfMenuStashSelected),
+					icon:     icons.Shelve,
+					disabled: !canShelve,
+					run:      func() { w.openStashPathsDialog(selCopy) },
 				})
 			}
 			items = append(items, item{
-				title: w.t(i18n.ShelfMenuShelveChanges),
-				icon:  icons.Shelve,
-				run:   func() { w.openShelveDialog(selCopy) },
+				title:    w.t(i18n.ShelfMenuShelveChanges),
+				icon:     icons.Shelve,
+				disabled: !canShelve,
+				run:      func() { w.openShelveDialog(selCopy) },
 			})
 		}
 		items = append(items, sep())
