@@ -13,7 +13,7 @@ import (
 )
 
 func (w *Window) isTabReviewed(t *diffTab) bool {
-	if t == nil || t.src.View || t.src.Path == "" {
+	if t == nil || t.src.View || t.src.AdHoc || t.src.Path == "" {
 		return false
 	}
 	if t.src.Working {
@@ -26,7 +26,7 @@ func (w *Window) isTabReviewed(t *diffTab) bool {
 }
 
 func (w *Window) toggleTabReviewed(t *diffTab) {
-	if t == nil || t.src.View || t.src.Path == "" {
+	if t == nil || t.src.View || t.src.AdHoc || t.src.Path == "" {
 		return
 	}
 	if t.src.Working {

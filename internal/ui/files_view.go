@@ -7,6 +7,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	vapp "viff/internal/app"
+	"viff/internal/domain"
 	"viff/internal/i18n"
 	"viff/internal/ui/icons"
 )
@@ -664,6 +665,19 @@ func (w *Window) filesMenu(row fileRow) []item {
 	}
 	if !w.readOnly() {
 		items = append(items, item{title: w.t(i18n.WorkspaceMenuOpenInEditor), icon: icons.Edit, shortcut: "F4", run: func() { w.openExternal(row.path, 0) }})
+	}
+	items = append(items,
+		sep(),
+		item{title: w.t(i18n.CompareMenuClipboard), icon: icons.Diff, run: func() { w.compareFileWithClipboard(row.path, "") }},
+		item{title: w.t(i18n.CompareMenuSelectForCompare), run: func() { w.selectFileForCompare(row.path) }},
+	)
+	if w.markedComparePath != "" && w.markedComparePath != row.path {
+		marked := w.markedComparePath
+		items = append(items, item{
+			title: w.t(i18n.CompareMenuWithSelected, domain.FileName(marked)),
+			icon:  icons.Diff,
+			run:   func() { w.compareTwoFiles(marked, row.path) },
+		})
 	}
 	items = append(items,
 		sep(),

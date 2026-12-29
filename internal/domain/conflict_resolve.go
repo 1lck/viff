@@ -120,6 +120,219 @@ func ResolveConflictText(text string, block int, choice ResolveChoice) (string, 
 	return prefix + result, nil
 }
 
+// ReplaceConflictBlock replaces one conflict block of text with replacement
+// lines (preserving BOM, CRLF line endings when the surrounding file uses CRLF,
+// and verifying that remaining conflict markers stay unambiguous).
+func ReplaceConflictBlock(text string, block int, replacement []string) (string, error) {
+	prefix := ""
+	if strings.HasPrefix(text, conflictBOM) {
+		prefix, text = conflictBOM, text[len(conflictBOM):]
+	}
+	lines := strings.Split(text, "\n")
+	parse := ParseConflictMarkers(lines)
+	if !parse.Reliable {
+		return "", ErrConflictMarkers
+	}
+	if len(parse.Blocks) == 0 {
+		return "", ErrConflictAbsent
+	}
+	if block < 0 || block >= len(parse.Blocks) {
+		return "", fmt.Errorf("%w: block %d of %d", ErrConflictBlock, block, len(parse.Blocks))
+	}
+	b := parse.Blocks[block]
+	if err := checkConflictBlock(b, len(lines)); err != nil {
+		return "", err
+	}
+	useCR := strings.HasSuffix(lines[b.Begin], "\r")
+	formatted := make([]string, len(replacement))
+	for i, l := range replacement {
+		clean := strings.TrimSuffix(l, "\r")
+		if useCR {
+			clean += "\r"
+		}
+		formatted[i] = clean
+	}
+	out := make([]string, 0, len(lines)+len(formatted))
+	out = append(out, lines[:b.Begin]...)
+	out = append(out, formatted...)
+	out = append(out, lines[b.Finish+1:]...)
+	result := strings.Join(out, "\n")
+	if b.Finish == len(lines)-1 && !strings.HasSuffix(text, "\n") && strings.HasSuffix(result, "\r") {
+		result = strings.TrimSuffix(result, "\r")
+	}
+	after := ParseConflictMarkers(strings.Split(result, "\n"))
+	if !after.Reliable || len(after.Blocks) != len(parse.Blocks)-1 {
+		return "", ErrConflictAmbiguous
+	}
+	return prefix + result, nil
+}
+
+// MapConflictBlockBaseLines extracts the common-ancestor (Base) lines for
+// conflict blockIdx. When diff3 base markers (`|||||||`) are present in
+// bufferLines, those lines are returned directly; otherwise stage-1 baseLines
+// are aligned against the Ours projection of bufferLines.
+func MapConflictBlockBaseLines(baseLines, bufferLines []string, blockIdx int) ([]string, bool) {
+	parse := ParseConflictMarkers(bufferLines)
+	if !parse.Reliable || blockIdx < 0 || blockIdx >= len(parse.Blocks) {
+		return nil, false
+	}
+	b := parse.Blocks[blockIdx]
+	if b.HasBase() {
+		out := make([]string, 0, b.BaseEnd-b.BaseStart)
+		for _, l := range bufferLines[b.BaseStart:b.BaseEnd] {
+			out = append(out, strings.TrimSuffix(l, "\r"))
+		}
+		return out, true
+	}
+	if baseLines == nil {
+		return nil, false
+	}
+	var oursProj []string
+	cursor := 0
+	projStart, projEnd := 0, 0
+	for idx, bk := range parse.Blocks {
+		for _, l := range bufferLines[cursor:bk.Begin] {
+			oursProj = append(oursProj, strings.TrimSuffix(l, "\r"))
+		}
+		if idx == blockIdx {
+			projStart = len(oursProj)
+		}
+		for _, l := range bufferLines[bk.OursStart:bk.OursEnd] {
+			oursProj = append(oursProj, strings.TrimSuffix(l, "\r"))
+		}
+		if idx == blockIdx {
+			projEnd = len(oursProj)
+		}
+		cursor = bk.Finish + 1
+	}
+	for _, l := range bufferLines[cursor:] {
+		oursProj = append(oursProj, strings.TrimSuffix(l, "\r"))
+	}
+
+	diffs := DiffLines(baseLines, oursProj, WhitespaceExact, 0)
+	mapPos := func(pos int, isEnd bool) int {
+		prevOld, prevNew := 0, 0
+		for _, db := range diffs {
+			if pos < db.NewStart || (pos == db.NewStart && isEnd && projStart < db.NewStart) {
+				return min(len(baseLines), max(0, prevOld+(pos-prevNew)))
+			}
+			if pos <= db.NewEnd {
+				if pos == db.NewStart && !isEnd {
+					return db.OldStart
+				}
+				if pos == db.NewEnd && isEnd {
+					return db.OldEnd
+				}
+				if pos == db.NewStart && isEnd && projStart == projEnd {
+					return db.OldStart
+				}
+				return min(db.OldEnd, db.OldStart+(pos-db.NewStart))
+			}
+			prevOld, prevNew = db.OldEnd, db.NewEnd
+		}
+		return min(len(baseLines), max(0, prevOld+(pos-prevNew)))
+	}
+	bs := mapPos(projStart, false)
+	be := max(bs, mapPos(projEnd, true))
+	return append([]string(nil), baseLines[bs:be]...), true
+}
+
+// MergeDisjoint3Way attempts an exact 3-way line merge of ours and theirs
+// relative to base. It succeeds only when every changed line span in ours and
+// theirs either modifies strictly non-overlapping Base lines (e.g. adjacent-line
+// hunks combined by Git) or makes the exact same edit; any overlapping differing
+// edit returns (nil, false).
+func MergeDisjoint3Way(base, ours, theirs []string) ([]string, bool) {
+	oursClean := trimCRSlice(ours)
+	theirsClean := trimCRSlice(theirs)
+	baseClean := trimCRSlice(base)
+
+	oursDiffs := DiffLines(baseClean, oursClean, WhitespaceExact, 0)
+	theirsDiffs := DiffLines(baseClean, theirsClean, WhitespaceExact, 0)
+	if len(oursDiffs) == 0 {
+		return theirsClean, true
+	}
+	if len(theirsDiffs) == 0 {
+		return oursClean, true
+	}
+
+	var out []string
+	basePos := 0
+	oi, ti := 0, 0
+	for oi < len(oursDiffs) && ti < len(theirsDiffs) {
+		od, td := oursDiffs[oi], theirsDiffs[ti]
+		if od.OldStart == td.OldStart && od.OldEnd == td.OldEnd && equalSlice(oursClean[od.NewStart:od.NewEnd], theirsClean[td.NewStart:td.NewEnd]) {
+			out = append(out, baseClean[basePos:od.OldStart]...)
+			out = append(out, oursClean[od.NewStart:od.NewEnd]...)
+			basePos = od.OldEnd
+			oi++
+			ti++
+			continue
+		}
+		samePointInsert := od.OldStart == od.OldEnd && td.OldStart == td.OldEnd && od.OldStart == td.OldStart
+		if samePointInsert || max(od.OldStart, td.OldStart) < min(od.OldEnd, td.OldEnd) {
+			return nil, false
+		}
+		if od.OldEnd < td.OldStart || (od.OldEnd == td.OldStart && (od.OldStart < od.OldEnd || td.OldStart < td.OldEnd) && od.OldStart <= td.OldStart) {
+			if od.OldStart < basePos {
+				return nil, false
+			}
+			out = append(out, baseClean[basePos:od.OldStart]...)
+			out = append(out, oursClean[od.NewStart:od.NewEnd]...)
+			basePos = od.OldEnd
+			oi++
+		} else {
+			if td.OldStart < basePos {
+				return nil, false
+			}
+			out = append(out, baseClean[basePos:td.OldStart]...)
+			out = append(out, theirsClean[td.NewStart:td.NewEnd]...)
+			basePos = td.OldEnd
+			ti++
+		}
+	}
+	for ; oi < len(oursDiffs); oi++ {
+		od := oursDiffs[oi]
+		if od.OldStart < basePos {
+			return nil, false
+		}
+		out = append(out, baseClean[basePos:od.OldStart]...)
+		out = append(out, oursClean[od.NewStart:od.NewEnd]...)
+		basePos = od.OldEnd
+	}
+	for ; ti < len(theirsDiffs); ti++ {
+		td := theirsDiffs[ti]
+		if td.OldStart < basePos {
+			return nil, false
+		}
+		out = append(out, baseClean[basePos:td.OldStart]...)
+		out = append(out, theirsClean[td.NewStart:td.NewEnd]...)
+		basePos = td.OldEnd
+	}
+	out = append(out, baseClean[basePos:]...)
+	return out, true
+}
+
+func trimCRSlice(in []string) []string {
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[i] = strings.TrimSuffix(s, "\r")
+	}
+	return out
+}
+
+func equalSlice(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // checkConflictBlock verifies the ranges of a parsed block point forward and
 // stay inside the text. A reliable parse implies this, but the resolver
 // depends on it, so it is checked before any line is copied.
