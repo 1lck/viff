@@ -57,7 +57,12 @@ type Window struct {
 	// clipboard writes text to the system clipboard. It is Viva's clipboard in
 	// the application; headless tests replace it so a copy never touches the
 	// real one.
-	clipboard func(string) error
+	clipboard     func(string) error
+	clipboardText func() (string, error)
+
+	// markedComparePath holds the repository-relative path selected via "Select
+	// for Compare" in the Project tree; cleared when the active repository changes.
+	markedComparePath string
 
 	// Registries rebuilt by every paint; event handlers read the latest.
 	scrolls  []scrollRegion
@@ -613,6 +618,7 @@ func (w *Window) syncRepo() {
 	w.st.sel = -1
 	w.sh.reset()
 	w.rf = reflogView{}
+	w.markedComparePath = ""
 	w.popups = nil
 	w.suspendedDialog = nil
 	if w.askpassID != 0 {

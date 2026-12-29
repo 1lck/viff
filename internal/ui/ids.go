@@ -118,6 +118,7 @@ var (
 	idDiffMode     = tree.ID(fDiff, "mode")
 	idDiffWS       = tree.ID(fDiff, "whitespace")
 	idDiffWords    = tree.ID(fDiff, "words")
+	idDiffMoved    = tree.ID(fDiff, "moved-blocks")
 	idDiffSync     = tree.ID(fDiff, "sync")
 	idDiffCollapse = tree.ID(fDiff, "collapse")
 	// Fold rows are drawn one per unchanged stretch; each pane and the unified
@@ -145,6 +146,7 @@ var (
 	idFileHistory          = tree.ID(fDiff, "file-history")
 	idFileSelectionHistory = tree.ID(fDiff, "selection-history")
 	idFileCodemap          = tree.ID(fDiff, "file-codemap")
+	idFileCompareClipboard = tree.ID(fDiff, "file-compare-clipboard")
 	idFilePreview          = tree.ID(fDiff, "file-preview")
 	idPreviewBody          = tree.ID(fDiff, "preview-body")
 	idPreviewScroll        = tree.ID(fDiff, "preview-scroll")

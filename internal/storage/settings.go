@@ -193,6 +193,7 @@ type Settings struct {
 	DiffMarks              bool    `json:"diffMarks"`
 	DiffCodemap            bool    `json:"diffCodemap"`
 	DiffCollapse           bool    `json:"diffCollapse"`
+	DiffMovedBlocks        bool    `json:"diffMovedBlocks"`
 	CommitTree             bool    `json:"commitTree"`
 	DetailsTree            bool    `json:"detailsTree"`
 	BranchesTree           bool    `json:"branchesTree,omitempty"`
@@ -238,7 +239,7 @@ func Defaults() *Settings {
 		SearchTool:        "auto",
 		Window:            Window{Width: 1440, Height: 900},
 		LeftPanelWidth:    DefaultLeftPanelWidth, ProjectSplitWidth: DefaultProjectSplitWidth, GitPanelHeight: 330, TerminalHeight: 300, BranchesWidth: 220, DetailsWidth: 360,
-		DiffSyncScroll: true, DiffHighlightWords: true, DiffMarks: true, DiffCollapse: true, CommitTree: false, DetailsTree: false, BranchesTree: false,
+		DiffSyncScroll: true, DiffHighlightWords: true, DiffMarks: true, DiffCollapse: true, DiffMovedBlocks: true, CommitTree: false, DetailsTree: false, BranchesTree: false,
 	}
 }
 

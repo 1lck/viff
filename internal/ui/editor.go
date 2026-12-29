@@ -12,6 +12,7 @@ import (
 	"viff/internal/domain"
 	"viff/internal/i18n"
 	"viff/internal/platform"
+	"viff/internal/ui/diffmodel"
 	"viff/internal/ui/icons"
 )
 
@@ -47,12 +48,13 @@ type diffTab struct {
 	selNew      map[int]bool
 	anchor      int
 
-	oldDisp, newDisp []string
-	oldSyn, newSyn   [][]span
-	oldBlk, newBlk   []int32
-	unified          []uline
-	unifDisp         []string // display text of each unified row, indexed like unified
-	maxCells         int
+	oldDisp, newDisp   []string
+	oldSyn, newSyn     [][]span
+	oldBlk, newBlk     []int32
+	movedOld, movedNew []bool
+	unified            []uline
+	unifDisp           []string // display text of each unified row, indexed like unified
+	maxCells           int
 
 	searchOpen bool
 	search     *text.Editor
@@ -144,6 +146,9 @@ func (v *editorView) cur() *diffTab {
 }
 
 func (t *diffTab) title() string {
+	if t.src.AdHoc && t.src.AdHocTitle != "" {
+		return t.src.AdHocTitle
+	}
 	name := domain.FileName(t.src.Path)
 	if t.src.View && t.src.Commit != "" {
 		name += " (" + domain.ShortHash(t.src.Commit) + ")"
@@ -163,6 +168,11 @@ func (w *Window) showDiff(src vapp.DiffSource, pin bool) {
 			v.activate(i)
 			if pin {
 				t.preview = false
+			}
+			if src.AdHoc {
+				t.src = src
+				w.loadTab(t)
+				return
 			}
 			if t.res == nil && !t.loading {
 				w.loadTab(t)
@@ -342,8 +352,16 @@ func (w *Window) prepareTab(t *diffTab) {
 	t.prepareFilePreview()
 	t.oldDisp = expandAll(oldLines)
 	t.newDisp = expandAll(newLines)
-	t.oldSyn = highlight(t.src.Path, t.oldDisp)
+	oldHighlightPath := t.src.Path
+	if t.src.OldPath != "" {
+		oldHighlightPath = t.src.OldPath
+	}
+	t.oldSyn = highlight(oldHighlightPath, t.oldDisp)
 	t.newSyn = highlight(t.src.Path, t.newDisp)
+	t.movedOld, t.movedNew = nil, nil
+	if res.Conflict == nil && !t.src.View {
+		t.movedOld, t.movedNew = diffmodel.DetectMovedLines(oldLines, newLines, res.Blocks)
+	}
 	t.maxCells = 0
 	for _, l := range t.oldDisp {
 		t.maxCells = max(t.maxCells, displayCells(l))
@@ -461,8 +479,12 @@ func (w *Window) refreshTabs() {
 			// the user typed. A clean buffer follows the disk.
 			continue
 		}
-		live := t.src.Working || t.src.View && t.src.Commit == ""
+		live := t.src.Working || (t.src.View && t.src.Commit == "") || (t.src.AdHoc && t.src.Commit == "")
 		if !live || t.loading || !t.statusAt.Before(rs.StatusTime) {
+			continue
+		}
+		if t.src.AdHoc {
+			w.loadTab(t)
 			continue
 		}
 		if t.src.View {
@@ -624,9 +646,22 @@ func (w *Window) paintTabs(r ui.Rect) {
 }
 
 func (w *Window) tabTip(t *diffTab) string {
+	if t.src.AdHoc {
+		if t.src.ClipboardText != nil {
+			left := t.src.Path
+			if t.src.Commit != "" {
+				left += " @ " + domain.ShortHash(t.src.Commit)
+			}
+			return left + " ↔ " + w.t(i18n.CompareLabelClipboard)
+		}
+		return t.src.OldPath + " ↔ " + t.src.Path
+	}
 	s := t.src.Path
 	if t.src.Working {
 		return s + " (" + strings.ToLower(w.areaTitle(t.src.Area)) + ")"
+	}
+	if t.src.Commit == "" {
+		return s
 	}
 	return s + " @ " + domain.ShortHash(t.src.Commit)
 }

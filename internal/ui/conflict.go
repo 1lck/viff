@@ -12,8 +12,10 @@ import (
 // conflictPane is one column of the conflict viewer.
 type conflictPane struct {
 	title    string
+	orig     []string
 	disp     []string
 	syn      [][]span
+	words    [][]domain.Range
 	mark     []uint8 // per line: 0 plain, 1 changed vs base, 2 conflict body, 3 marker line
 	maxCells int
 }
@@ -28,6 +30,8 @@ var (
 	idResolveOurs       ui.ID
 	idResolveTheirs     ui.ID
 	idResolveBoth       ui.ID
+	idResolveBase       ui.ID
+	idResolveAuto       ui.ID
 	idConflictCopyAI    ui.ID
 	idConflictCopyBlock ui.ID
 	idConflictText      ui.ID
@@ -42,6 +46,8 @@ func init() {
 	idResolveOurs = scConflictResolve.ID(tree.Name("ours"))
 	idResolveTheirs = scConflictResolve.ID(tree.Name("theirs"))
 	idResolveBoth = scConflictResolve.ID(tree.Name("both"))
+	idResolveBase = scConflictResolve.ID(tree.Name("base"))
+	idResolveAuto = scConflictResolve.ID(tree.Name("auto-disjoint"))
 	idConflictCopyAI = scConflictResolve.ID(tree.Name("copy-ai"))
 	idConflictCopyBlock = scConflictResolve.ID(tree.Name("copy-block"))
 	idConflictText = scConflictResolve.ID(tree.Name("result"))
@@ -72,43 +78,59 @@ func paneMaxCells(disp []string) int {
 func (w *Window) conflictPanes(t *diffTab) []conflictPane {
 	cv := t.res.Conflict
 	mk := func(title string, s []string, base []string) conflictPane {
-		p := conflictPane{title: title, disp: expandAll(s)}
+		p := conflictPane{title: title, orig: s, disp: expandAll(s)}
 		p.syn = highlight(t.src.Path, p.disp)
 		p.mark = make([]uint8, len(p.disp))
 		p.maxCells = paneMaxCells(p.disp)
 		if base != nil {
+			p.words = make([][]domain.Range, len(p.disp))
 			for _, b := range domain.DiffLines(base, s, domain.WhitespaceExact, 0) {
 				for k := b.NewStart; k < min(b.NewEnd, len(s)); k++ {
 					p.mark[k] = 1
+				}
+				if b.Kind() == domain.ChangeModified && b.OldEnd-b.OldStart <= 400 && b.NewEnd-b.NewStart <= 400 {
+					_, inNew := domain.InlineDiff(base[b.OldStart:b.OldEnd], s[b.NewStart:b.NewEnd], domain.WhitespaceExact)
+					for off := 0; off < len(inNew) && b.NewStart+off < len(p.words); off++ {
+						p.words[b.NewStart+off] = inNew[off]
+					}
 				}
 			}
 		}
 		return p
 	}
 	base := cv.Base.Lines
-	if !cv.Base.Content.Exists {
+	if !conflictHasBase(cv) {
 		base = nil
 	}
 	ours := mk(cv.OursLabel, cv.Ours.Lines, base)
 	theirs := mk(cv.TheirsLabel, cv.Theirs.Lines, base)
-	var cur conflictPane
+	return []conflictPane{ours, w.conflictResultPane(t), theirs}
+}
+
+func (w *Window) conflictResultPane(t *diffTab) conflictPane {
+	cv := t.res.Conflict
 	if e := t.cedit; e != nil {
 		// While the Result pane edits, its buffer is the truth: markers,
 		// highlighting and line numbers move with what the user typed.
 		e.refresh()
 		disp := expandAll(e.lines)
-		cur = conflictPane{
+		return conflictPane{
 			title:    w.t(i18n.ConflictLabelResult),
 			disp:     disp,
 			syn:      highlight(t.src.Path, disp),
 			mark:     conflictMarks(len(disp), e.markers),
 			maxCells: e.maxCells,
 		}
-	} else {
-		cur = mk(w.t(i18n.ConflictLabelResult), cv.Current.Lines, nil)
-		cur.mark = conflictMarks(len(cur.disp), cv.Markers)
 	}
-	return []conflictPane{ours, cur, theirs}
+	disp := expandAll(cv.Current.Lines)
+	return conflictPane{
+		title:    w.t(i18n.ConflictLabelResult),
+		orig:     cv.Current.Lines,
+		disp:     disp,
+		syn:      highlight(t.src.Path, disp),
+		mark:     conflictMarks(len(disp), cv.Markers),
+		maxCells: paneMaxCells(disp),
+	}
 }
 
 func (w *Window) conflictBasePane(t *diffTab) (conflictPane, bool) {
@@ -224,13 +246,32 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 	row1BeforeAI += ow + 8 + cw + 8
 	aiWrap := row1BeforeAI+aiw > navLeft-8
 	baseWrap := aiWrap || row1BeforeAI+aiw+8+baseW > navLeft-8
+	acceptExtraRows := 0
+	if resolvable && n > 0 {
+		simX := float32(34 + 240)
+		maxAcceptX := innerW - 8
+		for _, lbl := range []string{
+			w.t(i18n.ConflictAcceptOurs),
+			w.t(i18n.ConflictAcceptTheirs),
+			w.t(i18n.ConflictAcceptBoth),
+			w.t(i18n.ConflictAcceptBase),
+			w.t(i18n.ConflictActionAutoResolve),
+		} {
+			btnW := w.buttonWidth(lbl)
+			if simX+btnW > maxAcceptX && simX > 34 {
+				acceptExtraRows++
+				simX = 34
+			}
+			simX += btnW + 8
+		}
+	}
 	// Banner.
 	bh := float32(88)
 	if baseWrap {
 		bh += 32
 	}
 	if resolvable {
-		bh += 34 // room for the per-block accept row
+		bh += 34 + float32(acceptExtraRows)*30 // room for the per-block accept row(s)
 	}
 	br := splitTop(&r, bh)
 	inner := rect(br.X+10, br.Y+8, br.Width-20, bh-16)
@@ -380,20 +421,47 @@ func (w *Window) paintConflict(t *diffTab, r ui.Rect) {
 			{idResolveTheirs, w.t(i18n.ConflictAcceptTheirs), w.t(i18n.ConflictTipKeepSide, cv.TheirsLabel), domain.ResolveTheirs},
 			{idResolveBoth, w.t(i18n.ConflictAcceptBoth), w.t(i18n.ConflictTipKeepBoth, cv.OursLabel, cv.TheirsLabel), domain.ResolveBoth},
 		}
+		placeAccept := func(bw float32) (float32, float32) {
+			if rx+bw > right(inner)-8 && rx > inner.X+34 {
+				rx = inner.X + 34
+				acceptY += 30
+			}
+			px, py := rx, acceptY
+			rx += bw + 8
+			return px, py
+		}
 		for _, c := range choices {
 			cw := w.buttonWidth(c.label)
-			if w.button(c.id, rect(rx, acceptY, cw, 26), c.label, btnNormal, disabled) {
+			px, py := placeAccept(cw)
+			if w.button(c.id, rect(px, py, cw, 26), c.label, btnNormal, disabled) {
 				choice := c.choice
 				w.after(func() { w.acceptConflictBlock(t, choice) })
 			}
 			w.tip(c.id, c.tip)
-			rx += cw + 8
 		}
-		// The block-level counterpart of Copy for AI, pinned to the right of the
-		// accept row so it cannot push the accept controls out of the banner.
+		canBase := !disabled && w.conflictCanAcceptBase(t)
+		baseAccLabel := w.t(i18n.ConflictAcceptBase)
+		baseAccW := w.buttonWidth(baseAccLabel)
 		cbLabel := w.t(i18n.ConflictActionCopyBlock)
 		cbw := w.buttonWidth(cbLabel)
-		if cx := right(inner) - 8 - cbw; cx > rx+8 {
+		autoLabel := w.t(i18n.ConflictActionAutoResolve)
+		autoW := w.buttonWidth(autoLabel)
+
+		px, py := placeAccept(baseAccW)
+		if w.button(idResolveBase, rect(px, py, baseAccW, 26), baseAccLabel, btnNormal, !canBase) {
+			w.after(func() { w.acceptConflictBase(t) })
+		}
+		w.tip(idResolveBase, w.t(i18n.ConflictTipKeepBase))
+
+		px, py = placeAccept(autoW)
+		if w.button(idResolveAuto, rect(px, py, autoW, 26), autoLabel, btnNormal, !canBase) {
+			w.after(func() { w.autoResolveDisjointConflicts(t) })
+		}
+		w.tip(idResolveAuto, w.t(i18n.ConflictTipAutoResolve))
+
+		// The block-level counterpart of Copy for AI, pinned to the right of the
+		// accept row when space permits so it never collides.
+		if cx := right(inner) - 8 - cbw; cx > rx+4 {
 			if w.button(idConflictCopyBlock, rect(cx, acceptY, cbw, 26), cbLabel, btnBorderless, disabled) {
 				w.after(func() { w.copyConflictForAI(t, t.conflictBlock) })
 			}
@@ -528,12 +596,14 @@ func (w *Window) conflictPanesCached(t *diffTab) ([]conflictPane, conflictPane, 
 	if sameBase && c.built == built {
 		return c.panes, c.base, c.hasBase
 	}
-	panes := w.conflictPanes(t)
+	var panes []conflictPane
 	var base conflictPane
 	var hasBase bool
-	if sameBase {
+	if sameBase && len(c.panes) == 3 {
+		panes = []conflictPane{c.panes[0], w.conflictResultPane(t), c.panes[2]}
 		base, hasBase = c.base, c.hasBase
 	} else {
+		panes = w.conflictPanes(t)
 		base, hasBase = w.conflictBasePane(t)
 	}
 	conflictCache[t] = conflictEntry{res: t.res, tr: w.tr, panes: panes, base: base, hasBase: hasBase, built: built}
@@ -571,6 +641,17 @@ func (w *Window) paintConflictPane(p conflictPane, r ui.Rect, t *diffTab, cellW,
 		switch p.mark[i] {
 		case 1:
 			w.p.fill(rect(tr.X, y, tr.Width, lineH), w.pal.DiffModified)
+			if w.ws.Settings.DiffHighlightWords && i < len(p.words) && i < len(p.orig) && len(p.words[i]) > 0 {
+				wc := w.wordColor(domain.ChangeModified)
+				for _, rg := range p.words[i] {
+					x0 := float32(columnOf(p.orig[i], rg.Start, 4))*cellW + tr.X + 6 - t.x
+					x1 := float32(columnOf(p.orig[i], rg.End, 4))*cellW + tr.X + 6 - t.x
+					x0 = max(x0, tr.X)
+					if x1 > x0 {
+						w.p.round(rect(x0, y+1, x1-x0, lineH-2), 3, wc)
+					}
+				}
+			}
 		case 2:
 			w.p.fill(rect(tr.X, y, tr.Width, lineH), w.pal.DiffConflict)
 		case 3:

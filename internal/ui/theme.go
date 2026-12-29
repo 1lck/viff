@@ -78,6 +78,7 @@ type Palette struct {
 	DiffInserted    ui.Color
 	DiffDeleted     ui.Color
 	DiffModified    ui.Color
+	DiffMoved       ui.Color
 	DiffConflict    ui.Color
 	DiffSeparator   ui.Color
 	SearchMatch     ui.Color
@@ -140,7 +141,7 @@ func DarkPalette() *Palette {
 		Notification: c(0x33353B), Counter: c(0x73767C), CounterText: c(0x000000),
 		ScrollThumb: a(0xFFFFFF, 0x26), ScrollThumbHover: a(0xFFFFFF, 0x4D),
 		LineNumber: c(0x4B5059), LineNumberCaret: c(0xA1A3AB), CaretRow: c(0x1F2024), IndentGuide: c(0x323438),
-		DiffInserted: c(0x294436), DiffDeleted: c(0x484A4A), DiffModified: c(0x385570), DiffConflict: c(0x45302B),
+		DiffInserted: c(0x294436), DiffDeleted: c(0x484A4A), DiffModified: c(0x385570), DiffMoved: c(0x3B3358), DiffConflict: c(0x45302B),
 		DiffSeparator: c(0x2B2D30), SearchMatch: c(0x114957), TextSelection: c(0x214283),
 		SynKeyword: c(0xCF8E6D), SynString: c(0x6AAB73), SynNumber: c(0x2AACB8), SynComment: c(0x7A7E85),
 		SynFunction: c(0x56A8F5), SynMeta: c(0xB3AE60), SynConstant: c(0xC77DBB), SynTag: c(0xD5B778),
@@ -178,7 +179,7 @@ func LightPalette() *Palette {
 		Notification: c(0xFFFFFF), Counter: c(0x8B8E94), CounterText: c(0xFFFFFF),
 		ScrollThumb: a(0x000000, 0x33), ScrollThumbHover: a(0x000000, 0x59),
 		LineNumber: c(0xAEB3C2), LineNumberCaret: c(0x767A8A), CaretRow: c(0xF5F8FE), IndentGuide: c(0xEBECF0),
-		DiffInserted: c(0xBEE6BE), DiffDeleted: c(0xD6D6D6), DiffModified: c(0xC2D8F2), DiffConflict: c(0xFFD5CC),
+		DiffInserted: c(0xBEE6BE), DiffDeleted: c(0xD6D6D6), DiffModified: c(0xC2D8F2), DiffMoved: c(0xE3D9FA), DiffConflict: c(0xFFD5CC),
 		DiffSeparator: c(0xF0F0F0), SearchMatch: c(0xFCD47E), TextSelection: c(0xA6D2FF),
 		SynKeyword: c(0x0033B3), SynString: c(0x067D17), SynNumber: c(0x1750EB), SynComment: c(0x8C8C8C),
 		SynFunction: c(0x00627A), SynMeta: c(0x9E880D), SynConstant: c(0x871094), SynTag: c(0x0033B3),

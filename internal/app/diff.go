@@ -11,6 +11,7 @@ import (
 	"viff/internal/domain"
 	"viff/internal/gitcli"
 	"viff/internal/i18n"
+	"viff/internal/vcs"
 )
 
 // DiffSource names what a diff compares.
@@ -28,10 +29,22 @@ type DiffSource struct {
 	// View shows one version of Path instead of a comparison: the file at
 	// Commit, or the working-tree file when Commit is "".
 	View bool
+	// AdHoc compares arbitrary file/clipboard inputs in a read-only diff tab:
+	// either Path (at Commit or working tree) against ClipboardText, or
+	// OldPath against Path in the working tree.
+	AdHoc         bool
+	AdHocTitle    string
+	ClipboardText *string
 }
 
 // Key identifies a source for caching and tab identity.
 func (s DiffSource) Key() string {
+	if s.AdHoc {
+		if s.ClipboardText != nil {
+			return "adhoc-clip:" + s.Commit + ":" + s.Path
+		}
+		return "adhoc-files:" + s.OldPath + "->" + s.Path
+	}
 	if s.View {
 		return "v" + s.Commit + ":" + s.Path
 	}
@@ -151,6 +164,9 @@ func (w *Workspace) LoadDiff(src DiffSource, mode domain.WhitespaceMode, done fu
 }
 
 func loadDiff(ctx context.Context, git Git, repo domain.Repo, src DiffSource, mode domain.WhitespaceMode, tr *i18n.Translator) (*DiffResult, error) {
+	if src.AdHoc {
+		return loadAdHocDiff(ctx, git, repo, src, mode, tr)
+	}
 	if src.View {
 		return loadView(ctx, git, repo, src, tr)
 	}
@@ -172,6 +188,52 @@ func loadDiff(ctx context.Context, git Git, repo domain.Repo, src DiffSource, mo
 		return nil, err
 	}
 	res.Old.Title, res.New.Title = oldTitle, newTitle
+	finishDiff(res)
+	return res, nil
+}
+
+func loadAdHocDiff(ctx context.Context, git Git, repo domain.Repo, src DiffSource, mode domain.WhitespaceMode, tr *i18n.Translator) (*DiffResult, error) {
+	res := &DiffResult{Source: src, Mode: mode}
+	if src.ClipboardText != nil {
+		oldRev := gitcli.RevWorktree
+		oldTitle := src.Path
+		if src.Commit != "" {
+			oldRev = gitcli.RevCommit(src.Commit)
+			oldTitle = src.Path + " (" + domain.ShortHash(src.Commit) + ")"
+		}
+		var err error
+		res.Old.Content, err = git.Read(ctx, repo, oldRev, src.Path)
+		if err != nil {
+			return nil, err
+		}
+		clipBytes := []byte(*src.ClipboardText)
+		tooLarge := len(clipBytes) > vcs.ContentLimit
+		if tooLarge {
+			clipBytes = nil
+		}
+		res.New.Content = gitcli.Content{
+			Data:     clipBytes,
+			Size:     int64(len(*src.ClipboardText)),
+			Exists:   true,
+			Binary:   bytes.IndexByte(clipBytes, 0) >= 0,
+			TooLarge: tooLarge,
+		}
+		res.Old.Title = oldTitle
+		res.New.Title = tr.T(i18n.CompareLabelClipboard)
+		finishDiff(res)
+		return res, nil
+	}
+	var err error
+	res.Old.Content, err = git.Read(ctx, repo, gitcli.RevWorktree, src.OldPath)
+	if err != nil {
+		return nil, err
+	}
+	res.New.Content, err = git.Read(ctx, repo, gitcli.RevWorktree, src.Path)
+	if err != nil {
+		return nil, err
+	}
+	res.Old.Title = src.OldPath
+	res.New.Title = src.Path
 	finishDiff(res)
 	return res, nil
 }

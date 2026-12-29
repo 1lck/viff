@@ -13,7 +13,7 @@ import (
 )
 
 func (w *Window) isTabReviewed(t *diffTab) bool {
-	if t == nil || t.src.View || t.src.Path == "" {
+	if t == nil || t.src.View || t.src.AdHoc || t.src.Path == "" {
 		return false
 	}
 	if t.src.Working {
@@ -26,7 +26,7 @@ func (w *Window) isTabReviewed(t *diffTab) bool {
 }
 
 func (w *Window) toggleTabReviewed(t *diffTab) {
-	if t == nil || t.src.View || t.src.Path == "" {
+	if t == nil || t.src.View || t.src.AdHoc || t.src.Path == "" {
 		return
 	}
 	if t.src.Working {
@@ -57,7 +57,7 @@ func (w *Window) openNextUnreviewedWorkingFile(afterPath string) {
 }
 
 func (w *Window) openAddReviewNoteFromTab(t *diffTab) {
-	if t == nil || t.res == nil || t.src.Path == "" {
+	if t == nil || t.res == nil || t.src.Path == "" || t.src.ClipboardText != nil {
 		return
 	}
 	if rPath, rSide, rStart, rEnd, rSnip, ok := t.selectedReviewLocation(); ok {

@@ -135,7 +135,7 @@ func (w *Window) paintDiff(t *diffTab, r ui.Rect) {
 		marksRect = splitRight(&rightP, marksWidth)
 	}
 	oldPath := ""
-	if t.src.OldPath != "" && t.src.OldPath != t.src.Path {
+	if !t.src.AdHoc && t.src.OldPath != "" && t.src.OldPath != t.src.Path {
 		oldPath = t.src.OldPath
 	}
 	w.paintTitle(rect(left.X+10, titles.Y, left.Width-16, titles.Height), res.Old.Title, oldPath)
@@ -395,10 +395,17 @@ func (w *Window) paintPane(t *diffTab, r ui.Rect, old bool, top float32, gutter 
 		bi := blk[i]
 		if bi >= 0 {
 			b := res.Blocks[bi]
+			isMoved := w.ws.Settings.DiffMovedBlocks && ((old && i < len(t.movedOld) && t.movedOld[i]) || (!old && i < len(t.movedNew) && t.movedNew[i]))
 			c := w.blockColor(b.Kind())
+			if isMoved {
+				c = w.pal.DiffMoved
+			}
 			w.p.fill(rect(tr.X, y, tr.Width, lineH), c)
 			w.p.fill(rect(gr.X, y, gr.Width, lineH), c.WithAlpha(0.55))
-			if words && b.Kind() == domain.ChangeModified && i < len(orig) {
+			if isMoved {
+				w.p.fill(rect(tr.X, y, 3, lineH), w.pal.RefRemote)
+			}
+			if words && !isMoved && b.Kind() == domain.ChangeModified && i < len(orig) {
 				var ranges []domain.Range
 				if old && bi < int32(len(res.InlineOld)) && i-b.OldStart < len(res.InlineOld[bi]) {
 					ranges = res.InlineOld[bi][i-b.OldStart]
@@ -804,10 +811,17 @@ func (w *Window) paintUnified(t *diffTab, r ui.Rect) {
 			}
 		}
 		if kind != 255 {
+			isMoved := w.ws.Settings.DiffMovedBlocks && ((u.old >= 0 && u.old < len(t.movedOld) && t.movedOld[u.old]) || (u.new >= 0 && u.new < len(t.movedNew) && t.movedNew[u.new]))
 			c := w.blockColor(kind)
+			if isMoved {
+				c = w.pal.DiffMoved
+			}
 			w.p.fill(rect(tr.X, y, tr.Width, lineH), c)
 			w.p.fill(rect(gr.X, y, gr.Width, lineH), c.WithAlpha(0.55))
-			if words {
+			if isMoved {
+				w.p.fill(rect(tr.X, y, 3, lineH), w.pal.RefRemote)
+			}
+			if words && !isMoved {
 				wc := w.wordColor(kind)
 				for _, rg := range ranges {
 					x0 := float32(columnOf(orig, rg.Start, 4))*cellW + tr.X + 6 - t.x
@@ -897,11 +911,11 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	// always painted so the toolbar keeps a stable layout, and only greys out
 	// where there is no source (a conflict view, or a tab that is already the
 	// file view).
-	jumpOK := t.src.Area != domain.AreaConflicts && !t.src.View
+	jumpOK := t.src.Area != domain.AreaConflicts && !t.src.View && t.src.Path != ""
 	if w.action(idDiffJumpSource, x, y, icons.Edit, w.t(i18n.DiffActionJumpSource), actOpts{disabled: !jumpOK}) {
 		src := t.src
 		w.after(func() {
-			if src.Working {
+			if src.Working || (src.AdHoc && src.Commit == "") {
 				w.showDiffInNewTab(vapp.DiffSource{Path: src.Path, View: true})
 				w.ws.Refresh(false)
 				return
@@ -959,6 +973,10 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 		w.after(func() { s.DiffHighlightWords = !s.DiffHighlightWords; w.saveSettings() })
 	}
 	x += actionSize + 2
+	if w.action(idDiffMoved, x, y, icons.SwapPanels, w.t(i18n.DiffActionMovedBlocks), actOpts{toggled: s.DiffMovedBlocks}) {
+		w.after(func() { s.DiffMovedBlocks = !s.DiffMovedBlocks; w.saveSettings() })
+	}
+	x += actionSize + 2
 	if w.action(idDiffSync, x, y, icons.SynchronizeScrolling, w.t(i18n.DiffActionSyncScrolling), actOpts{toggled: s.DiffSyncScroll, disabled: s.DiffUnified}) {
 		w.after(func() { s.DiffSyncScroll = !s.DiffSyncScroll; w.saveSettings() })
 	}
@@ -976,20 +994,22 @@ func (w *Window) paintDiffToolbar(t *diffTab, r ui.Rect) {
 	}
 	x += actionSize + 2
 	if !t.src.View && t.src.Area != domain.AreaConflicts && t.src.Path != "" {
-		isRev := w.isTabReviewed(t)
-		if w.action(idDiffReviewed, x, y, icons.Checked, w.t(i18n.ReviewActionToggleReviewed), actOpts{toggled: isRev}) {
-			w.after(func() { w.toggleTabReviewed(t) })
-		}
-		x += actionSize + 2
-		if t.src.Working {
-			_, revTotal := w.ws.WorkingReviewProgress()
-			if w.action(idDiffNextUnreviewed, x, y, icons.ArrowRight, w.t(i18n.ReviewActionNextUnreviewed), actOpts{disabled: revTotal == 0}) {
-				curPath := t.src.Path
-				w.after(func() { w.openNextUnreviewedWorkingFile(curPath) })
+		if !t.src.AdHoc {
+			isRev := w.isTabReviewed(t)
+			if w.action(idDiffReviewed, x, y, icons.Checked, w.t(i18n.ReviewActionToggleReviewed), actOpts{toggled: isRev}) {
+				w.after(func() { w.toggleTabReviewed(t) })
 			}
 			x += actionSize + 2
+			if t.src.Working {
+				_, revTotal := w.ws.WorkingReviewProgress()
+				if w.action(idDiffNextUnreviewed, x, y, icons.ArrowRight, w.t(i18n.ReviewActionNextUnreviewed), actOpts{disabled: revTotal == 0}) {
+					curPath := t.src.Path
+					w.after(func() { w.openNextUnreviewedWorkingFile(curPath) })
+				}
+				x += actionSize + 2
+			}
 		}
-		noteOK := res.Image == nil && res.Notice == ""
+		noteOK := res.Image == nil && res.Notice == "" && t.src.ClipboardText == nil
 		if w.action(idDiffAddNote, x, y, icons.Messages, w.t(i18n.ReviewActionAddNote), actOpts{disabled: !noteOK}) {
 			w.after(func() { w.openAddReviewNoteFromTab(t) })
 		}

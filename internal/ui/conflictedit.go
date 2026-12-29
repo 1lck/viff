@@ -2,6 +2,7 @@ package viffui
 
 import (
 	"crypto/sha256"
+	"strings"
 	"unicode/utf8"
 
 	vapp "viff/internal/app"
@@ -158,6 +159,118 @@ func (w *Window) acceptConflictBlock(t *diffTab, choice domain.ResolveChoice) {
 	if t.conflictBlock >= len(e.markers.Blocks) {
 		t.conflictBlock = max(0, len(e.markers.Blocks)-1)
 	}
+	w.focusNext = idConflictText
+	w.Invalidate()
+}
+
+func (w *Window) conflictCanAcceptBase(t *diffTab) bool {
+	if t == nil || t.res == nil || t.res.Conflict == nil || t.cedit == nil {
+		return false
+	}
+	if conflictHasBase(t.res.Conflict) {
+		return true
+	}
+	t.cedit.refresh()
+	return t.conflictBlock >= 0 && t.conflictBlock < len(t.cedit.markers.Blocks) && t.cedit.markers.Blocks[t.conflictBlock].HasBase()
+}
+
+func (w *Window) conflictStage1Lines(t *diffTab) []string {
+	if t == nil || t.res == nil || !conflictHasBase(t.res.Conflict) {
+		return nil
+	}
+	return t.res.Conflict.Base.Lines
+}
+
+// acceptConflictBase replaces the active conflict block in the Result buffer
+// with its common-ancestor (Base) lines as one undoable edit.
+func (w *Window) acceptConflictBase(t *diffTab) {
+	e := t.cedit
+	if e == nil || t.loading || t.busy {
+		return
+	}
+	e.refresh()
+	block := t.conflictBlock
+	if !e.markers.Reliable || block < 0 || block >= len(e.markers.Blocks) {
+		return
+	}
+	baseLines, ok := domain.MapConflictBlockBaseLines(w.conflictStage1Lines(t), e.lines, block)
+	if !ok {
+		w.ws.Notify(vapp.NoticeInfo, w.t(i18n.ConflictNoticeBaseUnmapped), "")
+		w.focusNext = idConflictText
+		w.Invalidate()
+		return
+	}
+	out, err := domain.ReplaceConflictBlock(e.ed.String(), block, baseLines)
+	if err != nil {
+		w.ws.NotifyError(w.t(i18n.AppNoticeResolveConflictFailed), err)
+		w.focusNext = idConflictText
+		w.Invalidate()
+		return
+	}
+	bBegin := e.markers.Blocks[block].Begin
+	e.replaceAll(out)
+	e.refresh()
+	if len(e.lines) > 0 {
+		line := max(0, min(bBegin, len(e.lines)-1))
+		e.ed.MoveTo(utf8.RuneCountInString(e.built[:e.starts[line]]), false)
+	}
+	if t.conflictBlock >= len(e.markers.Blocks) {
+		t.conflictBlock = max(0, len(e.markers.Blocks)-1)
+	}
+	w.focusNext = idConflictText
+	w.Invalidate()
+}
+
+// autoResolveDisjointConflicts resolves every conflict block in the Result
+// buffer whose Ours and Theirs edits modify strictly non-overlapping Base lines
+// (for example, adjacent-line edits grouped into one conflict hunk by Git),
+// leaving overlapping conflict blocks untouched for manual review.
+func (w *Window) autoResolveDisjointConflicts(t *diffTab) {
+	e := t.cedit
+	if e == nil || t.loading || t.busy {
+		return
+	}
+	e.refresh()
+	if !e.markers.Reliable || len(e.markers.Blocks) == 0 {
+		return
+	}
+	stage1 := w.conflictStage1Lines(t)
+	curText := e.ed.String()
+	curLines := e.lines
+	resolvedCount := 0
+
+	for idx := len(e.markers.Blocks) - 1; idx >= 0; idx-- {
+		parse := domain.ParseConflictMarkers(curLines)
+		if !parse.Reliable || idx >= len(parse.Blocks) {
+			break
+		}
+		b := parse.Blocks[idx]
+		baseLines, ok := domain.MapConflictBlockBaseLines(stage1, curLines, idx)
+		if !ok {
+			continue
+		}
+		merged, clean := domain.MergeDisjoint3Way(baseLines, curLines[b.OursStart:b.OursEnd], curLines[b.TheirsStart:b.TheirsEnd])
+		if !clean {
+			continue
+		}
+		nextText, err := domain.ReplaceConflictBlock(curText, idx, merged)
+		if err != nil {
+			continue
+		}
+		curText = nextText
+		curLines, _ = domain.SplitLines(strings.TrimPrefix(curText, "\xef\xbb\xbf"))
+		resolvedCount++
+	}
+	if resolvedCount == 0 {
+		w.ws.Notify(vapp.NoticeInfo, w.t(i18n.ConflictNoticeNoDisjoint), "")
+		return
+	}
+	e.replaceAll(curText)
+	e.refresh()
+	if t.conflictBlock >= len(e.markers.Blocks) {
+		t.conflictBlock = max(0, len(e.markers.Blocks)-1)
+	}
+	w.ws.Notify(vapp.NoticeSuccess, w.t(i18n.ConflictNoticeAutoResolved, resolvedCount), "")
 	w.focusNext = idConflictText
 	w.Invalidate()
 }

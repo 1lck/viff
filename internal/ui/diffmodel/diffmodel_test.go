@@ -41,3 +41,55 @@ func TestDiffFoldsAndProjectionRoundTrip(t *testing.T) {
 		t.Fatalf("projExpanded.Total = %d, want 16", projExpanded.Total)
 	}
 }
+
+func TestDetectMovedLinesAndBudget(t *testing.T) {
+	oldLines := []string{
+		"package demo",
+		"func helper() int {",
+		"\tx := 42",
+		"\treturn x + 1",
+		"}",
+		"func main() {",
+		"\tprintln(1)",
+		"\tprintln(2)",
+		"\tprintln(3)",
+		"}",
+	}
+	// helper() is relocated below main() and indented inside a block.
+	newLines := []string{
+		"package demo",
+		"func main() {",
+		"\tprintln(1)",
+		"\tprintln(2)",
+		"\tprintln(3)",
+		"}",
+		"\tfunc helper() int {",
+		"\t\tx := 42",
+		"\t\treturn x + 1",
+		"\t}",
+	}
+	blocks := domain.DiffLines(oldLines, newLines, domain.WhitespaceExact, 0)
+	movedOld, movedNew := DetectMovedLines(oldLines, newLines, blocks)
+	if len(movedOld) == 0 || len(movedNew) == 0 {
+		t.Fatalf("expected moved lines to be detected; blocks=%+v", blocks)
+	}
+	for _, idx := range []int{1, 2, 3} {
+		if !movedOld[idx] {
+			t.Fatalf("expected old line %d (%q) marked moved", idx, oldLines[idx])
+		}
+	}
+	for _, idx := range []int{6, 7, 8} {
+		if !movedNew[idx] {
+			t.Fatalf("expected new line %d (%q) marked moved", idx, newLines[idx])
+		}
+	}
+
+	// Files exceeding MaxMovedScanLines skip scanning cleanly.
+	huge := make([]string, MaxMovedScanLines)
+	for i := range huge {
+		huge[i] = "line content"
+	}
+	if mo, mn := DetectMovedLines(huge, huge, []domain.Block{{OldStart: 0, OldEnd: 10, NewStart: 20, NewEnd: 30}}); mo != nil || mn != nil {
+		t.Fatal("expected nil masks above MaxMovedScanLines")
+	}
+}

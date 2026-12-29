@@ -226,6 +226,12 @@ func (w *Window) paintFileToolbar(t *diffTab, r ui.Rect) {
 		})
 	}
 	x += actionSize + 4
+	cmpOK := t.res.New.Text && t.res.Image == nil && t.res.Notice == ""
+	if w.action(idFileCompareClipboard, x, r.Y+(r.Height-actionSize)/2, icons.Diff, w.t(i18n.CompareMenuClipboard), actOpts{disabled: !cmpOK}) {
+		p, c := t.src.Path, t.src.Commit
+		w.after(func() { w.compareFileWithClipboard(p, c) })
+	}
+	x += actionSize + 4
 	noteOK := t.res.New.Text && t.res.Image == nil && t.res.Notice == "" && !t.filePreviewActive()
 	if w.action(idDiffAddNote, x, r.Y+(r.Height-actionSize)/2, icons.Messages, w.t(i18n.ReviewActionAddNote), actOpts{disabled: !noteOK}) {
 		w.after(func() { w.openAddReviewNoteFromTab(t) })
