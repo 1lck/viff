@@ -100,17 +100,20 @@ func looksUTF16LE(b []byte) bool {
 	return zeros*10 >= len(b)
 }
 
-// classifyWSLError maps a failed wsl.exe invocation to an error kind. The
-// match keys are the locale-independent Wsl/Service/... tokens and the relay
-// diagnostic execvpe reports, never localized text: a Chinese or German WSL
-// must classify the same way. Measured against WSL2 on Windows 11 (see ADR
-// 0038 for the exact outputs).
+// classifyWSLError maps a failed wsl.exe invocation to an error kind. Primary
+// match keys are the locale-independent Wsl/Service/... tokens (Store WSL2) and
+// the relay diagnostic execvpe reports; older inbox wsl.exe builds on Windows
+// 10 / Server 2022 omit the Wsl/Service error code line, so their English
+// missing-distro and no-installed-distro diagnostics are matched as well.
 func classifyWSLError(stderr string) ErrorKind {
 	s := strings.ToLower(stderr)
 	switch {
-	case strings.Contains(s, "wsl_e_distro_not_found"):
+	case strings.Contains(s, "wsl_e_distro_not_found"),
+		strings.Contains(s, "there is no distribution with the supplied name"):
 		return ErrNoDistro
-	case strings.Contains(s, "wsl_e_wsl_not_installed"), strings.Contains(s, "is not a supported wsl installation"):
+	case strings.Contains(s, "wsl_e_wsl_not_installed"),
+		strings.Contains(s, "is not a supported wsl installation"),
+		strings.Contains(s, "windows subsystem for linux has no installed distributions"):
 		return ErrNoWSL
 	case strings.Contains(s, "execvpe(") && strings.Contains(s, "no such file or directory"):
 		return ErrNoWSLGit

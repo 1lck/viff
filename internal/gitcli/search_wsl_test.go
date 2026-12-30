@@ -86,15 +86,21 @@ func TestSearchContentWSLCancelDuringProbeAndExitOneStderr(t *testing.T) {
 	}
 
 	// In SearchAuto, when wslRgProbe is false, SearchContent falls through to
-	// searchGit (which returns ErrNoWSL on non-Windows, proving fallback path).
+	// searchGit (which returns ErrNoWSL on non-Windows and uses the isolated
+	// wslProbe seam on Windows so tests never touch a real host WSL distro).
+	gitProbed := false
 	r3 := &Runner{
 		wslRgProbe: func(context.Context, string) bool { return false },
+		wslProbe: func(_ context.Context, distro string) error {
+			gitProbed = true
+			return &Error{Kind: ErrNoDistro, Err: errors.New("isolated test missing distro " + distro)}
+		},
 	}
 	_, err = r3.SearchContent(context.Background(), wslRepo, "needle", SearchOptions{Tool: SearchAuto})
-	if err == nil {
-		// On a real Windows machine with Ubuntu repo present this could succeed;
-		// elsewhere it hits wslCommand -> ErrNoWSL.
-	} else if KindOf(err) != ErrNoWSL && KindOf(err) != ErrNoDistro {
-		t.Fatalf("SearchAuto fallback error kind = %v (%v), want WSL transport kind", KindOf(err), err)
+	if err == nil || (KindOf(err) != ErrNoWSL && KindOf(err) != ErrNoDistro) {
+		t.Fatalf("SearchAuto fallback error kind = %v (%v, gitProbed=%v), want WSL transport kind", KindOf(err), err, gitProbed)
+	}
+	if got := classifyWSLError("There is no distribution with the supplied name.\r\n"); got != ErrNoDistro {
+		t.Fatalf("classifyWSLError inbox missing distro = %v, want ErrNoDistro", got)
 	}
 }

@@ -51,13 +51,24 @@ func TestHeadlessLineHistoryDialogAndPickaxeSearch(t *testing.T) {
 	f.win.openLineHistoryDialog(rev, lpath, startLine, endLine)
 	f.win.Invalidate()
 	if err := f.s.WaitFor(func(app.Snapshot) bool {
-		joined := strings.Join(f.s.Texts(), " | ")
-		return strings.Contains(joined, "Rotate token return value") &&
-			strings.Contains(joined, "Introduce token function")
+		if f.s.HasText(f.win.t(i18n.LineHistoryLoading)) {
+			return false
+		}
+		_, ok := f.s.Hit(f.win.t(i18n.LineHistoryShowInLog))
+		return ok
 	}, 10*time.Second); err != nil {
 		t.Fatalf("line history dialog did not load commits: %v\ntexts: %s", err, strings.Join(f.s.Texts(), " | "))
 	}
 	f.s.Settle(60*time.Millisecond, 2*time.Second)
+	snap := f.s.Snapshot()
+	row0, ok0 := findHitByID(snap.Hits, scLineHistoryRows.At(0))
+	row1, ok1 := findHitByID(snap.Hits, scLineHistoryRows.At(1))
+	if !ok0 || !ok1 || row0.Label != "Rotate token return value" || row1.Label != "Introduce token function" {
+		t.Fatalf("line history rows = (%+v/%v, %+v/%v), want Rotate & Introduce commits", row0, ok0, row1, ok1)
+	}
+	if _, extra := findHitByID(snap.Hits, scLineHistoryRows.At(2)); extra {
+		t.Fatal("unexpected third row in line history dialog")
+	}
 
 	// Confirming the dialog ("Show in Log") closes the dialog and reveals the selected commit in Log.
 	f.click(f.win.t(i18n.LineHistoryShowInLog))
