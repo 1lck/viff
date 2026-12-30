@@ -65,8 +65,9 @@ func (r *Runner) BisectStatus(ctx context.Context, repo domain.Repo) (domain.Bis
 	return st, nil
 }
 
-// ParseBisectLog extracts marked commits and any "# first bad commit:" line
-// from Git's BISECT_LOG content.
+// ParseBisectLog extracts marked commits and any "# first bad commit:" or
+// "# first 'bad' commit:" line from Git's BISECT_LOG content (Git 2.54+ quotes
+// the bad term in BISECT_LOG and stdout).
 func ParseBisectLog(text string, st *domain.BisectStatus) {
 	if st.Marks == nil {
 		st.Marks = make(map[string]domain.BisectVerdict)
@@ -78,21 +79,45 @@ func ParseBisectLog(text string, st *domain.BisectStatus) {
 			if h, _ := extractBracketedCommit(strings.TrimPrefix(line, "# good: ")); h != "" {
 				st.Marks[h] = domain.BisectGood
 			}
+		case strings.HasPrefix(line, "# old: ["):
+			if h, _ := extractBracketedCommit(strings.TrimPrefix(line, "# old: ")); h != "" {
+				st.Marks[h] = domain.BisectGood
+			}
 		case strings.HasPrefix(line, "# bad: ["):
 			if h, _ := extractBracketedCommit(strings.TrimPrefix(line, "# bad: ")); h != "" {
+				st.Marks[h] = domain.BisectBad
+			}
+		case strings.HasPrefix(line, "# new: ["):
+			if h, _ := extractBracketedCommit(strings.TrimPrefix(line, "# new: ")); h != "" {
 				st.Marks[h] = domain.BisectBad
 			}
 		case strings.HasPrefix(line, "# skip: ["):
 			if h, _ := extractBracketedCommit(strings.TrimPrefix(line, "# skip: ")); h != "" {
 				st.Marks[h] = domain.BisectSkip
 			}
-		case strings.HasPrefix(line, "# first bad commit: ["):
-			if h, subj := extractBracketedCommit(strings.TrimPrefix(line, "# first bad commit: ")); h != "" {
+		default:
+			if h, subj, ok := parseFirstBadLogLine(line); ok {
 				st.FirstBad = h
 				st.FirstBadSubject = subj
 			}
 		}
 	}
+}
+
+func parseFirstBadLogLine(line string) (hash, subject string, ok bool) {
+	rest, ok := strings.CutPrefix(line, "# first ")
+	if !ok {
+		return "", "", false
+	}
+	term, bracketed, ok := strings.Cut(rest, " commit: ")
+	if !ok || term == "" || strings.ContainsAny(term, " \t[") {
+		return "", "", false
+	}
+	h, subj := extractBracketedCommit(bracketed)
+	if h == "" {
+		return "", "", false
+	}
+	return h, subj, true
 }
 
 func extractBracketedCommit(s string) (hash, subject string) {
@@ -111,13 +136,19 @@ func extractBracketedCommit(s string) (hash, subject string) {
 }
 
 // ParseBisectCulprit extracts "<hash>" from Git bisect stdout when it announces
-// "<hash> is the first bad commit".
+// "<hash> is the first bad commit" or "<hash> is the first 'bad' commit".
 func ParseBisectCulprit(stdout string) string {
 	for _, raw := range strings.Split(stdout, "\n") {
 		line := strings.TrimSpace(raw)
-		if hash, ok := strings.CutSuffix(line, " is the first bad commit"); ok && safeObjectID(hash) {
-			return hash
+		hash, rest, ok := strings.Cut(line, " is the first ")
+		if !ok || !safeObjectID(hash) {
+			continue
 		}
+		term, ok := strings.CutSuffix(rest, " commit")
+		if !ok || term == "" || strings.ContainsAny(term, " \t") {
+			continue
+		}
+		return hash
 	}
 	return ""
 }

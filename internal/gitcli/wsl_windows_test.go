@@ -60,7 +60,9 @@ func TestClassifyWSLError(t *testing.T) {
 		want   ErrorKind
 	}{
 		{"������ Wsl/Service/WSL_E_DISTRO_NOT_FOUND\r\n", ErrNoDistro},
+		{"There is no distribution with the supplied name.\r\n", ErrNoDistro},
 		{"Error code: Wsl/Service/WSL_E_WSL_NOT_INSTALLED\r\n", ErrNoWSL},
+		{"Windows Subsystem for Linux has no installed distributions.\r\n", ErrNoWSL},
 		{"<3>WSL (10 - Relay) ERROR: CreateProcessCommon:875: execvpe(git) failed: No such file or directory", ErrNoWSLGit},
 		{"fatal: not a git repository (or any of the parent directories): .git", ErrOther},
 		{"", ErrOther},
