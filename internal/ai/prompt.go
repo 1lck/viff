@@ -44,6 +44,17 @@ const neutralLanguageSuffix = "Write the message in the language named by the BC
 // stays byte-for-byte what it was before rules existed.
 const customPrecedenceSuffix = "These rules take precedence over any example in the context; do not imitate the format of recent commits or previous messages."
 
+// isEnglishLanguageTag reports whether lang has the English ("en") primary
+// language subtag, matching BCP 47 ("en", "en-*") and POSIX ("en_*") tags
+// case-insensitively without matching longer subtags such as "enm".
+func isEnglishLanguageTag(lang string) bool {
+	lang = strings.TrimSpace(lang)
+	if i := strings.IndexAny(lang, "-_"); i >= 0 {
+		lang = lang[:i]
+	}
+	return strings.EqualFold(lang, "en")
+}
+
 // SystemPrompt assembles the system message: the user's rules when they set
 // any, otherwise DefaultRules, followed by the precedence note for custom rules
 // and then the language instruction.
@@ -56,7 +67,7 @@ func SystemPrompt(rules, language string) string {
 	} else {
 		base += "\n\n" + customPrecedenceSuffix
 	}
-	if lang := strings.TrimSpace(language); lang != "" && !strings.HasPrefix(lang, "en") {
+	if lang := strings.TrimSpace(language); lang != "" && !isEnglishLanguageTag(lang) {
 		base += "\n\n" + fmt.Sprintf(suffix, lang)
 	}
 	return base
@@ -93,7 +104,7 @@ Rules:
 // PRSystemPrompt returns the system instruction for pull request description generation.
 func PRSystemPrompt(language string) string {
 	base := defaultPRSystemPrompt
-	if lang := strings.TrimSpace(language); lang != "" && !strings.HasPrefix(lang, "en") {
+	if lang := strings.TrimSpace(language); lang != "" && !isEnglishLanguageTag(lang) {
 		base += "\n\n" + fmt.Sprintf("Write the pull request title text (after the literal 'TITLE: ' prefix) and the Markdown body in the language named by the BCP 47 tag %s; keep code identifiers and file paths in their original form.", lang)
 	}
 	return base
@@ -102,7 +113,7 @@ func PRSystemPrompt(language string) string {
 // SpotCheckSystemPrompt returns the system instruction for pre-commit diff spot checks.
 func SpotCheckSystemPrompt(language string) string {
 	base := defaultSpotCheckSystemPrompt
-	if lang := strings.TrimSpace(language); lang != "" && !strings.HasPrefix(lang, "en") {
+	if lang := strings.TrimSpace(language); lang != "" && !isEnglishLanguageTag(lang) {
 		base += "\n\n" + fmt.Sprintf("Write your review findings in the language named by the BCP 47 tag %s; keep code identifiers and file paths in their original form.", lang)
 	}
 	return base

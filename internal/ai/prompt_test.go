@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -66,5 +67,91 @@ func TestSystemPromptCustomRulesWithoutLanguage(t *testing.T) {
 	want := "Use sentence case.\n\n" + customPrecedenceSuffix
 	if got := SystemPrompt("\n  Use sentence case.  \n", ""); got != want {
 		t.Fatalf("SystemPrompt custom rules = %q, want %q", got, want)
+	}
+}
+
+// TestPromptBuildersEnglishLanguageTags pins case-insensitive BCP 47 / POSIX
+// English primary subtag matching (en, en-*, en_*) and boundary checks so
+// non-English subtags that merely begin with "en" (such as "enm") still get
+// the language instruction across all prompt builders.
+func TestPromptBuildersEnglishLanguageTags(t *testing.T) {
+	customRules := "Use one short lowercase sentence, no prefix."
+	customBase := customRules + "\n\n" + customPrecedenceSuffix
+
+	cases := []struct {
+		lang       string
+		wantSuffix bool
+	}{
+		// Empty / whitespace: no language suffix.
+		{lang: "", wantSuffix: false},
+		{lang: " \t\n ", wantSuffix: false},
+
+		// English primary subtag in various cases and separator forms.
+		{lang: "en", wantSuffix: false},
+		{lang: "EN", wantSuffix: false},
+		{lang: "En", wantSuffix: false},
+		{lang: "eN", wantSuffix: false},
+		{lang: "en-US", wantSuffix: false},
+		{lang: "EN-US", wantSuffix: false},
+		{lang: "en-us", wantSuffix: false},
+		{lang: "En-GB", wantSuffix: false},
+		{lang: "en-Latn-US", wantSuffix: false},
+		{lang: "  EN-US  ", wantSuffix: false},
+		{lang: "en_US", wantSuffix: false},
+		{lang: "EN_US", wantSuffix: false},
+		{lang: "En_GB", wantSuffix: false},
+
+		// Non-English tags, including tags starting with "en" without a subtag boundary.
+		{lang: "zh-CN", wantSuffix: true},
+		{lang: "ZH-CN", wantSuffix: true},
+		{lang: "ja", wantSuffix: true},
+		{lang: "  fr-FR  ", wantSuffix: true},
+		{lang: "enm", wantSuffix: true},
+		{lang: "ENM", wantSuffix: true},
+		{lang: "enm-GB", wantSuffix: true},
+		{lang: "enq", wantSuffix: true},
+		{lang: "eng", wantSuffix: true},
+		{lang: "en.US", wantSuffix: true},
+		{lang: "-en", wantSuffix: true},
+	}
+
+	for _, tc := range cases {
+		trimmed := strings.TrimSpace(tc.lang)
+		t.Run(fmt.Sprintf("%q", tc.lang), func(t *testing.T) {
+			gotDefault := SystemPrompt("", tc.lang)
+			gotCustom := SystemPrompt(customRules, tc.lang)
+			gotPR := PRSystemPrompt(tc.lang)
+			gotSpot := SpotCheckSystemPrompt(tc.lang)
+
+			if !tc.wantSuffix {
+				if gotDefault != DefaultRules {
+					t.Errorf("SystemPrompt(\"\", %q) appended unexpected language suffix: %q", tc.lang, gotDefault)
+				}
+				if gotCustom != customBase {
+					t.Errorf("SystemPrompt(custom, %q) appended unexpected language suffix: %q", tc.lang, gotCustom)
+				}
+				if gotPR != defaultPRSystemPrompt {
+					t.Errorf("PRSystemPrompt(%q) appended unexpected language suffix: %q", tc.lang, gotPR)
+				}
+				if gotSpot != defaultSpotCheckSystemPrompt {
+					t.Errorf("SpotCheckSystemPrompt(%q) appended unexpected language suffix: %q", tc.lang, gotSpot)
+				}
+				return
+			}
+
+			wantTag := "BCP 47 tag " + trimmed
+			if wantDefault := DefaultRules + "\n\n" + fmt.Sprintf(builtinLanguageSuffix, trimmed); gotDefault != wantDefault {
+				t.Errorf("SystemPrompt(\"\", %q) = %q, want %q", tc.lang, gotDefault, wantDefault)
+			}
+			if wantCustom := customBase + "\n\n" + fmt.Sprintf(neutralLanguageSuffix, trimmed); gotCustom != wantCustom {
+				t.Errorf("SystemPrompt(custom, %q) = %q, want %q", tc.lang, gotCustom, wantCustom)
+			}
+			if !strings.HasPrefix(gotPR, defaultPRSystemPrompt+"\n\n") || !strings.Contains(gotPR, wantTag) {
+				t.Errorf("PRSystemPrompt(%q) missing language instruction for %q: %q", tc.lang, trimmed, gotPR)
+			}
+			if !strings.HasPrefix(gotSpot, defaultSpotCheckSystemPrompt+"\n\n") || !strings.Contains(gotSpot, wantTag) {
+				t.Errorf("SpotCheckSystemPrompt(%q) missing language instruction for %q: %q", tc.lang, trimmed, gotSpot)
+			}
+		})
 	}
 }
