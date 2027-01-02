@@ -26,9 +26,19 @@ func parseVersion(text string) (semver, error) {
 	if strings.HasPrefix(s, "v") {
 		s = s[1:]
 	}
-	// Build metadata is ignored for precedence; drop it before splitting the
-	// prerelease because it follows the prerelease part.
+	// Build metadata is ignored for precedence, but must still consist of
+	// non-empty dot-separated [0-9A-Za-z-]+ identifiers. Validate and strip it
+	// before splitting the prerelease because it follows the prerelease part.
 	if i := strings.IndexByte(s, '+'); i >= 0 {
+		buildText := s[i+1:]
+		if buildText == "" {
+			return semver{}, fmt.Errorf("version %q has empty build metadata", original)
+		}
+		for id := range strings.SplitSeq(buildText, ".") {
+			if id == "" || !isIdentifier(id) {
+				return semver{}, fmt.Errorf("version %q has an invalid build metadata identifier %q", original, id)
+			}
+		}
 		s = s[:i]
 	}
 
@@ -44,6 +54,9 @@ func parseVersion(text string) (semver, error) {
 		for _, id := range pre {
 			if id == "" || !isIdentifier(id) {
 				return semver{}, fmt.Errorf("version %q has an invalid prerelease identifier %q", original, id)
+			}
+			if len(id) > 1 && id[0] == '0' && isDigits(id) {
+				return semver{}, fmt.Errorf("version %q has a numeric prerelease identifier %q with a leading zero", original, id)
 			}
 		}
 	}
@@ -68,10 +81,11 @@ func parseNumber(text string) (int, error) {
 	if text == "" {
 		return 0, fmt.Errorf("empty numeric component")
 	}
-	for i := 0; i < len(text); i++ {
-		if text[i] < '0' || text[i] > '9' {
-			return 0, fmt.Errorf("numeric component %q contains a non-digit", text)
-		}
+	if !isDigits(text) {
+		return 0, fmt.Errorf("numeric component %q contains a non-digit", text)
+	}
+	if len(text) > 1 && text[0] == '0' {
+		return 0, fmt.Errorf("numeric component %q has a leading zero", text)
 	}
 	n, err := strconv.Atoi(text)
 	if err != nil {
@@ -80,9 +94,25 @@ func parseNumber(text string) (int, error) {
 	return n, nil
 }
 
-// isIdentifier reports whether a prerelease identifier only uses the ASCII
-// characters allowed by Semantic Versioning.
+// isDigits reports whether text is non-empty and consists only of ASCII digits.
+func isDigits(text string) bool {
+	if text == "" {
+		return false
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] < '0' || text[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// isIdentifier reports whether a prerelease or build metadata identifier only
+// uses the ASCII characters allowed by Semantic Versioning.
 func isIdentifier(text string) bool {
+	if text == "" {
+		return false
+	}
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' {
@@ -169,13 +199,8 @@ func comparePrerelease(a, b []string) int {
 // numericIdentifier reports whether an identifier is all digits and returns its
 // value.
 func numericIdentifier(text string) (int64, bool) {
-	if text == "" {
+	if !isDigits(text) {
 		return 0, false
-	}
-	for i := 0; i < len(text); i++ {
-		if text[i] < '0' || text[i] > '9' {
-			return 0, false
-		}
 	}
 	n, err := strconv.ParseInt(text, 10, 64)
 	if err != nil {
