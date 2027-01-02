@@ -101,7 +101,8 @@ func TestPromptBuildersEnglishLanguageTags(t *testing.T) {
 		{lang: "EN_US", wantSuffix: false},
 		{lang: "En_GB", wantSuffix: false},
 
-		// Non-English tags, including tags starting with "en" without a subtag boundary.
+		// Non-English tags, including tags starting with "en" without a subtag boundary
+		// or malformed tags with an empty subtag after a separator.
 		{lang: "zh-CN", wantSuffix: true},
 		{lang: "ZH-CN", wantSuffix: true},
 		{lang: "ja", wantSuffix: true},
@@ -113,6 +114,13 @@ func TestPromptBuildersEnglishLanguageTags(t *testing.T) {
 		{lang: "eng", wantSuffix: true},
 		{lang: "en.US", wantSuffix: true},
 		{lang: "-en", wantSuffix: true},
+		{lang: "en-", wantSuffix: true},
+		{lang: "EN-", wantSuffix: true},
+		{lang: "en_", wantSuffix: true},
+		{lang: "EN_", wantSuffix: true},
+		{lang: "en- ", wantSuffix: true},
+		{lang: "en--US", wantSuffix: true},
+		{lang: "en-US-", wantSuffix: true},
 	}
 
 	for _, tc := range cases {

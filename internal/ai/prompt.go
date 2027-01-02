@@ -46,13 +46,30 @@ const customPrecedenceSuffix = "These rules take precedence over any example in 
 
 // isEnglishLanguageTag reports whether lang has the English ("en") primary
 // language subtag, matching BCP 47 ("en", "en-*") and POSIX ("en_*") tags
-// case-insensitively without matching longer subtags such as "enm".
+// case-insensitively without matching longer subtags such as "enm" or
+// malformed tags with an empty subtag (such as "en-" or "en_").
 func isEnglishLanguageTag(lang string) bool {
 	lang = strings.TrimSpace(lang)
-	if i := strings.IndexAny(lang, "-_"); i >= 0 {
-		lang = lang[:i]
+	i := strings.IndexAny(lang, "-_")
+	if i < 0 {
+		return strings.EqualFold(lang, "en")
 	}
-	return strings.EqualFold(lang, "en")
+	if !strings.EqualFold(lang[:i], "en") {
+		return false
+	}
+	for rest := lang[i+1:]; ; {
+		if rest == "" {
+			return false
+		}
+		j := strings.IndexAny(rest, "-_")
+		if j == 0 {
+			return false
+		}
+		if j < 0 {
+			return true
+		}
+		rest = rest[j+1:]
+	}
 }
 
 // SystemPrompt assembles the system message: the user's rules when they set
