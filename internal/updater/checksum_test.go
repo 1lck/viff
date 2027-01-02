@@ -35,15 +35,93 @@ func TestParseChecksums(t *testing.T) {
 	}
 }
 
+func TestParseChecksumsSpacesAndWindowsPaths(t *testing.T) {
+	t.Run("spaces in filenames", func(t *testing.T) {
+		data := []byte(hex64("aa") + "  Viff 0.4.15.dmg\n" +
+			hex64("bb") + " *Viff Setup 0.4.15.exe\n" +
+			hex64("cc") + "  dist/Viff  0.4.15 (arm64).dmg\n")
+		sums, err := parseChecksums(data)
+		if err != nil {
+			t.Fatalf("parseChecksums: %v", err)
+		}
+		want := map[string]string{
+			"Viff 0.4.15.dmg":          hex64("aa"),
+			"Viff Setup 0.4.15.exe":    hex64("bb"),
+			"Viff  0.4.15 (arm64).dmg": hex64("cc"),
+		}
+		if len(sums) != len(want) {
+			t.Fatalf("parsed %d entries (%v), want %d", len(sums), sums, len(want))
+		}
+		for name, digest := range want {
+			if got := sums[name]; got != digest {
+				t.Errorf("sums[%q] = %q, want %q", name, got, digest)
+			}
+		}
+	})
+
+	t.Run("windows backslash prefixes", func(t *testing.T) {
+		data := []byte(hex64("aa") + "  .\\viff-windows-amd64.zip\r\n" +
+			hex64("bb") + "  dist\\viff-windows-arm64.zip\r\n" +
+			hex64("cc") + " *C:\\build\\dist\\viff-setup.exe\r\n" +
+			hex64("dd") + "  dist/win\\viff-mixed.zip\n" +
+			hex64("ee") + "  dist\\posix/viff-mixed-2.zip\n")
+		sums, err := parseChecksums(data)
+		if err != nil {
+			t.Fatalf("parseChecksums: %v", err)
+		}
+		want := map[string]string{
+			"viff-windows-amd64.zip": hex64("aa"),
+			"viff-windows-arm64.zip": hex64("bb"),
+			"viff-setup.exe":         hex64("cc"),
+			"viff-mixed.zip":         hex64("dd"),
+			"viff-mixed-2.zip":       hex64("ee"),
+		}
+		if len(sums) != len(want) {
+			t.Fatalf("parsed %d entries (%v), want %d", len(sums), sums, len(want))
+		}
+		for name, digest := range want {
+			if got := sums[name]; got != digest {
+				t.Errorf("sums[%q] = %q, want %q", name, got, digest)
+			}
+		}
+	})
+
+	t.Run("combined windows path and spaces", func(t *testing.T) {
+		data := []byte(strings.ToUpper(hex64("ab")) + "\t*release dist\\Viff Setup 0.4.15.exe\r\n")
+		sums, err := parseChecksums(data)
+		if err != nil {
+			t.Fatalf("parseChecksums: %v", err)
+		}
+		if got, want := sums["Viff Setup 0.4.15.exe"], hex64("ab"); got != want {
+			t.Errorf("sums[%q] = %q, want %q (all: %v)", "Viff Setup 0.4.15.exe", got, want, sums)
+		}
+		if len(sums) != 1 {
+			t.Errorf("parsed %d entries, want 1", len(sums))
+		}
+	})
+}
+
 func TestParseChecksumsRejectsBadInput(t *testing.T) {
 	for _, data := range []string{
 		"",
 		"# only a comment\n",
 		"nothex  viff.dmg\n",
 		hex64("aa")[:63] + "  viff.dmg\n",
+		strings.Repeat("g", 64) + "  viff.dmg\n",
 		hex64("aa") + "  a.dmg\n" + hex64("aa") + "  a.dmg\n",
 		hex64("aa") + "  ./a.dmg\n" + hex64("bb") + "  same/a.dmg\n",
+		hex64("aa") + "  .\\a.zip\n" + hex64("bb") + "  dist\\a.zip\n",
+		hex64("aa") + "  ./a.zip\n" + hex64("bb") + "  .\\a.zip\n",
+		hex64("aa") + "  Viff 0.4.15.dmg\n" + hex64("bb") + "  dist\\Viff 0.4.15.dmg\n",
 		hex64("aa") + "\n",
+		hex64("aa") + "  \n",
+		hex64("aa") + "  *\n",
+		hex64("aa") + "  ./\n",
+		hex64("aa") + "  .\\\n",
+		hex64("aa") + "  dist/\n",
+		hex64("aa") + "  dist\\\n",
+		hex64("aa") + "  .\n",
+		hex64("aa") + "  dist\\..\n",
 	} {
 		if _, err := parseChecksums([]byte(data)); err == nil {
 			t.Errorf("parseChecksums(%q) accepted invalid input", data)

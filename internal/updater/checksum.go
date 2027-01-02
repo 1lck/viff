@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode"
 )
 
 // checksumFileSizeLimit caps how much of a SHA256SUMS asset is read. Real files
@@ -14,9 +15,10 @@ import (
 const checksumFileSizeLimit = 1 << 20
 
 // parseChecksums parses the sha256sum format used by the release workflow: one
-// "<hex>  <name>" line per asset, where name may be prefixed with "./" or use
-// the "*" binary marker. Only file names are kept; a leading directory is
-// dropped so lookups by asset name work for both "./name" and "name".
+// "<hex>  <name>" line per asset, where name may contain spaces, use the "*"
+// binary marker, or include a POSIX ("/") or Windows ("\") directory prefix.
+// Only file names are kept; leading directories are dropped so lookups by asset
+// name work for "./name", ".\name", "dir/name", "dir\name", and "name".
 func parseChecksums(data []byte) (map[string]string, error) {
 	sums := make(map[string]string)
 	for lineNo, line := range strings.Split(string(data), "\n") {
@@ -24,23 +26,24 @@ func parseChecksums(data []byte) (map[string]string, error) {
 		if text == "" || strings.HasPrefix(text, "#") {
 			continue
 		}
-		fields := strings.Fields(text)
-		if len(fields) != 2 {
+		sep := strings.IndexFunc(text, unicode.IsSpace)
+		if sep < 0 {
 			return nil, fmt.Errorf("SHA256SUMS line %d: expected \"<hex>  <name>\", got %q", lineNo+1, text)
 		}
-		sum := strings.ToLower(fields[0])
+		rawSum := text[:sep]
+		sum := strings.ToLower(rawSum)
 		if len(sum) != sha256.Size*2 {
-			return nil, fmt.Errorf("SHA256SUMS line %d: checksum %q is not %d hex characters", lineNo+1, fields[0], sha256.Size*2)
+			return nil, fmt.Errorf("SHA256SUMS line %d: checksum %q is not %d hex characters", lineNo+1, rawSum, sha256.Size*2)
 		}
 		if _, err := hex.DecodeString(sum); err != nil {
-			return nil, fmt.Errorf("SHA256SUMS line %d: checksum %q is not hexadecimal: %w", lineNo+1, fields[0], err)
+			return nil, fmt.Errorf("SHA256SUMS line %d: checksum %q is not hexadecimal: %w", lineNo+1, rawSum, err)
 		}
-		name := strings.TrimPrefix(fields[1], "*")
-		name = strings.TrimPrefix(name, "./")
-		if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		name := strings.TrimLeftFunc(text[sep:], unicode.IsSpace)
+		name = strings.TrimPrefix(name, "*")
+		if i := strings.LastIndexAny(name, "/\\"); i >= 0 {
 			name = name[i+1:]
 		}
-		if name == "" {
+		if name == "" || name == "." || name == ".." {
 			return nil, fmt.Errorf("SHA256SUMS line %d: missing file name", lineNo+1)
 		}
 		if _, exists := sums[name]; exists {
