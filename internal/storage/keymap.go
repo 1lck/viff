@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -73,35 +74,44 @@ func NormalizeKeyChord(raw string) (string, bool) {
 	}
 
 	var primary, alt, shift bool
-	// Expand leading macOS modifier glyphs so "⇧⌘P" and "⌥⌘Z" normalize cleanly.
+	var consumedGlyph bool
+	// Expand leading macOS modifier glyphs (allowing whitespace between glyphs
+	// and the trailing key) so "⇧⌘P", "⇧ ⌘ P", and "⌥ ⌘ N" normalize cleanly.
 	for len(s) > 0 {
 		r, w := utf8.DecodeRuneInString(s)
 		switch r {
 		case '⌘', '⌃':
 			primary = true
+			consumedGlyph = true
 			s = s[w:]
 			continue
 		case '⌥':
 			alt = true
+			consumedGlyph = true
 			s = s[w:]
 			continue
 		case '⇧':
 			shift = true
+			consumedGlyph = true
+			s = s[w:]
+			continue
+		}
+		if consumedGlyph && unicode.IsSpace(r) {
 			s = s[w:]
 			continue
 		}
 		break
 	}
+	if consumedGlyph && strings.HasPrefix(s, "+") {
+		s = s[1:]
+	}
 
 	var keyToken string
-	if s == "+" || strings.HasSuffix(s, "++") {
-		return "", false
-	}
 	parts := strings.Split(s, "+")
 	for _, part := range parts {
 		tok := strings.ToLower(strings.TrimSpace(part))
 		if tok == "" {
-			continue
+			return "", false
 		}
 		switch tok {
 		case "primary", "cmd", "command", "meta", "ctrl", "control", "⌘", "⌃":
