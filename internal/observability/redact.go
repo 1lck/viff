@@ -58,16 +58,38 @@ var (
 		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`),              // AWS access key
 		regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9\-]{10,}\b`), // Slack tokens
 	}
+	// authScheme matches an HTTP authentication scheme name (e.g. Bearer,
+	// Basic, token, Digest, Negotiate).
+	authScheme = `[A-Za-z][A-Za-z0-9._\-]*`
+	// authParam matches one key=value parameter in a parameterized
+	// Authorization header such as Digest or AWS4-HMAC-SHA256.
+	authParam = `[A-Za-z0-9._\-]+=(?:"[^"\r\n]*"|[^=\s,"'<>][^\s,"'<>]*)`
+	// reAuthorizationHeader matches HTTP Authorization headers (including
+	// Proxy-Authorization) that carry a scheme followed by a credential, such
+	// as "Authorization: Bearer <token>", "Authorization: Basic <b64>", or
+	// "Authorization: token <token>". It runs before reCredentialKeyValue so
+	// both the scheme and credential are replaced instead of only the scheme.
+	reAuthorizationHeader = regexp.MustCompile(
+		`(?i)\b((?:proxy-)?authorization)[ \t]*[=:][ \t]*(?:` +
+			`"` + authScheme + `[ \t]+[^"\r\n]+"?` +
+			`|'` + authScheme + `[ \t]+[^'\r\n]+'?` +
+			`|\[` + authScheme + `[ \t]+[^\]\r\n]+\]?` +
+			`|` + authScheme + `[ \t]+(?:` + authParam + `(?:[ \t]*,[ \t]*` + authParam + `)*|"[^"\r\n]+"?|'[^'\r\n]+'?|[^\s"'<>]+)` +
+			`)`,
+	)
 	// reCredentialKeyValue matches "token=...", "password: ..." and friends.
-	reCredentialKeyValue = regexp.MustCompile(`(?i)(token|password|passwd|secret|apikey|api_key|authorization)\s*[=:]\s*\S+`)
+	reCredentialKeyValue = regexp.MustCompile(`(?i)(token|password|passwd|secret|apikey|api_key|authorization)\s*[=:]\s*(?:"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s"'<>]+)`)
 	// reURL matches an absolute URL. The trailing class is deliberately
 	// broad so a token embedded in a query is removed with the URL.
 	reURL = regexp.MustCompile("[A-Za-z][A-Za-z0-9+.\\-]*://[^\\s\"'<>`]+")
-	// reSCPLike matches the scp-style remote form git@host:org/repo.git,
-	// which carries the same private repository path as an https remote but
-	// is not a URL. The mandatory colon after the host keeps email addresses
-	// untouched.
-	reSCPLike = regexp.MustCompile(`\b[A-Za-z0-9._%+\-]+@([A-Za-z0-9.\-]+\.[A-Za-z]{2,}):[^\s"'<>]+`)
+	// reSCPLike matches the scp-style remote form user@host:path (including
+	// FQDNs, IPv4 addresses, bracketed IPv6 literals, and single-label SSH
+	// host aliases), which carries the same private repository path as an
+	// https remote but is not a URL. Requiring a non-path boundary before
+	// user avoids matching relative paths like "assets/icon@2x.png:10", and
+	// the mandatory colon followed by a non-whitespace path keeps plain email
+	// addresses and "user@host: message" lines untouched.
+	reSCPLike = regexp.MustCompile("(^|[\\s\"'`(=:,;\\[\\]{}<>|&])[A-Za-z0-9._%+\\-]+@(?:[A-Za-z0-9][A-Za-z0-9._\\-]*|\\[[0-9A-Fa-f:.]+(?:%[A-Za-z0-9._\\-]+)?\\]):[^\\s\"'<>`]+")
 
 	// pathSegmentChars matches one character of an absolute path component:
 	// anything but whitespace, quotes, angle brackets, separators, and
@@ -99,9 +121,10 @@ func Redact(s string, r Redaction) string {
 	for _, re := range tokenPatterns {
 		s = re.ReplaceAllString(s, redactedValue)
 	}
+	s = reAuthorizationHeader.ReplaceAllString(s, "${1}="+redactedValue)
 	s = reCredentialKeyValue.ReplaceAllString(s, "${1}="+redactedValue)
-	s = reSCPLike.ReplaceAllString(s, placeholderPath)
 	s = redactURLs(s, r)
+	s = reSCPLike.ReplaceAllString(s, "${1}"+placeholderPath)
 	s = redactHomeDir(s)
 	s = reWindowsAbsPath.ReplaceAllString(s, placeholderPath)
 	s = reUnixAbsPath.ReplaceAllString(s, "${1}"+placeholderPath)

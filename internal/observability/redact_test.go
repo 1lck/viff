@@ -110,6 +110,7 @@ func TestRedactTokens(t *testing.T) {
 		{"slack user", "xoxp-123456789012-abcdefghijkl", "xoxp-123456789012-abcdefghijkl"},
 		{"generic token kv", "token=supersecret123", "supersecret123"},
 		{"password kv", "password: hunter2pass", "hunter2pass"},
+		{"truncated quoted password kv", `password="hunter2pass`, "hunter2pass"},
 		{"api key kv", "apiKey=abcdef123456", "abcdef123456"},
 		{"authorization kv", "authorization=Bearerabcdef", "Bearerabcdef"},
 	}
@@ -120,6 +121,206 @@ func TestRedactTokens(t *testing.T) {
 			if !strings.Contains(got, redactedValue) {
 				t.Fatalf("Redact(%q) = %q, expected placeholder %q", tc.in, got, redactedValue)
 			}
+		})
+	}
+}
+
+func TestRedactAuthorizationHeaders(t *testing.T) {
+	r := DefaultRedaction()
+	cases := []struct {
+		name    string
+		in      string
+		want    string
+		secrets []string
+	}{
+		{
+			name:    "bearer header",
+			in:      "Authorization: Bearer secret-jwt-token-12345",
+			want:    "Authorization=***",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+		{
+			name:    "basic header",
+			in:      "Authorization: Basic dXNlcjpwYXNz",
+			want:    "Authorization=***",
+			secrets: []string{"Basic", "dXNlcjpwYXNz"},
+		},
+		{
+			name:    "token scheme header",
+			in:      "Authorization: token my-secret-token",
+			want:    "Authorization=***",
+			secrets: []string{"token", "my-secret-token"},
+		},
+		{
+			name:    "lowercase jwt bearer",
+			in:      "authorization: bearer eyJhbGciOiJIUzI1NiJ9.payload.sig",
+			want:    "authorization=***",
+			secrets: []string{"bearer", "eyJhbGciOiJIUzI1NiJ9", "payload", "sig"},
+		},
+		{
+			name:    "equals separator with scheme",
+			in:      "Authorization=Bearer secret-jwt-token-12345",
+			want:    "Authorization=***",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+		{
+			name:    "proxy authorization",
+			in:      "Proxy-Authorization: Basic dXNlcjpwYXNz",
+			want:    "Proxy-Authorization=***",
+			secrets: []string{"Basic", "dXNlcjpwYXNz"},
+		},
+		{
+			name:    "double quoted value",
+			in:      `Authorization: "Bearer secret-jwt-token-12345"`,
+			want:    "Authorization=***",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+		{
+			name:    "single quoted value",
+			in:      "Authorization: 'Basic dXNlcjpwYXNz'",
+			want:    "Authorization=***",
+			secrets: []string{"Basic", "dXNlcjpwYXNz"},
+		},
+		{
+			name:    "quoted curl header keeps surrounding text",
+			in:      `curl -H "Authorization: Bearer secret-jwt-token-12345" https://example.com/org/repo`,
+			want:    `curl -H "Authorization=***" https://example.com`,
+			secrets: []string{"Bearer", "secret-jwt-token-12345", "org/repo"},
+		},
+		{
+			name:    "trailing text preserved",
+			in:      "Authorization: Bearer secret-jwt-token-12345 failed",
+			want:    "Authorization=*** failed",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+		{
+			name:    "does not cross newline",
+			in:      "Authorization: Bearer secret-jwt-token-12345\nHost: example.com",
+			want:    "Authorization=***\nHost: example.com",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+		{
+			name:    "truncated scheme before newline",
+			in:      "Authorization: Bearer\nHost: example.com",
+			want:    "Authorization=***\nHost: example.com",
+			secrets: []string{"Bearer"},
+		},
+		{
+			name:    "digest parameterized header",
+			in:      `Authorization: Digest username="Mufasa", realm="testrealm", response="6629fae49393a05397450978507c4ef1"`,
+			want:    "Authorization=***",
+			secrets: []string{"Digest", "Mufasa", "6629fae49393a05397450978507c4ef1"},
+		},
+		{
+			name:    "go http header formatting",
+			in:      "map[Authorization:[Bearer secret-jwt-token-12345] Host:[example.com]]",
+			want:    "map[Authorization=*** Host:[example.com]]",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+		{
+			name:    "quoted token after unquoted scheme",
+			in:      `Authorization: Bearer "secret-jwt-token-12345"`,
+			want:    "Authorization=***",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+		{
+			name:    "truncated quoted header at end of line",
+			in:      "Authorization: \"Bearer secret-jwt-token-12345\nHost: example.com",
+			want:    "Authorization=***\nHost: example.com",
+			secrets: []string{"Bearer", "secret-jwt-token-12345"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Redact(tc.in, r)
+			if got != tc.want {
+				t.Fatalf("Redact(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			mustNotContain(t, got, tc.secrets...)
+			// Redaction must be idempotent so re-redacting does not consume adjacent words.
+			if again := Redact(got, r); again != got {
+				t.Fatalf("Redact is not idempotent: first=%q second=%q", got, again)
+			}
+		})
+	}
+}
+
+func TestRedactSCPRemotes(t *testing.T) {
+	r := DefaultRedaction()
+	cases := []struct {
+		name    string
+		in      string
+		want    string
+		secrets []string
+	}{
+		{
+			name:    "fqdn remote",
+			in:      "git@github.com:org/private-repo.git",
+			want:    "<path>",
+			secrets: []string{"org/private-repo.git", "private-repo"},
+		},
+		{
+			name:    "ipv4 remote",
+			in:      "git@10.0.0.5:org/private-repo.git",
+			want:    "<path>",
+			secrets: []string{"10.0.0.5", "org/private-repo.git"},
+		},
+		{
+			name:    "single label alias remote",
+			in:      "git@work-gitlab:org/private-repo.git",
+			want:    "<path>",
+			secrets: []string{"work-gitlab", "org/private-repo.git"},
+		},
+		{
+			name:    "underscore alias remote",
+			in:      "deploy@git_internal:team/service.git",
+			want:    "<path>",
+			secrets: []string{"git_internal", "team/service.git"},
+		},
+		{
+			name:    "ipv6 bracketed remote",
+			in:      "git@[2001:db8::1]:org/private-repo.git",
+			want:    "<path>",
+			secrets: []string{"2001:db8::1", "org/private-repo.git"},
+		},
+		{
+			name:    "single segment path on alias",
+			in:      "git@work-gitlab:private-repo.git",
+			want:    "<path>",
+			secrets: []string{"work-gitlab", "private-repo.git"},
+		},
+		{
+			name:    "absolute path on ipv4 remote",
+			in:      "git@10.0.0.5:/srv/git/private-repo.git",
+			want:    "<path>",
+			secrets: []string{"10.0.0.5", "/srv/git/private-repo.git"},
+		},
+		{
+			name:    "quoted inside error message",
+			in:      "fatal: could not read from 'git@10.0.0.5:org/private-repo.git'",
+			want:    "fatal: could not read from '<path>'",
+			secrets: []string{"10.0.0.5", "org/private-repo.git"},
+		},
+		{
+			name:    "ssh url with port keeps host and port",
+			in:      "ssh://git@10.0.0.5:2222/org/private-repo.git",
+			want:    "ssh://10.0.0.5:2222",
+			secrets: []string{"git@", "org/private-repo.git"},
+		},
+		{
+			name:    "https url with userinfo and port keeps host and port",
+			in:      "https://bob:hunter2@github.com:443/org/private-repo.git",
+			want:    "https://github.com:443",
+			secrets: []string{"bob", "hunter2", "org/private-repo.git"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Redact(tc.in, r)
+			if got != tc.want {
+				t.Fatalf("Redact(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			mustNotContain(t, got, tc.secrets...)
 		})
 	}
 }
@@ -195,6 +396,11 @@ func TestRedactNoFalsePositives(t *testing.T) {
 		"refs/heads/main",
 		"goroutine 12 [running]:",
 		"exit status 128",
+		"git@example.com: Permission denied (publickey).",
+		"git@10.0.0.5: Permission denied (publickey).",
+		"svn: E170001: Authorization failed",
+		"assets/icon@2x.png:10",
+		"HEAD@{0}:commit: fix bug",
 	}
 	for _, in := range cases {
 		if got := Redact(in, r); got != in {
